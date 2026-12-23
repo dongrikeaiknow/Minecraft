@@ -197,7 +197,7 @@
         const nameWidth = estimateTextWidth(group.place.name, nameSize);
         const tags = visibleEntries.map(function (entry) {
           const line = model.lineById.get(entry.lineId);
-          return { text: entry.code, color: line ? line.color : '#9baaa0', width: Math.ceil(estimateTextWidth(entry.code, tagSize) + 11) };
+          return { text: entry.code, color: line ? line.color : '#b9a3b4', width: Math.ceil(estimateTextWidth(entry.code, tagSize) + 11) };
         });
         const tagGap = 4;
         const nameGap = tags.length ? 9 : 0;
@@ -299,7 +299,7 @@
           if (count === 1) {
             const line = model.lineById.get(m.entries[0].lineId);
             const dash = line ? core.STATUS[line.status].dash : '';
-            parts.push('<circle class="station-dot" cx="' + plate.cx.toFixed(1) + '" cy="' + plate.cy.toFixed(1) + '" r="8.5" stroke="' + esc(line ? line.color : '#9baaa0') + '" stroke-width="3.2"' + (dash ? ' stroke-dasharray="' + esc(dash) + '"' : '') + '/>');
+            parts.push('<circle class="station-dot" cx="' + plate.cx.toFixed(1) + '" cy="' + plate.cy.toFixed(1) + '" r="8.5" stroke="' + esc(line ? line.color : '#b9a3b4') + '" stroke-width="3.2"' + (dash ? ' stroke-dasharray="' + esc(dash) + '"' : '') + '/>');
           } else {
             parts.push('<circle class="station-dot" cx="' + plate.cx.toFixed(1) + '" cy="' + plate.cy.toFixed(1) + '" r="15.5"/>');
             let radii;
@@ -309,7 +309,7 @@
             m.entries.forEach(function (entry, i) {
               const line = model.lineById.get(entry.lineId);
               const dash = line ? core.STATUS[line.status].dash : '';
-              parts.push('<circle cx="' + plate.cx.toFixed(1) + '" cy="' + plate.cy.toFixed(1) + '" r="' + radii[i].toFixed(1) + '" fill="none" stroke="' + esc(line ? line.color : '#9baaa0') + '" stroke-width="' + (count > 3 ? '2.2' : '2.8') + '"' + (dash ? ' stroke-dasharray="' + esc(dash) + '"' : '') + '/>');
+              parts.push('<circle cx="' + plate.cx.toFixed(1) + '" cy="' + plate.cy.toFixed(1) + '" r="' + radii[i].toFixed(1) + '" fill="none" stroke="' + esc(line ? line.color : '#b9a3b4') + '" stroke-width="' + (count > 3 ? '2.2' : '2.8') + '"' + (dash ? ' stroke-dasharray="' + esc(dash) + '"' : '') + '/>');
             });
           }
 
@@ -552,18 +552,18 @@
           if (p.kind === 'station') {
             if (isInterchange) {
               parts.push('<circle class="map-marker-interchange" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7.2"/>');
-              parts.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.8" fill="#f2eee3"/>');
+              parts.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="2.8" fill="#ffffff"/>');
             } else {
               parts.push('<circle class="map-marker" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="5"/>');
             }
           } else if (p.kind === 'landmark') {
-            parts.push('<path d="M ' + x.toFixed(1) + ' ' + (y - 7).toFixed(1) + ' L ' + (x + 7).toFixed(1) + ' ' + y.toFixed(1) + ' L ' + x.toFixed(1) + ' ' + (y + 7).toFixed(1) + ' L ' + (x - 7).toFixed(1) + ' ' + y.toFixed(1) + ' Z" fill="#edb36b" stroke="#0b110e" stroke-width="1.4"/>');
+            parts.push('<path d="M ' + x.toFixed(1) + ' ' + (y - 7).toFixed(1) + ' L ' + (x + 7).toFixed(1) + ' ' + y.toFixed(1) + ' L ' + x.toFixed(1) + ' ' + (y + 7).toFixed(1) + ' L ' + (x - 7).toFixed(1) + ' ' + y.toFixed(1) + ' Z" fill="#f3b76e" stroke="#8f5b2a" stroke-width="1.4"/>');
           } else if (p.kind === 'building') {
-            parts.push('<rect x="' + (x - 5.5).toFixed(1) + '" y="' + (y - 5.5).toFixed(1) + '" width="11" height="11" rx="1.5" fill="#7ed2c1" stroke="#0b110e" stroke-width="1.4"/>');
+            parts.push('<rect x="' + (x - 5.5).toFixed(1) + '" y="' + (y - 5.5).toFixed(1) + '" width="11" height="11" rx="1.5" fill="#83dccd" stroke="#2f8074" stroke-width="1.4"/>');
           } else if (p.kind === 'area') {
-            parts.push('<rect x="' + (x - 8).toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="16" height="12" rx="3" fill="none" stroke="#b3a4e6" stroke-width="1.8" stroke-dasharray="3 3"/>');
+            parts.push('<rect x="' + (x - 8).toFixed(1) + '" y="' + (y - 6).toFixed(1) + '" width="16" height="12" rx="3" fill="#f7f4ff" stroke="#9b88e0" stroke-width="1.8" stroke-dasharray="3 3"/>');
           } else {
-            parts.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="#9baaa0" stroke="#0b110e" stroke-width="1.4"/>');
+            parts.push('<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="4.5" fill="#b9a3b4" stroke="#6e5869" stroke-width="1.4"/>');
           }
 
           const labelW = Math.ceil(estimateTextWidth(p.name, 12) + 16);
@@ -634,7 +634,7 @@
           const lineHtml = entries.length
             ? '<div class="place-lines">' + entries.map(function (entry) {
                 const line = model.lineById.get(entry.lineId);
-                return '<div class="place-line" style="--line-color:' + esc(line ? line.color : '#9baaa0') + '"><i class="line-dot"></i><span>' + esc(line ? line.id + ' ' + line.name : entry.lineId) + '</span><code>' + esc(entry.code) + '</code></div>';
+                return '<div class="place-line" style="--line-color:' + esc(line ? line.color : '#b9a3b4') + '"><i class="line-dot"></i><span>' + esc(line ? line.id + ' ' + line.name : entry.lineId) + '</span><code>' + esc(entry.code) + '</code></div>';
               }).join('') + '</div>'
             : '<p class="place-empty-lines">不在线路网中</p>';
           const tags = p.tags.length ? '<div class="tag-row">' + p.tags.map(function (tag) { return '<span class="tag">' + esc(tag) + '</span>'; }).join('') + '</div>' : '';

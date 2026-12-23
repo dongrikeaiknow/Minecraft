@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0e0c">
+  <meta name="theme-color" content="#fff7fa">
   <meta name="description" content="Minecraft 世界图谱：线路示意图、换乘与最短路、真实坐标位置图和地点图鉴。一个改数据就能更新的轻量底座。">
   <title>世界图谱 · Minecraft World Atlas</title>
   <link rel="stylesheet" href="style.css">
@@ -15,8 +15,8 @@
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 40 40" role="img" focusable="false">
             <path d="M7 29 C12 29 13 19 19 19 S27 11 33 11" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
-            <circle cx="7" cy="29" r="3.4" fill="#0a0e0c" stroke="currentColor" stroke-width="2.2"/>
-            <circle cx="19" cy="19" r="4.2" fill="#0a0e0c" stroke="currentColor" stroke-width="2.4"/>
+            <circle cx="7" cy="29" r="3.4" fill="#ffffff" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="19" cy="19" r="4.2" fill="#ffffff" stroke="currentColor" stroke-width="2.4"/>
             <circle cx="33" cy="11" r="3" fill="currentColor"/>
           </svg>
         </span>
@@ -68,14 +68,29 @@
             <div class="meta-line" id="worldMeta"></div>
           </div>
           <div class="hero-aside" aria-hidden="true">
-            <div class="compass-orbit">
-              <span class="orbit orbit-a"></span>
-              <span class="orbit orbit-b"></span>
-              <span class="orbit orbit-c"></span>
-              <span class="orbit-dot dot-a"></span>
-              <span class="orbit-dot dot-b"></span>
-              <span class="orbit-dot dot-c"></span>
-              <span class="compass-label">N</span>
+            <div class="cloud-cat">
+              <span class="cloud-star star-one">✦</span>
+              <span class="cloud-star star-two">✧</span>
+              <svg class="cloud-cat-svg" viewBox="0 0 260 220" role="img" focusable="false" aria-label="趴在云朵上的小猫">
+                <ellipse cx="130" cy="199" rx="82" ry="11" fill="#ecd9e7" opacity=".7"/>
+                <path d="M75 77 Q64 47 63 25 Q62 18 70 21 Q95 30 112 53 Z" fill="#ffffff" stroke="#f0bfd3" stroke-width="3.5" stroke-linejoin="round"/>
+                <path d="M185 53 Q202 30 227 21 Q235 18 234 25 Q233 47 222 77 Z" fill="#ffffff" stroke="#f0bfd3" stroke-width="3.5" stroke-linejoin="round"/>
+                <path d="M82 62 Q75 41 74 31 Q86 38 98 52 Z" fill="#ffc1d6"/>
+                <path d="M215 62 Q222 41 223 31 Q211 38 199 52 Z" fill="#ffc1d6"/>
+                <path d="M57 142 C34 142 20 123 24 101 C28 79 48 67 70 69 C85 36 119 24 148 39 C174 19 207 32 216 63 C240 67 251 92 241 116 C234 132 218 143 197 143 Z" fill="#ffffff" stroke="#f0bfd3" stroke-width="3.5" stroke-linejoin="round"/>
+                <ellipse cx="91" cy="117" rx="12" ry="6.5" fill="#ffadc8" opacity=".8"/>
+                <ellipse cx="187" cy="117" rx="12" ry="6.5" fill="#ffadc8" opacity=".8"/>
+                <circle cx="112" cy="99" r="5.4" fill="#5b4050"/>
+                <circle cx="110.2" cy="97.2" r="1.7" fill="#ffffff"/>
+                <circle cx="168" cy="99" r="5.4" fill="#5b4050"/>
+                <circle cx="166.2" cy="97.2" r="1.7" fill="#ffffff"/>
+                <path d="M132 110 Q137 113 142 110 L137 116 Z" fill="#f184a7"/>
+                <path d="M137 116 Q137 124 128 122 M137 116 Q137 124 146 122" fill="none" stroke="#6c4b5c" stroke-width="2.8" stroke-linecap="round"/>
+                <path d="M56 108 L35 104 M56 116 L38 119 M228 108 L249 104 M228 116 L246 119" fill="none" stroke="#efb6cb" stroke-width="2.5" stroke-linecap="round"/>
+                <ellipse cx="107" cy="143" rx="19" ry="10" fill="#ffffff" stroke="#f0bfd3" stroke-width="3"/>
+                <ellipse cx="171" cy="143" rx="19" ry="10" fill="#ffffff" stroke="#f0bfd3" stroke-width="3"/>
+              </svg>
+              <span class="cloud-caption">地图正在长出来</span>
             </div>
           </div>
         </div>
