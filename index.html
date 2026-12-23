@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0e0c">
+  <meta name="description" content="Minecraft 世界图谱：线路示意图、换乘与最短路、真实坐标位置图和地点图鉴。一个改数据就能更新的轻量底座。">
+  <title>世界图谱 · Minecraft World Atlas</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="#overview" aria-label="世界图谱首页" data-tab-link="overview">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" role="img" focusable="false">
+            <path d="M7 29 C12 29 13 19 19 19 S27 11 33 11" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+            <circle cx="7" cy="29" r="3.4" fill="#0a0e0c" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="19" cy="19" r="4.2" fill="#0a0e0c" stroke="currentColor" stroke-width="2.4"/>
+            <circle cx="33" cy="11" r="3" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>世界图谱</strong>
+          <small>WORLD ATLAS</small>
+        </span>
+      </a>
+
+      <nav class="tabs" role="tablist" aria-label="图谱视图">
+        <button class="tab is-active" role="tab" aria-selected="true" aria-controls="panel-overview" id="tab-overview" data-tab="overview" type="button">总览</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-diagram" id="tab-diagram" data-tab="diagram" type="button">线路示意图</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-route" id="tab-route" data-tab="route" type="button">线路规划</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-map" id="tab-map" data-tab="map" type="button">位置图</button>
+        <button class="tab" role="tab" aria-selected="false" aria-controls="panel-catalog" id="tab-catalog" data-tab="catalog" type="button">地点图鉴</button>
+      </nav>
+
+      <button class="diag-button" id="diagToggle" type="button" aria-expanded="false" aria-controls="diagPanel">
+        <span class="diag-dot" id="diagDot" aria-hidden="true"></span>
+        <span>数据自检</span>
+        <span class="diag-badge" id="diagBadge">...</span>
+      </button>
+    </header>
+
+    <section class="diag-panel" id="diagPanel" aria-live="polite" hidden>
+      <div class="diag-panel-head">
+        <div>
+          <p class="eyebrow">DIAGNOSTICS</p>
+          <h2>数据自检结果</h2>
+        </div>
+        <button class="text-button" id="diagClose" type="button">收起</button>
+      </div>
+      <p class="diag-summary" id="diagSummary"></p>
+      <ul class="diag-list" id="diagList"></ul>
+    </section>
+
+    <main id="main">
+      <div class="app-error" id="appError" role="alert" hidden></div>
+
+      <section class="panel is-active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview" data-panel="overview">
+        <div class="overview-hero">
+          <div class="hero-copy">
+            <div class="hero-kicker">
+              <span class="eyebrow">MINECRAFT · 1.21</span>
+              <span class="demo-badge" id="demoBadge" hidden>示例数据</span>
+            </div>
+            <h1 id="worldName">正在读取世界…</h1>
+            <p class="hero-note" id="worldNote"></p>
+            <div class="meta-line" id="worldMeta"></div>
+          </div>
+          <div class="hero-aside" aria-hidden="true">
+            <div class="compass-orbit">
+              <span class="orbit orbit-a"></span>
+              <span class="orbit orbit-b"></span>
+              <span class="orbit orbit-c"></span>
+              <span class="orbit-dot dot-a"></span>
+              <span class="orbit-dot dot-b"></span>
+              <span class="orbit-dot dot-c"></span>
+              <span class="compass-label">N</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="stat-grid" id="statGrid" aria-label="世界概况"></div>
+
+        <div class="overview-columns">
+          <section class="surface-card" aria-labelledby="progressTitle">
+            <div class="section-head compact">
+              <div>
+                <p class="section-index">01 / LINES</p>
+                <h2 id="progressTitle">线路一览</h2>
+              </div>
+              <button class="text-button" type="button" data-open-tab="diagram">查看示意图 →</button>
+            </div>
+            <div class="line-overview" id="lineOverview"></div>
+          </section>
+
+          <section class="surface-card" aria-labelledby="scopeTitle">
+            <div class="section-head compact">
+              <div>
+                <p class="section-index">02 / SCOPE</p>
+                <h2 id="scopeTitle">当前能做什么</h2>
+              </div>
+              <span class="mini-pill">非模组</span>
+            </div>
+            <ul class="scope-list" id="scopeList"></ul>
+            <p class="card-footnote">只描述已知内容；未知的新世界留空。自动读存档和种子识别是后续的适配器，不在这一版里。</p>
+          </section>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-diagram" role="tabpanel" aria-labelledby="tab-diagram" data-panel="diagram" hidden>
+        <div class="section-head">
+          <div>
+            <p class="section-index">02 / DIAGRAM</p>
+            <h1>线路示意图</h1>
+            <p class="section-desc">站牌号按「线路号-站点序号」生成，换乘站是同一地点。示意图位置不必对应真实坐标。</p>
+          </div>
+          <div class="legend" aria-label="线路状态图例">
+            <span class="legend-item"><i class="legend-line solid"></i>已建成</span>
+            <span class="legend-item"><i class="legend-line dashed"></i>建设中</span>
+            <span class="legend-item"><i class="legend-line dotted"></i>规划中</span>
+          </div>
+        </div>
+
+        <section class="surface-card diagram-card" aria-label="线路示意图画布">
+          <div class="toolbar">
+            <div class="toolbar-group" role="group" aria-label="按线路状态筛选">
+              <button class="filter-chip is-active" type="button" data-status-filter="built" aria-pressed="true"><i class="status-glyph built"></i>已建成</button>
+              <button class="filter-chip is-active" type="button" data-status-filter="building" aria-pressed="true"><i class="status-glyph building"></i>建设中</button>
+              <button class="filter-chip is-active" type="button" data-status-filter="planned" aria-pressed="true"><i class="status-glyph planned"></i>规划中</button>
+            </div>
+            <div class="toolbar-spacer"></div>
+            <div class="toolbar-group" role="group" aria-label="示意图缩放">
+              <button class="tool-button" id="zoomOut" type="button" aria-label="缩小示意图">−</button>
+              <span class="zoom-readout" id="zoomReadout" aria-live="polite">100%</span>
+              <button class="tool-button" id="zoomIn" type="button" aria-label="放大示意图">+</button>
+              <button class="tool-button tool-fit" id="zoomReset" type="button">适配</button>
+            </div>
+          </div>
+          <div class="canvas-scroll" id="schematicScroll" tabindex="0" aria-label="示意图可滚动区域">
+            <div id="schematicHost"></div>
+          </div>
+          <div class="canvas-foot">
+            <p id="schematicCaption"></p>
+            <p class="canvas-hint">可在画布内滚动 · 「适配」查看全景 · 站牌号 = 线路号 + 两位站序</p>
+          </div>
+        </section>
+      </section>
+
+      <section class="panel" id="panel-route" role="tabpanel" aria-labelledby="tab-route" data-panel="route" hidden>
+        <div class="section-head">
+          <div>
+            <p class="section-index">03 / ROUTE</p>
+            <h1>线路规划</h1>
+            <p class="section-desc">只在已登记的线路里算最短路：同站换乘不重复计费，换乘代价更高，所以会尽量减少换乘。</p>
+          </div>
+        </div>
+
+        <div class="route-layout">
+          <form class="surface-card route-form" id="routeForm">
+            <div class="field">
+              <label for="routeFrom">起点</label>
+              <select id="routeFrom" name="from" required></select>
+            </div>
+            <div class="swap-row">
+              <button class="swap-button" id="routeSwap" type="button" aria-label="交换起点和终点">⇅ 交换</button>
+            </div>
+            <div class="field">
+              <label for="routeTo">终点</label>
+              <select id="routeTo" name="to" required></select>
+            </div>
+            <button class="primary-button" type="submit">规划路线 <span aria-hidden="true">→</span></button>
+            <p class="card-footnote">乘车一段代价 10，换乘一次代价 30。多个同价方案时取先找到的一条；步行、未登记线路不在计算内。</p>
+          </form>
+
+          <section class="surface-card route-result" id="routeResult" aria-live="polite" aria-label="路线规划结果">
+            <div class="empty-state route-empty">
+              <span class="empty-glyph" aria-hidden="true">↗</span>
+              <h2>选择起点和终点</h2>
+              <p>规划结果会按线路拆成几段，并标出换乘站。</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-map" role="tabpanel" aria-labelledby="tab-map" data-panel="map" hidden>
+        <div class="section-head">
+          <div>
+            <p class="section-index">04 / POSITION</p>
+            <h1>真实位置图</h1>
+            <p class="section-desc">按 X / Z 坐标等比例摆放地点；北在上方（Z 减小），东在右方（X 增大）。地图底图可以稍后再配。</p>
+          </div>
+          <p class="map-meta" id="mapMeta"></p>
+        </div>
+
+        <section class="surface-card map-card" aria-label="真实位置图">
+          <div class="map-scroll" id="mapScroll">
+            <div id="mapHost"></div>
+          </div>
+          <div class="map-foot">
+            <div class="map-legend" aria-label="地点类型图例">
+              <span><i class="map-symbol station"></i>线路站点</span>
+              <span><i class="map-symbol landmark"></i>地标</span>
+              <span><i class="map-symbol building"></i>建筑</span>
+              <span><i class="map-symbol area"></i>区域</span>
+            </div>
+            <p class="canvas-hint" id="mapHint">圆点、方块、菱形是地点；线上的站按线路顺序连接。</p>
+          </div>
+          <div class="map-notice" id="mapNotice" hidden></div>
+        </section>
+      </section>
+
+      <section class="panel" id="panel-catalog" role="tabpanel" aria-labelledby="tab-catalog" data-panel="catalog" hidden>
+        <div class="section-head">
+          <div>
+            <p class="section-index">05 / CATALOG</p>
+            <h1>地点图鉴</h1>
+            <p class="section-desc">每个地点只写一次。线路、站牌号、坐标和换乘关系都从同一个数据源生成。</p>
+          </div>
+        </div>
+
+        <div class="catalog-controls">
+          <label class="search-box" for="catalogSearch">
+            <span aria-hidden="true">⌕</span>
+            <input id="catalogSearch" type="search" placeholder="搜索地点、标签、线路或站牌号…" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="filter-box" for="catalogStatus">
+            <span>状态</span>
+            <select id="catalogStatus">
+              <option value="">全部</option>
+              <option value="built">已建成</option>
+              <option value="building">建设中</option>
+              <option value="planned">规划中</option>
+            </select>
+          </label>
+          <p class="catalog-count" id="catalogCount" aria-live="polite"></p>
+        </div>
+
+        <div class="catalog-grid" id="catalogGrid"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div>
+        <strong>世界图谱</strong>
+        <span>用数据描述世界的地铁与地标。</span>
+      </div>
+      <p>修改 <code>data/world.js</code> 后刷新页面即可更新 · 单页静态站 · 无第三方依赖</p>
+    </footer>
+  </div>
+
+  <noscript>
+    <p class="noscript">这个页面需要 JavaScript 才能把 <code>data/world.js</code> 画成线路示意图和位置图。</p>
+  </noscript>
+
+  <script src="data/world.js"></script>
+  <script src="core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
