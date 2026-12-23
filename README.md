@@ -12,6 +12,8 @@
 
 直接双击 [`index.html`](index.html) 即可（Edge / Chrome 等现代浏览器）。也可以启用 GitHub Pages，入口仍是仓库根目录的 [`index.html`](index.html)。
 
+在线打开：<https://dongrikeaiknow.github.io/Minecraft/>。
+
 页面有五个视图：
 
 | 视图 | 作用 |
