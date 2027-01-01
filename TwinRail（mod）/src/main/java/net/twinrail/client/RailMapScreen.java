@@ -197,7 +197,7 @@ public final class RailMapScreen extends Screen {
 			int x = (width - rowW) / 2;
 			for (int k = rowStart; k < end; k++) {
 				final int action = actions[k];
-				Button b = Button.builder(Component.literal(labels[k]), button -> send(action, 0, 0))
+				Button b = Button.builder(Component.literal(labels[k]), button -> onAction(action))
 						.bounds(x, y, widths[k], 20).build();
 				addRenderableWidget(b);
 				x += widths[k] + gap;
