@@ -1,7 +1,6 @@
 package net.mintbound.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
@@ -9,6 +8,7 @@ import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.mintbound.econ.Economy;
@@ -23,7 +23,7 @@ public final class MintCommands {
 				.then(Commands.literal("balance").executes(context -> balance(context)))
 				.then(Commands.literal("list").executes(context -> list(context)))
 				.then(Commands.literal("buy")
-						.then(Commands.argument("item", StringArgumentType.string())
+						.then(Commands.argument("item", StringArgument.word())
 								.suggests((context, builder) -> {
 									for (Economy.Entry entry : Economy.priceList()) {
 										builder.suggest(entry.id());
@@ -57,7 +57,7 @@ public final class MintCommands {
 
 	private static int buy(CommandContext<CommandSourceStack> context, int count) throws CommandSyntaxException {
 		ServerPlayer player = context.getSource().getPlayerOrException();
-		String itemId = StringArgumentType.getString(context, "item");
+		String itemId = StringArgument.getString(context, "item");
 		Economy.TradeResult result = Economy.buy(player, itemId, count);
 		if (result.ok()) {
 			context.getSource().sendSuccess(() -> Component.literal(result.message()), false);

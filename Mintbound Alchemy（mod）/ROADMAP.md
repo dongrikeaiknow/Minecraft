@@ -55,6 +55,10 @@
 - 离线复现推导：原版 **1089 种可交易物品**（758 种单价 < 1 铜锭），1417 条配方 0 套利路径
 - `config.json` 的 `values` 支持小数（旧整数配置自动兼容）
 
+### v0.2.2 · 26.4 命令参数修复（已完成）
+
+- `/mint buy` 的字符串参数从裸 Brigadier `StringArgumentType.string()` 改为 26.4 可序列化包装类型 `StringArgument.word()`，修复进世界时 `Invalid argument type: string()` 导致世界加载失败的问题
+
 ### 之后（待排期）
 
 - 绿宝石隔离代币
