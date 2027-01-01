@@ -27,7 +27,6 @@ public final class Builder {
 	public static final int WRITE = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
 
 	private static final BlockState AIR = Blocks.AIR.defaultBlockState();
-	private static final BlockState STONE = Blocks.COBBLESTONE.defaultBlockState();
 	private static final BlockState BRICKS = Blocks.STONE_BRICKS.defaultBlockState();
 	private static final BlockState CRACKED = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
 	private static final BlockState MOSSY = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
@@ -185,7 +184,7 @@ public final class Builder {
 			case FILL -> {
 				for (int y = b.groundY; y <= b.y - 1; y++) {
 					if (sink.inChunk(b.x, b.z)) {
-						sink.set(b.x, y, b.z, STONE);
+						sink.set(b.x, y, b.z, BRICKS);
 					}
 				}
 				groundFloor(level, b, left, cx, cz, sink);
@@ -203,7 +202,7 @@ public final class Builder {
 		return s.isSolid() && s.getFluidState().isEmpty();
 	}
 
-	/** Ground-level bed: the whole 3-wide floor is cobblestone instead of grass or dirt, with props below hollows. */
+	/** Ground-level bed: the whole 3-wide floor is stone bricks instead of grass or dirt, with props below hollows. */
 	private static void groundFloor(ServerLevel level, TrackBlock b, Direction left, int cx, int cz, Sink sink) {
 		for (int lat = -1; lat <= 1; lat++) {
 			int x = b.x + left.getStepX() * lat;
@@ -211,14 +210,14 @@ public final class Builder {
 			if (!sink.inChunk(x, z)) {
 				continue;
 			}
-			sink.set(x, b.y - 1, z, STONE);
+			sink.set(x, b.y - 1, z, BRICKS);
 			// Prop up a hollow under the track, at most 6 blocks.
 			for (int d = 2; d <= 7; d++) {
 				int y = b.y - d;
 				if (y <= level.getMinY() || solidSupport(level, x, y, z, sink)) {
 					break;
 				}
-				sink.set(x, y, z, STONE);
+				sink.set(x, y, z, BRICKS);
 			}
 		}
 	}
@@ -347,11 +346,11 @@ public final class Builder {
 		if (!sink.inChunk(x, z)) {
 			return;
 		}
-		sink.set(x, y - 1, z, STONE);
+		sink.set(x, y - 1, z, BRICKS);
 		sink.set(x, y - 2, z, TORCH);
 		BlockState below = level.getBlockState(new BlockPos(x, y - 3, z));
 		if (!below.isSolid() || !below.getFluidState().isEmpty()) {
-			sink.set(x, y - 3, z, STONE);
+			sink.set(x, y - 3, z, BRICKS);
 		}
 		for (Direction side : Direction.Plane.HORIZONTAL) {
 			int sx = x + side.getStepX();
@@ -361,7 +360,7 @@ public final class Builder {
 			}
 			BlockState beside = level.getBlockState(new BlockPos(sx, y - 2, sz));
 			if (!beside.is(Blocks.REDSTONE_TORCH) && (!beside.isSolid() || !beside.getFluidState().isEmpty())) {
-				sink.set(sx, y - 2, sz, STONE);
+				sink.set(sx, y - 2, sz, BRICKS);
 			}
 		}
 	}
