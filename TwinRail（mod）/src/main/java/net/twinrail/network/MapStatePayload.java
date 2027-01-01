@@ -338,19 +338,24 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[] sBx = new int[0];
 		int[] sBz = new int[0];
 		if (line.corners.size() >= 2 && sameDim) {
-			LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
-			if (plan != null) {
-				List<Integer> swx = new ArrayList<>();
-				List<Integer> swz = new ArrayList<>();
-				for (Point p : plan.switchRunBlocks(12)) {
-					if (swx.size() >= 4000) {
-						break;
+			try {
+				LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+				if (plan != null) {
+					List<Integer> swx = new ArrayList<>();
+					List<Integer> swz = new ArrayList<>();
+					for (Point p : plan.switchRunBlocks(12)) {
+						if (swx.size() >= 4000) {
+							break;
+						}
+						swx.add(p.x);
+						swz.add(p.z);
 					}
-					swx.add(p.x);
-					swz.add(p.z);
+					sBx = toArray(swx);
+					sBz = toArray(swz);
 				}
-				sBx = toArray(swx);
-				sBz = toArray(swz);
+			} catch (RuntimeException e) {
+				// A broken/legacy route must never stop the state snapshot from reaching the map.
+				System.err.println("[twinrail] 计算可接岔区段失败: " + e);
 			}
 		}
 		// Reserved junctions (v3): block position plus opening side.
@@ -378,11 +383,15 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[][] alt1 = new int[][] { new int[0], new int[0] };
 		int[][] alt2 = new int[][] { new int[0], new int[0] };
 		if (sameDim && line.alternates != null) {
-			if (line.alternates.size() > 0) {
-				alt1 = pointArrays(Geometry.blocks(line.alternates.get(0)), MAX_ALT_BLOCKS);
-			}
-			if (line.alternates.size() > 1) {
-				alt2 = pointArrays(Geometry.blocks(line.alternates.get(1)), MAX_ALT_BLOCKS);
+			try {
+				if (line.alternates.size() > 0) {
+					alt1 = pointArrays(Geometry.blocks(line.alternates.get(0)), MAX_ALT_BLOCKS);
+				}
+				if (line.alternates.size() > 1) {
+					alt2 = pointArrays(Geometry.blocks(line.alternates.get(1)), MAX_ALT_BLOCKS);
+				}
+			} catch (RuntimeException e) {
+				System.err.println("[twinrail] 备选路线展开失败，忽略备选显示: " + e);
 			}
 		}
 		// Satellite background (v4): map colors of already generated chunks only.
@@ -589,14 +598,18 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 	}
 
 	private static void addRouteCells(List<Point> corners, Set<Long> seen, List<Integer> bx, List<Integer> bz) {
-		for (Point p : Geometry.blocks(corners)) {
-			addCell(p, seen, bx, bz);
-		}
-		List<Point> left = Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
-		if (left.size() >= 2) {
-			for (Point p : Geometry.blocks(left)) {
+		try {
+			for (Point p : Geometry.blocks(corners)) {
 				addCell(p, seen, bx, bz);
 			}
+			List<Point> left = Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
+			if (left.size() >= 2) {
+				for (Point p : Geometry.blocks(left)) {
+					addCell(p, seen, bx, bz);
+				}
+			}
+		} catch (RuntimeException e) {
+			System.err.println("[twinrail] 旧存档线路展开失败，跳过已建格推断: " + e);
 		}
 	}
 

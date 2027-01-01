@@ -288,11 +288,14 @@ public final class RailActions {
 		line.dimension = dimension;
 		RailStore.save(server, state);
 		String diff = oldCorners.size() < 2 ? "" : "；" + describeDiff(oldCorners, corners);
+		String replaceNote = oldCorners.size() >= 2 && !oldCorners.equals(corners)
+				? "；本线的旧路线已被新路线替换（想另起一条线保留旧线：先在目录点“＋ 新建线路”再规划，端点接上会自动合并）"
+				: "";
 		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		String linkNote = refusedLink ? "；端点虽然接着别的线，但接上会折返重叠，所以保持为两条线" : "";
 		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
-				+ corners.size() + " 个）" + diff + alt + staleNote + linkNote + "。" + line.materials
+				+ corners.size() + " 个）" + diff + replaceNote + alt + staleNote + linkNote + "。" + line.materials
 				+ adjacentTailHint(state, line, dimension));
 	}
 

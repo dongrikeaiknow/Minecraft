@@ -249,8 +249,16 @@ public final class RailStore {
 			}
 			return state;
 		} catch (Exception e) {
-			System.err.println("[twinrail] 读取 state.json 失败，本次状态按空存档处理（旧文件未被改动）: " + e);
+			System.err.println("[twinrail] 读取 state.json 失败，本次状态按空存档处理（旧文件已另存备份）: " + e);
 			e.printStackTrace();
+			// Keep a copy of the unreadable file so a later save never destroys the player's lines for good.
+			try {
+				Path backup = path.resolveSibling("state.json.bad");
+				Files.copy(path, backup, StandardCopyOption.REPLACE_EXISTING);
+				System.err.println("[twinrail] 已备份损坏的存档状态到 " + backup);
+			} catch (IOException copyError) {
+				System.err.println("[twinrail] 备份 state.json 失败: " + copyError);
+			}
 			return new State();
 		}
 	}

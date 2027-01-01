@@ -71,10 +71,14 @@ public final class RailMapScreen extends Screen {
 	private final Map<Long, Integer> terrain = new HashMap<>();
 	private List<Point> forward = List.of();
 	private List<Point> reverse = List.of();
+	/** Corner polyline of the active route, kept for the screen-space double-track drawing. */
+	private List<Point> routeCorners = List.of();
 	/** Other lines in this dimension: global index, forward and reverse block lists, for multi-line drawing. */
 	private final List<Integer> otherIdxList = new ArrayList<>();
 	private final List<List<Point>> otherFwd = new ArrayList<>();
 	private final List<List<Point>> otherRev = new ArrayList<>();
+	/** Corner polylines of the other lines, parallel to {@link #otherIdxList}. */
+	private final List<List<Point>> otherCorners = new ArrayList<>();
 	/** Line clicked on the map: set before SELECT_LINE, opens rename once the switch is confirmed. */
 	private int pendingRenameLine = -1;
 	private double camX;
@@ -354,6 +358,12 @@ public final class RailMapScreen extends Screen {
 			addRenderableWidget(b);
 			y += 20;
 		}
+		// A fresh blank line so a new route does not overwrite the one being planned/built.
+		Button newLine = Button.builder(Component.literal("＋ 新建线路（空白线，自动编号）"), button -> onDirectoryAction(9, 0))
+				.bounds(contentX, y, w, 18).build();
+		directoryButtons.add(newLine);
+		addRenderableWidget(newLine);
+		y += 20;
 		// Rare helpers, kept from the old directory.
 		y += 2;
 		sectionTitles.add(new Object[] { "更多", y });
@@ -429,6 +439,10 @@ public final class RailMapScreen extends Screen {
 			case 8 -> {
 				closeDirectory();
 				send(MapActionPayload.SELECT_LINE, arg, 0);
+			}
+			case 9 -> {
+				closeDirectory();
+				send(MapActionPayload.NEW_LINE, 0, 0);
 			}
 			default -> closeDirectory();
 		}
@@ -604,6 +618,7 @@ public final class RailMapScreen extends Screen {
 		otherIdxList.clear();
 		otherFwd.clear();
 		otherRev.clear();
+		otherCorners.clear();
 		int opos = 0;
 		for (int li = 0; li < payload.otherIdx().length; li++) {
 			List<Point> cs = new ArrayList<>(payload.otherCornerCounts()[li]);
@@ -611,10 +626,14 @@ public final class RailMapScreen extends Screen {
 				cs.add(new Point(payload.otherCornerX()[opos], payload.otherCornerZ()[opos]));
 				opos++;
 			}
+			List<Point> fblocks = safeBlocks(cs);
+			List<Point> left = safeOffset(cs);
+			List<Point> rblocks = safeBlocks(left);
 			otherIdxList.add(payload.otherIdx()[li]);
-			otherFwd.add(Geometry.blocks(cs));
-			List<Point> left = Geometry.offsetLeft(cs, LinePlan.TRACK_GAP);
-			otherRev.add(left.size() >= 2 ? Geometry.blocks(left) : List.of());
+			otherFwd.add(fblocks);
+			otherRev.add(rblocks);
+			// A line whose corners cannot be expanded is skipped instead of breaking the whole map.
+			otherCorners.add(fblocks.size() >= 2 ? cs : List.of());
 		}
 		terrain.clear();
 		int[] palette = payload.terrainPalette();
@@ -629,10 +648,18 @@ public final class RailMapScreen extends Screen {
 		for (int i = 0; i < payload.cornerX().length; i++) {
 			corners.add(new Point(payload.cornerX()[i], payload.cornerZ()[i]));
 		}
+		routeCorners = List.of();
 		if (corners.size() >= 2) {
-			forward = Geometry.blocks(corners);
-			List<Point> left = Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
-			reverse = left.size() >= 2 ? Geometry.blocks(left) : List.of();
+			List<Point> f = safeBlocks(corners);
+			List<Point> r = safeBlocks(safeOffset(corners));
+			if (f.size() >= 2) {
+				forward = f;
+				reverse = r;
+				routeCorners = corners;
+			} else {
+				forward = List.of();
+				reverse = List.of();
+			}
 		} else {
 			forward = List.of();
 			reverse = List.of();
@@ -701,6 +728,24 @@ public final class RailMapScreen extends Screen {
 			out.add(new Point(x[i], z[i]));
 		}
 		return out;
+	}
+
+	/** Expands corners to blocks, returning an empty list instead of throwing on a non-orthogonal route. */
+	private static List<Point> safeBlocks(List<Point> corners) {
+		try {
+			return Geometry.blocks(corners);
+		} catch (RuntimeException e) {
+			return List.of();
+		}
+	}
+
+	/** Offsets corners to the left, or an empty list when the route cannot be offset. */
+	private static List<Point> safeOffset(List<Point> corners) {
+		try {
+			return Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
+		} catch (RuntimeException e) {
+			return List.of();
+		}
 	}
 
 	private int vx0() {
@@ -861,17 +906,13 @@ public final class RailMapScreen extends Screen {
 		drawAltLine(g, alt2, 0x9CC084FC);
 
 		// Other lines: each in its own color (dimmer than the active line), reverse track semi-transparent.
-		for (int i = 0; i < otherFwd.size(); i++) {
+		for (int i = 0; i < otherCorners.size(); i++) {
 			int oc = LINE_COLORS[Math.floorMod(otherIdxList.get(i), LINE_COLORS.length)];
-			int w = zoom >= 12 ? 2 : 1;
-			drawTrackLine(g, otherFwd.get(i), oc, 0xFF22C55E, w);
-			drawTrackLine(g, otherRev.get(i), (oc & 0x00FFFFFF) | 0xA8000000, 0xFF22C55E, w);
+			drawRouteTracks(g, otherCorners.get(i), oc, (oc & 0x00FFFFFF) | 0xA8000000, 0xFF22C55E);
 		}
 
-		// Active line: two continuous track lines by direction; built stretches turn green.
-		int aw = zoom >= 12 ? 3 : 2;
-		drawTrackLine(g, forward, 0xFF3B82F6, 0xFF22C55E, aw);
-		drawTrackLine(g, reverse, 0xFF22D3EE, 0xFF22C55E, aw);
+		// Active line: two separate parallel track lines by direction; built stretches turn green.
+		drawRouteTracks(g, routeCorners, 0xFF3B82F6, 0xFF22D3EE, 0xFF22C55E);
 
 		// Switch-friendly straight flat runs: bright lime squares along the forward route.
 		if (zoom >= 6 && !switchCells.isEmpty()) {
@@ -994,8 +1035,8 @@ public final class RailMapScreen extends Screen {
 	}
 
 	/**
-	 * Draws a small name chip near the middle of a line's visible stretch, nudging it until it covers neither
-	 * another chip nor leaves the viewport.
+	 * Draws a small name chip on the line's visible stretch (not necessarily its global middle, which is often
+	 * off-screen when zoomed in), nudging it until it covers neither another chip nor leaves the viewport.
 	 */
 	private void drawLineChip(GuiGraphicsExtractor g, String name, List<Point> blocks, int color,
 			List<int[]> placed) {
@@ -1010,12 +1051,30 @@ public final class RailMapScreen extends Screen {
 		int t = vy0();
 		int r = vx1();
 		int b = vy1();
+		int first = -1;
+		int last = -1;
+		for (int i = 0; i < blocks.size(); i++) {
+			Point p = blocks.get(i);
+			int px = (int) Math.round(originX() + (p.x + 0.5) * scale);
+			int py = (int) Math.round(originY() + (p.z + 0.5) * scale);
+			if (px >= l && px <= r && py >= t && py <= b) {
+				if (first < 0) {
+					first = i;
+				}
+				last = i;
+			}
+		}
+		if (first < 0) {
+			return; // the line is not visible in the current view
+		}
+		int span = last - first;
 		double[] fractions = { 0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9 };
 		int[] dyShifts = { -chipH / 2, -chipH / 2 - 13, -chipH / 2 + 13 };
 		int fallbackX = -1;
 		int fallbackY = -1;
 		for (double f : fractions) {
-			Point p = blocks.get(Math.min(blocks.size() - 1, (int) (blocks.size() * f)));
+			int idx = first + (int) Math.round(span * f);
+			Point p = blocks.get(Math.max(0, Math.min(blocks.size() - 1, idx)));
 			int px = (int) Math.round(originX() + (p.x + 0.5) * scale);
 			int py = (int) Math.round(originY() + (p.z + 0.5) * scale);
 			if (px < l || px > r || py < t || py > b) {
@@ -1063,6 +1122,157 @@ public final class RailMapScreen extends Screen {
 		int y1 = (int) Math.ceil(originY() + (cz + 1) * zoom);
 		frame(g, x0, y0, x1, y1, border);
 		frame(g, x0 + 1, y0 + 1, x1 - 1, y1 - 1, border);
+	}
+
+	/**
+	 * Draws a planned double track from its corner polyline: two parallel lines with a screen-space gap that
+	 * stays visible at every zoom (the real 2-block gap would be 1px or less when zoomed out and the two
+	 * directions would paint over each other). The forward track runs on the right of travel, the reverse
+	 * track on the left, matching where the builder lays them. Built stretches turn green.
+	 */
+	private void drawRouteTracks(GuiGraphicsExtractor g, List<Point> corners, int fwdColor, int revColor,
+			int builtColor) {
+		if (corners == null || corners.size() < 2) {
+			return;
+		}
+		List<Point> cs = new ArrayList<>();
+		for (Point p : corners) {
+			if (cs.isEmpty() || !cs.get(cs.size() - 1).equals(p)) {
+				cs.add(p);
+			}
+		}
+		int m = cs.size();
+		if (m < 2) {
+			return;
+		}
+		int n = m - 1;
+		int[] dx = new int[n];
+		int[] dz = new int[n];
+		int[] len = new int[n];
+		for (int i = 0; i < n; i++) {
+			Point a = cs.get(i);
+			Point b = cs.get(i + 1);
+			int sx = Integer.signum(b.x - a.x);
+			int sz = Integer.signum(b.z - a.z);
+			if (sx != 0 && sz != 0) {
+				return; // not an orthogonal route: leave it undrawn rather than drawing something wrong
+			}
+			len[i] = Math.abs(b.x - a.x) + Math.abs(b.z - a.z);
+			if (len[i] <= 0) {
+				return;
+			}
+			if (i > 0 && sx == -dx[i - 1] && sz == -dz[i - 1]) {
+				return; // a 180-degree fold cannot be drawn as two clean parallel tracks
+			}
+			dx[i] = sx;
+			dz[i] = sz;
+		}
+		double scale = zoom / 16.0;
+		double h = Math.max(2.0, scale); // px from the centreline to each track centre
+		int thickness = zoom >= 20 ? 3 : 2;
+		int l = vx0();
+		int t = vy0();
+		int r = vx1();
+		int b = vy1();
+		double[] px = new double[m];
+		double[] pz = new double[m];
+		for (int j = 0; j < m; j++) {
+			Point p = cs.get(j);
+			px[j] = originX() + (p.x + 0.5) * scale;
+			pz[j] = originY() + (p.z + 0.5) * scale;
+		}
+		// Screen-space left normal of each segment: world left of (dx, dz) maps to (dz, -dx) on screen.
+		double[] lx = new double[n];
+		double[] ly = new double[n];
+		for (int i = 0; i < n; i++) {
+			lx[i] = dz[i];
+			ly[i] = -dx[i];
+		}
+		double[] leftX = new double[m];
+		double[] leftY = new double[m];
+		double[] rightX = new double[m];
+		double[] rightY = new double[m];
+		for (int j = 0; j < m; j++) {
+			double shiftX;
+			double shiftY;
+			if (j == 0) {
+				shiftX = lx[0] * h;
+				shiftY = ly[0] * h;
+			} else if (j == m - 1) {
+				shiftX = lx[n - 1] * h;
+				shiftY = ly[n - 1] * h;
+			} else if (dx[j - 1] == dx[j] && dz[j - 1] == dz[j]) {
+				shiftX = lx[j] * h;
+				shiftY = ly[j] * h;
+			} else {
+				// Right-angle corner: the two offset lines meet at corner + (n_prev + n_next) * h.
+				shiftX = (lx[j - 1] + lx[j]) * h;
+				shiftY = (ly[j - 1] + ly[j]) * h;
+			}
+			leftX[j] = px[j] + shiftX;
+			leftY[j] = pz[j] + shiftY;
+			rightX[j] = px[j] - shiftX;
+			rightY[j] = pz[j] - shiftY;
+		}
+		for (int i = 0; i < n; i++) {
+			int ax = cs.get(i).x;
+			int az = cs.get(i).z;
+			int total = len[i];
+			int runStart = 0;
+			boolean runBuilt = builtCell(ax, az);
+			for (int k = 1; k <= total; k++) {
+				boolean cur = k < total && builtCell(ax + dx[i] * k, az + dz[i] * k);
+				if (k == total || cur != runBuilt) {
+					int color = runBuilt ? builtColor : revColor;
+					drawTrackRun(g, leftX[i], leftY[i], dx[i], dz[i], runStart, k, scale, color, thickness,
+							l, t, r, b);
+					color = runBuilt ? builtColor : fwdColor;
+					drawTrackRun(g, rightX[i], rightY[i], dx[i], dz[i], runStart, k, scale, color, thickness,
+							l, t, r, b);
+					runStart = k;
+					runBuilt = cur;
+				}
+			}
+		}
+	}
+
+	/** True when the 16x16 cell containing this block was already built. */
+	private boolean builtCell(int x, int z) {
+		return built.contains(cellKey(x >> 4, z >> 4));
+	}
+
+	/** One straight stretch of a track line between block offsets t0 and t1 along (dx, dz) from a vertex. */
+	private void drawTrackRun(GuiGraphicsExtractor g, double vx, double vy, int dx, int dz, int t0, int t1,
+			double scale, int color, int thickness, int l, int t, int r, int b) {
+		double a = t0 * scale;
+		double c = t1 * scale;
+		if (dz == 0) {
+			double x0 = vx + dx * a;
+			double x1 = vx + dx * c;
+			int px0 = (int) Math.round(Math.min(x0, x1));
+			int px1 = (int) Math.round(Math.max(x0, x1));
+			int py = (int) Math.round(vy - thickness / 2.0);
+			int xa = Math.max(px0, l);
+			int xb = Math.min(px1 + 1, r);
+			int ya = Math.max(py, t);
+			int yb = Math.min(py + thickness, b);
+			if (xb > xa && yb > ya) {
+				g.fill(xa, ya, xb, yb, color);
+			}
+		} else {
+			double y0 = vy + dz * a;
+			double y1 = vy + dz * c;
+			int py0 = (int) Math.round(Math.min(y0, y1));
+			int py1 = (int) Math.round(Math.max(y0, y1));
+			int px = (int) Math.round(vx - thickness / 2.0);
+			int xa = Math.max(px, l);
+			int xb = Math.min(px + thickness, r);
+			int ya = Math.max(py0, t);
+			int yb = Math.min(py1 + 1, b);
+			if (xb > xa && yb > ya) {
+				g.fill(xa, ya, xb, yb, color);
+			}
+		}
 	}
 
 	/** Continuous track line: joins adjacent grid points with a thin bar; built stretches turn green. */
