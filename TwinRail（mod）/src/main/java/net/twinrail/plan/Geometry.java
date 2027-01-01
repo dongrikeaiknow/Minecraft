@@ -34,6 +34,31 @@ public final class Geometry {
 		return out;
 	}
 
+	/** Turns a block-by-block path into corner points (straight runs collapse to their ends). */
+	public static List<Point> cornersFromBlocks(List<Point> blocks) {
+		List<Point> out = new ArrayList<>();
+		if (blocks.isEmpty()) {
+			return out;
+		}
+		out.add(blocks.getFirst());
+		for (int i = 1; i + 1 < blocks.size(); i++) {
+			Point a = blocks.get(i - 1);
+			Point b = blocks.get(i);
+			Point c = blocks.get(i + 1);
+			int dx1 = Integer.signum(b.x - a.x);
+			int dz1 = Integer.signum(b.z - a.z);
+			int dx2 = Integer.signum(c.x - b.x);
+			int dz2 = Integer.signum(c.z - b.z);
+			if (dx1 != dx2 || dz1 != dz2) {
+				out.add(b);
+			}
+		}
+		if (blocks.size() > 1) {
+			out.add(blocks.getLast());
+		}
+		return out;
+	}
+
 	private static void add(List<Point> out, Point p) {
 		if (out.isEmpty() || !out.getLast().equals(p)) {
 			out.add(p);

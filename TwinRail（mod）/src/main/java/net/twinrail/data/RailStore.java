@@ -25,7 +25,12 @@ public final class RailStore {
 	}
 
 	public static final class LineData {
-		public String name = "1 号线";
+		/** Default code assigned by the mod (e.g. "1 号线"); reassigned only when pieces split/merge. */
+		public String code = "";
+		/** Formal name/code the player set (rename box); empty means only the default code is shown. */
+		public String formalName = "";
+		/** Legacy display name from older saves; migrated into code/formalName on load, then cleared. */
+		public String name;
 		public String dimension = "";
 		public boolean hasStart;
 		public boolean hasEnd;
@@ -55,8 +60,33 @@ public final class RailStore {
 		/** Chunk cells ("cx,cz") already constructed, shown on the map as the built line. */
 		public List<String> built = new ArrayList<>();
 
+		public String displayName() {
+			String c = code == null ? "" : code;
+			String f = formalName == null ? "" : formalName;
+			if (f.isBlank()) {
+				return c.isBlank() ? (name == null || name.isBlank() ? "未命名线路" : name) : c;
+			}
+			return c.isBlank() ? f : c + " · " + f;
+		}
+
 		public boolean readyToPlan() {
 			return hasStart && hasEnd;
+		}
+	}
+
+	/** A marked junction / break point at a route block; lines are not auto-chained across it. */
+	public static final class Junction {
+		public String dimension = "";
+		public int x;
+		public int z;
+
+		public Junction() {
+		}
+
+		public Junction(String dimension, int x, int z) {
+			this.dimension = dimension == null ? "" : dimension;
+			this.x = x;
+			this.z = z;
 		}
 	}
 
@@ -64,6 +94,8 @@ public final class RailStore {
 		public int version = 1;
 		public List<LineData> lines = new ArrayList<>();
 		public int active = 0;
+		/** Marked junctions (break points): head-to-tail lines do not auto-chain across them. */
+		public List<Junction> junctions = new ArrayList<>();
 
 		public LineData activeLine() {
 			while (lines.size() <= active) {
@@ -79,6 +111,50 @@ public final class RailStore {
 
 	public static String cellText(int cx, int cz) {
 		return cx + "," + cz;
+	}
+
+	/** Next unused default code number, e.g. "3 号线". */
+	public static String nextCode(State state) {
+		int max = 0;
+		for (LineData line : state.lines) {
+			max = Math.max(max, codeNumber(line.code));
+		}
+		return (max + 1) + " 号线";
+	}
+
+	/** The leading number of a default code ("12 号线" -> 12), or 0. */
+	private static int codeNumber(String code) {
+		if (code == null) {
+			return 0;
+		}
+		String s = code.trim();
+		int n = 0;
+		int i = 0;
+		while (i < s.length() && Character.isDigit(s.charAt(i))) {
+			n = n * 10 + (s.charAt(i) - '0');
+			i++;
+		}
+		return n;
+	}
+
+	private static boolean looksLikeDefaultCode(String text) {
+		if (text == null) {
+			return false;
+		}
+		String s = text.trim();
+		if (!s.endsWith("号线")) {
+			return false;
+		}
+		String num = s.substring(0, s.length() - 2).trim();
+		if (num.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < num.length(); i++) {
+			if (!Character.isDigit(num.charAt(i))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	public static Path dir(MinecraftServer server) {
@@ -108,7 +184,14 @@ public final class RailStore {
 			if (state.lines == null) {
 				state.lines = new ArrayList<>();
 			}
+			if (state.junctions == null) {
+				state.junctions = new ArrayList<>();
+			}
 			state.activeLine();
+			int maxCode = 0;
+			for (LineData line : state.lines) {
+				maxCode = Math.max(maxCode, codeNumber(line.code));
+			}
 			for (LineData line : state.lines) {
 				if (line.corners == null) {
 					line.corners = new ArrayList<>();
@@ -132,6 +215,26 @@ public final class RailStore {
 				if (line.built == null) {
 					line.built = new ArrayList<>();
 				}
+				if (line.code == null) {
+					line.code = "";
+				}
+				if (line.formalName == null) {
+					line.formalName = "";
+				}
+				// Older saves only had "name": turn it into a default code and/or a formal name.
+				if (line.code.isBlank()) {
+					String legacy = line.name == null ? "" : line.name.trim();
+					if (looksLikeDefaultCode(legacy)) {
+						line.code = legacy;
+					} else {
+						maxCode++;
+						line.code = maxCode + " 号线";
+						if (!legacy.isEmpty() && line.formalName.isBlank()) {
+							line.formalName = legacy;
+						}
+					}
+				}
+				line.name = null;
 			}
 			return state;
 		} catch (Exception e) {

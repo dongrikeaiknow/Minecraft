@@ -187,10 +187,21 @@ public final class RailActions {
 		if (corners == null) {
 			return Result.fail("线路总是贴着禁行区（走廊校验未通过），把禁行区往旁边挪一格再试");
 		}
-		// When the start sits exactly on another line's tail, the two are really one line: plan the new tail
-		// segment and merge it onto that line's route instead of leaving two separate lines.
-		RailStore.LineData parent = findTailLine(state, line, dimension);
-		List<Point> route = parent == null ? new ArrayList<>(corners) : joinRoute(parent.corners, corners);
+		// Neighbouring lines this route connects to head-to-tail are really one line: chain them together
+		// instead of leaving separate lines. A junction (break mark) at the joint blocks the chain.
+		RailStore.LineData before = findLink(state, line, dimension, corners.getFirst(), true);
+		RailStore.LineData after = findLink(state, line, dimension, corners.getLast(), false);
+		if (before == after) {
+			before = null; // a loop closing on itself: keep it as its own line
+			after = null;
+		}
+		List<Point> route = new ArrayList<>(corners);
+		if (before != null) {
+			route = joinRoute(before.corners, route);
+		}
+		if (after != null) {
+			route = joinRoute(route, after.corners);
+		}
 		LinePlan plan = LinePlan.compute(route, terrain);
 		if (plan == null) {
 			return Result.fail("纵断面规划失败（地形起伏过大），试试把起终点挪一挪");
@@ -206,13 +217,26 @@ public final class RailActions {
 			if (alt == null || alt.size() < 2) {
 				continue;
 			}
-			List<Point> full = parent == null ? alt : joinRoute(parent.corners, alt);
-			if (!full.equals(route) && !containsRoute(alternates, full)) {
-				alternates.add(full);
+			if (before != null) {
+				alt = joinRoute(before.corners, alt);
+			}
+			if (after != null) {
+				alt = joinRoute(alt, after.corners);
+			}
+			if (!alt.equals(route) && !containsRoute(alternates, alt)) {
+				alternates.add(alt);
 			}
 		}
-		if (parent != null) {
-			return mergeIntoParent(server, state, parent, line, route, plan, alternates);
+		if (before != null || after != null) {
+			List<RailStore.LineData> chain = new ArrayList<>();
+			if (before != null) {
+				chain.add(before);
+			}
+			chain.add(line);
+			if (after != null) {
+				chain.add(after);
+			}
+			return mergeChain(server, state, chain, dimension, route, plan, alternates);
 		}
 		int stale = pruneStaleSwitches(line, plan);
 		List<Point> oldCorners = line.corners == null ? List.of() : new ArrayList<>(line.corners);
@@ -232,17 +256,40 @@ public final class RailActions {
 				+ adjacentTailHint(state, line, dimension));
 	}
 
-	/** Another planned line whose tail (last route point) is exactly this line's start point, or null. */
-	private static RailStore.LineData findTailLine(RailStore.State state, RailStore.LineData line, String dimension) {
+	/** True when a junction/break mark sits at this block point in this dimension. */
+	private static boolean isJunction(RailStore.State state, String dimension, int x, int z) {
+		for (RailStore.Junction j : state.junctions) {
+			if (j.x == x && j.z == z
+					&& (j.dimension.isEmpty() || dimension.isEmpty() || j.dimension.equals(dimension))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean sameDimension(RailStore.LineData a, RailStore.LineData b) {
+		return a.dimension == null || a.dimension.isEmpty() || b.dimension == null || b.dimension.isEmpty()
+				|| a.dimension.equals(b.dimension);
+	}
+
+	/**
+	 * Another line of the same dimension whose tail ({@code lookAtTail}) or head is exactly {@code at}, not
+	 * separated by a junction mark; null if there is none.
+	 */
+	private static RailStore.LineData findLink(RailStore.State state, RailStore.LineData self, String dimension,
+			Point at, boolean lookAtTail) {
+		if (isJunction(state, dimension, at.x, at.z)) {
+			return null;
+		}
 		for (RailStore.LineData other : state.lines) {
-			if (other == line || other.corners == null || other.corners.size() < 2) {
+			if (other == self || other.corners == null || other.corners.size() < 2) {
 				continue;
 			}
 			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
 				continue;
 			}
-			Point tail = other.corners.get(other.corners.size() - 1);
-			if (tail.x == line.startX && tail.z == line.startZ) {
+			Point p = lookAtTail ? other.corners.get(other.corners.size() - 1) : other.corners.get(0);
+			if (p.x == at.x && p.z == at.z) {
 				return other;
 			}
 		}
@@ -262,7 +309,7 @@ public final class RailActions {
 			}
 			Point tail = other.corners.get(other.corners.size() - 1);
 			if (Math.abs(AStarPlanner.cell(tail.x) - scx) <= 1 && Math.abs(AStarPlanner.cell(tail.z) - scz) <= 1) {
-				return "；提示：起点紧挨着「" + other.name + "」的终点，想接成一条线的话把起点标在它终点那一格再规划";
+				return "；提示：起点紧挨着「" + other.displayName() + "」的终点，想接成一条线的话把起点标在它终点那一格再规划";
 			}
 		}
 		return "";
@@ -281,56 +328,328 @@ public final class RailActions {
 		return out;
 	}
 
-	/** Extends the parent line by the new tail segment and drops the child line from the list. */
-	private static Result mergeIntoParent(MinecraftServer server, RailStore.State state, RailStore.LineData parent,
-			RailStore.LineData child, List<Point> route, LinePlan plan, List<List<Point>> alternates) {
-		parent.corners = new ArrayList<>(route);
-		parent.hasStart = true;
-		parent.hasEnd = true;
-		parent.endX = child.endX;
-		parent.endZ = child.endZ;
-		parent.dimension = child.dimension;
-		parent.waypoints.addAll(child.waypoints);
-		for (String cell : child.forbidden) {
-			if (!parent.forbidden.contains(cell)) {
-				parent.forbidden.add(cell);
-			}
-		}
-		for (String cell : child.soft) {
-			if (!parent.soft.contains(cell)) {
-				parent.soft.add(cell);
-			}
-		}
-		for (String sw : child.switches) {
-			if (!parent.switches.contains(sw)) {
-				parent.switches.add(sw);
-			}
-		}
-		for (String chunk : child.built) {
-			if (!parent.built.contains(chunk)) {
-				parent.built.add(chunk);
-			}
-		}
-		parent.alternates = alternates;
-		parent.autoSoftCache = null;
-		int stale = pruneStaleSwitches(parent, plan);
-		parent.summary = plan.stats.summary();
-		parent.materials = plan.materials();
-		parent.status = "PLANNED";
-		parent.buildIndex = 0;
-		int parentIndex = state.lines.indexOf(parent);
-		int childIndex = state.lines.indexOf(child);
-		state.lines.remove(childIndex);
-		if (parentIndex > childIndex) {
-			parentIndex--;
-		}
-		state.active = Math.max(0, parentIndex);
+	/** Chains the planned route with the line(s) it attaches to: one full route, one surviving line. */
+	private static Result mergeChain(MinecraftServer server, RailStore.State state, List<RailStore.LineData> chain,
+			String dimension, List<Point> route, LinePlan plan, List<List<Point>> alternates) {
+		RailStore.LineData keeper = combineLines(state, chain, route, dimension, plan);
+		keeper.alternates = new ArrayList<>(alternates);
+		int stale = pruneStaleSwitches(keeper, plan);
 		RailStore.save(server, state);
+		List<String> others = new ArrayList<>();
+		for (RailStore.LineData member : chain) {
+			if (member != keeper) {
+				others.add(member.displayName());
+			}
+		}
 		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
-		return Result.ok("接上了：起点正好接在「" + parent.name + "」的尾部，已合并成一条线（「" + child.name
-				+ "」并入「" + parent.name + "」）。规划完成：" + parent.summary + "（拐点 " + route.size()
-				+ " 个）" + alt + staleNote + "。" + parent.materials);
+		return Result.ok("接上了：与「" + String.join("」「", others) + "」首尾相连，已合成一条线「"
+				+ keeper.displayName() + "」。规划完成：" + keeper.summary + "（拐点 " + route.size() + " 个）" + alt
+				+ staleNote + "。" + keeper.materials);
+	}
+
+	/**
+	 * Merges a head-to-tail chain (route order front..back) into one line: the surviving line gets the whole
+	 * route and the union of all marks, while the chain member created first (smallest list index) keeps its
+	 * default code and formal name; the other members are removed.
+	 */
+	private static RailStore.LineData combineLines(RailStore.State state, List<RailStore.LineData> chain,
+			List<Point> route, String dimension, LinePlan plan) {
+		RailStore.LineData keeper = chain.get(0);
+		int keeperIndex = state.lines.indexOf(keeper);
+		for (RailStore.LineData member : chain) {
+			int idx = state.lines.indexOf(member);
+			if (idx >= 0 && (keeperIndex < 0 || idx < keeperIndex)) {
+				keeper = member;
+				keeperIndex = idx;
+			}
+		}
+		RailStore.LineData activeBefore = state.active >= 0 && state.active < state.lines.size()
+				? state.lines.get(state.active)
+				: null;
+		boolean allDone = true;
+		for (RailStore.LineData member : chain) {
+			allDone &= "DONE".equals(member.status);
+			if (member == keeper) {
+				continue;
+			}
+			addAllMissing(keeper.forbidden, member.forbidden);
+			addAllMissing(keeper.soft, member.soft);
+			addAllMissing(keeper.waypoints, member.waypoints);
+			addAllMissing(keeper.switches, member.switches);
+			addAllMissing(keeper.built, member.built);
+		}
+		keeper.corners = new ArrayList<>(route);
+		keeper.hasStart = true;
+		keeper.hasEnd = true;
+		keeper.startX = route.get(0).x;
+		keeper.startZ = route.get(0).z;
+		keeper.endX = route.get(route.size() - 1).x;
+		keeper.endZ = route.get(route.size() - 1).z;
+		keeper.dimension = dimension;
+		keeper.alternates = new ArrayList<>();
+		keeper.autoSoftCache = null;
+		keeper.buildIndex = 0;
+		if (plan != null) {
+			keeper.summary = plan.stats.summary();
+			keeper.materials = plan.materials();
+		}
+		keeper.status = allDone ? "DONE" : "PLANNED";
+		for (RailStore.LineData member : chain) {
+			if (member != keeper) {
+				state.lines.remove(member);
+			}
+		}
+		int activeIndex = activeBefore == null ? -1 : state.lines.indexOf(activeBefore);
+		state.active = activeIndex >= 0 ? activeIndex : Math.max(0, state.lines.indexOf(keeper));
+		return keeper;
+	}
+
+	private static void addAllMissing(List<String> target, List<String> source) {
+		for (String s : source) {
+			if (!target.contains(s)) {
+				target.add(s);
+			}
+		}
+	}
+
+	/**
+	 * Merges every head-to-tail chain of lines in the state that is not separated by a junction mark. Runs
+	 * when a world loads, so separately drawn (or older) pieces that touch end-to-end become one line.
+	 */
+	public static int autoChain(RailStore.State state) {
+		int merged = 0;
+		boolean changed = true;
+		while (changed) {
+			changed = false;
+			for (RailStore.LineData front : new ArrayList<>(state.lines)) {
+				if (front.corners == null || front.corners.size() < 2) {
+					continue;
+				}
+				Point tail = front.corners.get(front.corners.size() - 1);
+				String dim = front.dimension == null ? "" : front.dimension;
+				if (isJunction(state, dim, tail.x, tail.z)) {
+					continue;
+				}
+				for (RailStore.LineData back : state.lines) {
+					if (back == front || back.corners == null || back.corners.size() < 2) {
+						continue;
+					}
+					if (!sameDimension(front, back)) {
+						continue;
+					}
+					Point head = back.corners.get(0);
+					if (head.x == tail.x && head.z == tail.z) {
+						List<Point> route = joinRoute(front.corners, back.corners);
+						combineLines(state, List.of(front, back), route, dim.isEmpty() ? back.dimension : dim, null);
+						merged++;
+						changed = true;
+						break;
+					}
+				}
+				if (changed) {
+					break;
+				}
+			}
+		}
+		return merged;
+	}
+
+	/**
+	 * Splits the line nearest the clicked 16x16 cell at that point and marks a junction there: the first half
+	 * keeps the line's code and formal name, the second half becomes a new line with the next default code.
+	 */
+	public static Result splitAt(MinecraftServer server, ServerLevel level, int cx, int cz) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再断线");
+		}
+		RailStore.State state = TwinRail.state(server);
+		String dimension = level.dimension().identifier().toString();
+		int targetX = AStarPlanner.center(cx);
+		int targetZ = AStarPlanner.center(cz);
+		RailStore.LineData target = null;
+		List<Point> targetBlocks = null;
+		int splitIndex = -1;
+		long best = Long.MAX_VALUE;
+		for (RailStore.LineData each : state.lines) {
+			if (each.corners == null || each.corners.size() < 2) {
+				continue;
+			}
+			if (!each.dimension.isEmpty() && !each.dimension.equals(dimension)) {
+				continue;
+			}
+			List<Point> blocks = Geometry.blocks(each.corners);
+			int idx = trackIndexAtCell(each.corners, blocks, cx, cz, targetX, targetZ);
+			if (idx < 0) {
+				continue;
+			}
+			long d = Math.abs((long) blocks.get(idx).x - targetX) + Math.abs((long) blocks.get(idx).z - targetZ);
+			if (d < best) {
+				best = d;
+				target = each;
+				targetBlocks = blocks;
+				splitIndex = idx;
+			}
+		}
+		if (target == null || targetBlocks == null || splitIndex < 0) {
+			return Result.fail("这个格子上没有线路；断线请点在线路上");
+		}
+		if (splitIndex <= 0 || splitIndex >= targetBlocks.size() - 1) {
+			return Result.fail("这个位置在线路端点，往里点一点再断开");
+		}
+		List<Point> frontBlocks = new ArrayList<>(targetBlocks.subList(0, splitIndex + 1));
+		List<Point> backBlocks = new ArrayList<>(targetBlocks.subList(splitIndex, targetBlocks.size()));
+		List<Point> frontCorners = Geometry.cornersFromBlocks(frontBlocks);
+		List<Point> backCorners = Geometry.cornersFromBlocks(backBlocks);
+		if (frontCorners.size() < 2 || backCorners.size() < 2) {
+			return Result.fail("这个位置没法断开，换一格再点");
+		}
+		Point split = targetBlocks.get(splitIndex);
+		Set<Long> frontCells = blockCells(frontBlocks);
+		Set<Long> backCells = blockCells(backBlocks);
+		Set<Long> frontKeys = blockKeys(frontBlocks);
+		Set<Long> backKeys = blockKeys(backBlocks);
+		// Marks sitting on one half follow that half; marks on both or neither stay on the front half.
+		List<String> frontWay = new ArrayList<>();
+		List<String> backWay = new ArrayList<>();
+		for (String cell : target.waypoints) {
+			int[] c = parseCell(cell);
+			long key = c == null ? 0 : RailStore.cellKey(c[0], c[1]);
+			if (c != null && backCells.contains(key) && !frontCells.contains(key)) {
+				backWay.add(cell);
+			} else {
+				frontWay.add(cell);
+			}
+		}
+		List<String> frontSw = new ArrayList<>();
+		List<String> backSw = new ArrayList<>();
+		for (String sw : target.switches) {
+			String[] parts = sw.split(",");
+			boolean ok = parts.length == 3;
+			long key = 0;
+			if (ok) {
+				try {
+					key = ((long) Integer.parseInt(parts[0].trim()) << 32)
+							^ (Integer.parseInt(parts[1].trim()) & 0xFFFFFFFFL);
+				} catch (NumberFormatException e) {
+					ok = false;
+				}
+			}
+			if (ok && backKeys.contains(key) && !frontKeys.contains(key)) {
+				backSw.add(sw);
+			} else {
+				frontSw.add(sw);
+			}
+		}
+		RailStore.LineData front = target;
+		RailStore.LineData back = new RailStore.LineData();
+		back.code = RailStore.nextCode(state);
+		back.formalName = "";
+		back.dimension = target.dimension;
+		back.hasStart = true;
+		back.hasEnd = true;
+		back.startX = split.x;
+		back.startZ = split.z;
+		back.endX = backCorners.get(backCorners.size() - 1).x;
+		back.endZ = backCorners.get(backCorners.size() - 1).z;
+		back.corners = new ArrayList<>(backCorners);
+		back.forbidden = new ArrayList<>(target.forbidden);
+		back.soft = new ArrayList<>(target.soft);
+		back.built = new ArrayList<>(target.built);
+		back.waypoints = backWay;
+		back.switches = backSw;
+		back.alternates = new ArrayList<>();
+		front.corners = new ArrayList<>(frontCorners);
+		front.startX = frontCorners.get(0).x;
+		front.startZ = frontCorners.get(0).z;
+		front.hasStart = true;
+		front.endX = split.x;
+		front.endZ = split.z;
+		front.hasEnd = true;
+		front.waypoints = frontWay;
+		front.switches = frontSw;
+		front.alternates = new ArrayList<>();
+		front.autoSoftCache = null;
+		String status = "DONE".equals(target.status) ? "DONE" : "PLANNED";
+		front.status = status;
+		back.status = status;
+		front.buildIndex = 0;
+		back.buildIndex = 0;
+		McTerrain terrain = new McTerrain(level);
+		LinePlan fp = LinePlan.compute(frontCorners, terrain);
+		if (fp != null) {
+			front.summary = fp.stats.summary();
+			front.materials = fp.materials();
+		}
+		LinePlan bp = LinePlan.compute(backCorners, terrain);
+		if (bp != null) {
+			back.summary = bp.stats.summary();
+			back.materials = bp.materials();
+		}
+		int fi = state.lines.indexOf(front);
+		state.lines.add(fi + 1, back);
+		if (state.active > fi) {
+			state.active++;
+		}
+		state.junctions.add(new RailStore.Junction(dimension, split.x, split.z));
+		RailStore.save(server, state);
+		return Result.ok("已断开并标出联络线（" + split.x + ", " + split.z + "）：「" + front.displayName()
+				+ "」的后半段独立成「" + back.displayName() + "」（新默认编号）；地图上粉色菱形就是联络线位置");
+	}
+
+	/**
+	 * Index of the route block nearest the clicked cell center. Clicks on the reverse track (offset to the
+	 * left) are mapped to the nearest forward block.
+	 */
+	private static int trackIndexAtCell(List<Point> corners, List<Point> blocks, int cx, int cz, int tx, int tz) {
+		int best = -1;
+		long bestDist = Long.MAX_VALUE;
+		for (int i = 0; i < blocks.size(); i++) {
+			Point p = blocks.get(i);
+			if (AStarPlanner.cell(p.x) == cx && AStarPlanner.cell(p.z) == cz) {
+				long d = Math.abs((long) p.x - tx) + Math.abs((long) p.z - tz);
+				if (d < bestDist) {
+					bestDist = d;
+					best = i;
+				}
+			}
+		}
+		if (best >= 0) {
+			return best;
+		}
+		List<Point> left = Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
+		if (left.size() >= 2) {
+			for (Point q : Geometry.blocks(left)) {
+				if (AStarPlanner.cell(q.x) != cx || AStarPlanner.cell(q.z) != cz) {
+					continue;
+				}
+				for (int i = 0; i < blocks.size(); i++) {
+					Point p = blocks.get(i);
+					long d = Math.abs((long) p.x - q.x) + Math.abs((long) p.z - q.z);
+					if (d < bestDist) {
+						bestDist = d;
+						best = i;
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	private static Set<Long> blockKeys(List<Point> blocks) {
+		Set<Long> keys = new HashSet<>();
+		for (Point p : blocks) {
+			keys.add(((long) p.x << 32) ^ (p.z & 0xFFFFFFFFL));
+		}
+		return keys;
+	}
+
+	private static Set<Long> blockCells(List<Point> blocks) {
+		Set<Long> cells = new HashSet<>();
+		for (Point p : blocks) {
+			cells.add(RailStore.cellKey(AStarPlanner.cell(p.x), AStarPlanner.cell(p.z)));
+		}
+		return cells;
 	}
 
 	/** Runs A* over every consecutive anchor pair and joins the corner lists. */
@@ -540,7 +859,7 @@ public final class RailActions {
 		if (error != null) {
 			return Result.fail(error);
 		}
-		return Result.ok("开始施工：" + line.name + "，" + line.summary
+		return Result.ok("开始施工：" + line.displayName() + "，" + line.summary
 				+ "。方块改动前会先备份，/rail stop 可中途停止，/rail undo 可撤销");
 	}
 
@@ -570,7 +889,7 @@ public final class RailActions {
 		if (error != null) {
 			return Result.fail(error);
 		}
-		return Result.ok("继续施工：" + line.name + "（从第 " + from + " 个区块接着铺）");
+		return Result.ok("继续施工：" + line.displayName() + "（从第 " + from + " 个区块接着铺）");
 	}
 
 	public static Result stop(MinecraftServer server) {
@@ -583,7 +902,7 @@ public final class RailActions {
 	public static String status(MinecraftServer server) {
 		RailStore.LineData line = TwinRail.state(server).activeLine();
 		StringBuilder text = new StringBuilder();
-		text.append("TwinRail [").append(line.name).append("] 状态 ").append(line.status);
+		text.append("TwinRail [").append(line.displayName()).append("] 状态 ").append(line.status);
 		if (line.hasStart) {
 			text.append("；起点 (").append(line.startX).append(", ").append(line.startZ).append(")");
 		}
@@ -1132,7 +1451,7 @@ public final class RailActions {
 			if (i > 0) {
 				text.append("；");
 			}
-			text.append(i + 1).append(". ").append(line.name);
+			text.append(i + 1).append(". ").append(line.displayName());
 			if (i == state.active) {
 				text.append("（当前）");
 			}
@@ -1147,11 +1466,13 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = new RailStore.LineData();
-		line.name = name == null || name.isBlank() ? (state.lines.size() + 1) + " 号线" : name.trim();
+		line.code = RailStore.nextCode(state);
+		line.formalName = name == null || name.isBlank() ? "" : name.trim();
 		state.lines.add(line);
 		state.active = state.lines.size() - 1;
 		RailStore.save(server, state);
-		return Result.ok("已新建并切换到线路：" + line.name + "（第 " + state.lines.size() + " 条）");
+		return Result.ok("已新建并切换到线路：" + line.displayName() + "（第 " + state.lines.size() + " 条，默认编号 "
+				+ line.code + "）");
 	}
 
 	public static Result lineUse(MinecraftServer server, int number) {
@@ -1164,7 +1485,7 @@ public final class RailActions {
 		}
 		state.active = number - 1;
 		RailStore.save(server, state);
-		return Result.ok("已切换到线路：" + state.activeLine().name);
+		return Result.ok("已切换到线路：" + state.activeLine().displayName());
 	}
 
 	/** Switches to the line at the given index (0-based); the map directory calls this with the clicked row. */
@@ -1178,7 +1499,7 @@ public final class RailActions {
 		}
 		state.active = index;
 		RailStore.save(server, state);
-		return Result.ok("已切换到线路：" + state.activeLine().name + "（之后施工修的就是这条）");
+		return Result.ok("已切换到线路：" + state.activeLine().displayName() + "（之后施工修的就是这条）");
 	}
 
 	/** Switches to the previous (-1) or next (+1) line, wrapping around. */
@@ -1189,26 +1510,28 @@ public final class RailActions {
 		RailStore.State state = TwinRail.state(server);
 		int count = state.lines.size();
 		if (count <= 1) {
-			return Result.ok("现在只有一条线路：" + state.activeLine().name + "（用 /rail line new 新建）");
+			return Result.ok("现在只有一条线路：" + state.activeLine().displayName() + "（用 /rail line new 新建）");
 		}
 		state.active = Math.floorMod(state.active + delta, count);
 		RailStore.save(server, state);
-		return Result.ok("已切换到线路：" + state.activeLine().name + "（第 " + (state.active + 1) + "/" + count + " 条）");
+		return Result.ok("已切换到线路：" + state.activeLine().displayName() + "（第 " + (state.active + 1) + "/" + count
+				+ " 条）");
 	}
 
+	/** Sets or clears the formal name/code of the active line (blank input clears it). */
 	public static Result lineRename(MinecraftServer server, String name) {
 		if (BuildService.isRunning()) {
 			return Result.fail("正在施工中，先停止施工");
 		}
-		if (name == null || name.isBlank()) {
-			return Result.fail("名字不能为空");
-		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		String old = line.name;
-		line.name = name.trim();
+		String old = line.displayName();
+		line.formalName = name == null ? "" : name.trim();
 		RailStore.save(server, state);
-		return Result.ok("线路已改名：" + old + " → " + line.name);
+		if (line.formalName.isEmpty()) {
+			return Result.ok("已清除正式编号，现在显示默认编号：" + line.displayName());
+		}
+		return Result.ok("线路正式编号已改：" + old + " → " + line.displayName());
 	}
 
 }

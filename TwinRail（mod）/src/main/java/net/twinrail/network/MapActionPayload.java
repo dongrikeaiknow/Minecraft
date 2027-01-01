@@ -37,6 +37,8 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	public static final int CLEAR_SOFT = 21;
 	public static final int TOGGLE_SOFT = 22;
 	public static final int SELECT_LINE = 23;
+	/** Split the clicked line at this cell and mark a junction there (two independent lines). */
+	public static final int SPLIT_LINE = 24;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -88,6 +90,7 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case CLEAR_WAYPOINTS -> result = RailActions.clearWaypoints(server);
 				case CLEAR_SOFT -> result = RailActions.clearSoft(server);
 				case SELECT_LINE -> result = RailActions.selectLine(server, payload.cx);
+				case SPLIT_LINE -> result = RailActions.splitAt(server, level, payload.cx, payload.cz);
 				default -> result = RailActions.Result.fail("未知操作");
 			}
 			MapStatePayload.send(player, result.message(), result.ok());

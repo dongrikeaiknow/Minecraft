@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
+import net.twinrail.data.RailStore;
 import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Column;
 import net.twinrail.plan.ColumnSource;
@@ -11,6 +12,7 @@ import net.twinrail.plan.Geometry;
 import net.twinrail.plan.HeightPlanner;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
+import net.twinrail.service.RailActions;
 
 /** Plain-Java checks for the pure planning code; no Minecraft needed. */
 public final class PlanSelfTest {
@@ -20,6 +22,7 @@ public final class PlanSelfTest {
 		pairedHeights();
 		forbiddenDetour();
 		rampRules();
+		chainAndSplit();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -194,6 +197,54 @@ public final class PlanSelfTest {
 		assertTrue(ramps > 0, "climbed the slope");
 		assertTrue(y[0] == g[0] && y[n - 1] == g[n - 1], "ends on ground");
 		System.out.println("ramps: track from y=" + y[0] + " to " + y[n - 1] + " ramps=" + ramps);
+	}
+
+	/** Head-to-tail chaining of lines, junction blocking, and splitting blocks back into corners. */
+	private static void chainAndSplit() {
+		List<Point> path = List.of(new Point(8, 8), new Point(40, 8), new Point(40, 24));
+		List<Point> blocks = Geometry.blocks(path);
+		assertTrue(Geometry.cornersFromBlocks(blocks).equals(path), "corners from blocks: "
+				+ Geometry.cornersFromBlocks(blocks));
+		int cut = 20;
+		List<Point> front = Geometry.cornersFromBlocks(blocks.subList(0, cut + 1));
+		List<Point> back = Geometry.cornersFromBlocks(blocks.subList(cut, blocks.size()));
+		List<Point> backBlocks = Geometry.blocks(back);
+		List<Point> rejoined = new ArrayList<>(Geometry.blocks(front));
+		rejoined.addAll(backBlocks.subList(1, backBlocks.size()));
+		assertTrue(rejoined.equals(blocks), "split halves rebuild the original path");
+		RailStore.State st = new RailStore.State();
+		RailStore.LineData a = new RailStore.LineData();
+		a.code = "1 号线";
+		a.corners = new ArrayList<>(List.of(new Point(8, 8), new Point(40, 8)));
+		a.dimension = "minecraft:overworld";
+		a.status = "PLANNED";
+		RailStore.LineData b = new RailStore.LineData();
+		b.code = "2 号线";
+		b.corners = new ArrayList<>(List.of(new Point(40, 8), new Point(40, 40)));
+		b.dimension = "minecraft:overworld";
+		b.status = "PLANNED";
+		st.lines.add(a);
+		st.lines.add(b);
+		assertTrue(RailActions.autoChain(st) == 1 && st.lines.size() == 1, "two touching lines chain into one");
+		assertTrue(st.lines.getFirst().corners.getLast().equals(new Point(40, 40)), "merged route reaches the end");
+		assertTrue("1 号线".equals(st.lines.getFirst().code), "merged line keeps the first code");
+		RailStore.State st2 = new RailStore.State();
+		RailStore.LineData c = new RailStore.LineData();
+		c.code = "1 号线";
+		c.corners = new ArrayList<>(List.of(new Point(8, 8), new Point(40, 8)));
+		c.dimension = "minecraft:overworld";
+		c.status = "PLANNED";
+		RailStore.LineData d = new RailStore.LineData();
+		d.code = "2 号线";
+		d.corners = new ArrayList<>(List.of(new Point(40, 8), new Point(40, 40)));
+		d.dimension = "minecraft:overworld";
+		d.status = "PLANNED";
+		st2.lines.add(c);
+		st2.lines.add(d);
+		st2.junctions.add(new RailStore.Junction("minecraft:overworld", 40, 8));
+		assertTrue(RailActions.autoChain(st2) == 0 && st2.lines.size() == 2, "junction blocks auto chaining");
+		assertTrue("3 号线".equals(RailStore.nextCode(st2)), "next default code is 3");
+		System.out.println("chain/split ok");
 	}
 
 	private static void assertTrue(boolean cond, String msg) {

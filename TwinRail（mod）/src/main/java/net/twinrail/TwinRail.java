@@ -67,6 +67,10 @@ public final class TwinRail {
 		bus.addListener(RegisterCommandsEvent.class, event -> RailCommands.register(event.getDispatcher()));
 		bus.addListener(ServerAboutToStartEvent.class, event -> {
 			state = RailStore.load(event.getServer());
+			// Lines drawn in pieces that touch end-to-end are one line: chain them when the world loads.
+			if (RailActions.autoChain(state) > 0) {
+				RailStore.save(event.getServer(), state);
+			}
 			BuildService.reset();
 			RailActions.resetSession();
 		});

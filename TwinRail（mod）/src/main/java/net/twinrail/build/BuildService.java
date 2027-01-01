@@ -124,7 +124,7 @@ public final class BuildService {
 		if (!collectChunks(j)) {
 			return "线路上没有可放置的方块";
 		}
-		j.snapshot.line = line.name;
+		j.snapshot.line = line.displayName();
 		j.snapshot.dimension = level.dimension().identifier().toString();
 		Snapshot.archiveExisting(server);
 		line.buildIndex = 0;
@@ -192,7 +192,7 @@ public final class BuildService {
 		RailStore.save(server, state);
 		Builder.setRailKeys(j.railKeys);
 		Builder.setupSwitches(j.plan, parseSwitches(line));
-		Builder.setupMilestones(j.plan, line.name);
+		Builder.setupMilestones(j.plan, line.displayName());
 		j.boss = new ServerBossEvent(UUID.randomUUID(), Component.literal(bossTitle(j)),
 				BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
 		j.boss.setProgress(progressOf(j));
@@ -204,7 +204,7 @@ public final class BuildService {
 	}
 
 	private static String bossTitle(Job j) {
-		return "TwinRail 施工中：" + j.line.name + "（" + j.index + "/" + j.chunks.size() + " 区块）";
+		return "TwinRail 施工中：" + j.line.displayName() + "（" + j.index + "/" + j.chunks.size() + " 区块）";
 	}
 
 	/** Parses the line's reserved switches into {@code [x, z, side]} triples for the builder. */
@@ -335,7 +335,7 @@ public final class BuildService {
 		j.line.status = "DONE";
 		j.line.buildIndex = 0;
 		RailStore.save(server, j.state);
-		broadcast(server, "TwinRail 施工完成：" + j.line.name + "，" + j.plan.stats.summary() + "；改动 " + j.changed
+		broadcast(server, "TwinRail 施工完成：" + j.line.displayName() + "，" + j.plan.stats.summary() + "；改动 " + j.changed
 				+ " 格，备份已保存，/rail undo 可整体撤销");
 	}
 

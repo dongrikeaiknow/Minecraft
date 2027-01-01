@@ -38,7 +38,8 @@ public final class RailMapScreen extends Screen {
 	private static final int MODE_SWITCH = 5;
 	private static final int MODE_WAYPOINT = 6;
 	private static final int MODE_SOFT = 7;
-	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避" };
+	private static final int MODE_SPLIT = 8;
+	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避", "断线" };
 	private static final int ROW1_Y = 6;
 	private static final int ROW2_Y = 28;
 	private static final int ROW3_Y = 50;
@@ -60,6 +61,9 @@ public final class RailMapScreen extends Screen {
 	private final Set<Long> switchCells = new HashSet<>();
 	private final Set<Long> soft = new HashSet<>();
 	private final Set<Long> autoSoft = new HashSet<>();
+	/** Junction / break marks in the current dimension: route block points and the 16x16 cells they sit in. */
+	private final Set<Long> junctionPoints = new HashSet<>();
+	private final Set<Long> junctionCells = new HashSet<>();
 	private final List<int[]> waypoints = new ArrayList<>();
 	private final Map<Long, Integer> swRes = new HashMap<>();
 	private List<Point> alt1 = List.of();
@@ -140,6 +144,7 @@ public final class RailMapScreen extends Screen {
 		modeButtons[5] = addButton("道岔", MODE_SWITCH);
 		modeButtons[6] = addButton("途经", MODE_WAYPOINT);
 		modeButtons[7] = addButton("软避", MODE_SOFT);
+		modeButtons[8] = addButton("断线", MODE_SPLIT);
 		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
@@ -449,9 +454,9 @@ public final class RailMapScreen extends Screen {
 		int total = boxW + 4 + btnW + 4 + btnW;
 		int x = (width - total) / 2;
 		int y = extraBottomY + 22;
-		renameBox = new EditBox(font, x, y, boxW, 18, Component.literal("线路名字"));
+		renameBox = new EditBox(font, x, y, boxW, 18, Component.literal("正式编号"));
 		renameBox.setMaxLength(24);
-		renameBox.setValue(state != null ? state.name() : "");
+		renameBox.setValue(state != null ? state.formal() : "");
 		addRenderableWidget(renameBox);
 		renameConfirm = Button.builder(Component.literal("确认"), b -> closeRename(true))
 				.bounds(x + boxW + 4, y, btnW, 18).build();
@@ -528,10 +533,8 @@ public final class RailMapScreen extends Screen {
 	private void closeRename(boolean save) {
 		renameOpen = false;
 		if (save && renameBox != null) {
-			String name = renameBox.getValue().trim();
-			if (!name.isEmpty()) {
-				ClientPacketDistributor.sendToServer(new LineRenamePayload(name));
-			}
+			// Blank clears the formal name (the line then shows only its default code).
+			ClientPacketDistributor.sendToServer(new LineRenamePayload(renameBox.getValue().trim()));
 		}
 		for (GuiEventListener w : new GuiEventListener[] { renameBox, renameConfirm, renameCancel }) {
 			if (w != null) {
@@ -584,6 +587,13 @@ public final class RailMapScreen extends Screen {
 		waypoints.clear();
 		for (int i = 0; i < payload.waypointCx().length; i++) {
 			waypoints.add(new int[] { payload.waypointCx()[i], payload.waypointCz()[i] });
+		}
+		junctionPoints.clear();
+		junctionCells.clear();
+		for (int i = 0; i < payload.junctionX().length; i++) {
+			junctionPoints.add(posKey(payload.junctionX()[i], payload.junctionZ()[i]));
+			junctionCells.add(cellKey(Math.floorDiv(payload.junctionX()[i], 16),
+					Math.floorDiv(payload.junctionZ()[i], 16)));
 		}
 		swRes.clear();
 		for (int i = 0; i < payload.swResX().length; i++) {
@@ -897,6 +907,23 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
+		// Junction / break marks: magenta diamond with a white core, drawn on top of the tracks.
+		if (!junctionPoints.isEmpty()) {
+			double scale = zoom / 16.0;
+			for (long key : junctionPoints) {
+				int bx = (int) (key >> 32);
+				int bz = (int) key;
+				int px = (int) Math.round(originX() + (bx + 0.5) * scale);
+				int py = (int) Math.round(originY() + (bz + 0.5) * scale);
+				if (px < l - 6 || px > r + 6 || py < t - 6 || py > b + 6) {
+					continue;
+				}
+				g.fill(px - 5, py - 1, px + 6, py + 2, 0xFFFF4FD8);
+				g.fill(px - 1, py - 5, px + 2, py + 6, 0xFFFF4FD8);
+				g.fill(px - 2, py - 2, px + 3, py + 3, 0xFFFFFFFF);
+			}
+		}
+
 		// Direction arrows along the forward route (start -> end), one every 64 blocks.
 		if (zoom >= 6 && forward.size() >= 2) {
 			double scale = zoom / 16.0;
@@ -1093,13 +1120,14 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 		if (renameOpen) {
-			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, extraBottomY + 8, 0xFFFFE066);
+			g.text(font, "输入正式编号（留空=只用默认编号）：回车确认，Esc 取消", (width - 330) / 2, extraBottomY + 8,
+					0xFFFFE066);
 		}
 		if (coordOpen) {
 			g.text(font, "输入方块坐标 x z：回车或“设起点”，Esc 取消", (width - 300) / 2, extraBottomY + 8, 0xFFFFE066);
 		}
 		if (state == null) {
-			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入新名字：回车确认，Esc 取消）" : ""), 8, line1,
+			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入正式编号：回车确认，Esc 取消）" : ""), 8, line1,
 					0xFFB8C4D0);
 			return;
 		}
@@ -1134,7 +1162,8 @@ public final class RailMapScreen extends Screen {
 			hover = " | 悬停 格(" + hx + ", " + hz + ") 区域 x=" + hx * 16 + ".." + (hx * 16 + 15) + " z=" + hz * 16
 					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (isSoft ? " [软避让]" : "")
 					+ (isAuto ? " [水面建议]" : "") + (done ? " [已建]" : "")
-					+ (wp >= 0 ? " [途经" + (wp + 1) + "]" : "") + sw;
+					+ (wp >= 0 ? " [途经" + (wp + 1) + "]" : "") + sw
+					+ (junctionCells.contains(key) ? " [联络线/断开点]" : "");
 			int hit = hitTestLine(mx, my);
 			if (hit >= 0 && state.lineNames().length > hit) {
 				hover += " [线路:" + state.lineNames()[hit] + (mode == MODE_PAN ? " — 点击可选中并改名]" : "]");
@@ -1155,8 +1184,9 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格（平移模式点线路=选中并改名）；滚轮缩放；◀▶/[ ] 切线路，目录里有线路列表；"
-					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选 其他线各自配色";
+			second = "左键按模式点格（平移模式点线路=选中并改名；断线模式点线路=从那里断开并标出联络线）；滚轮缩放；"
+					+ "◀▶/[ ] 切线路，目录里有线路列表；"
+					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选 粉菱=联络线 其他线各自配色";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -1203,6 +1233,11 @@ public final class RailMapScreen extends Screen {
 				} else {
 					beginPan(mx, my);
 				}
+				return true;
+			}
+			if (mode == MODE_SPLIT) {
+				// Split the line under the click and mark a junction there.
+				send(MapActionPayload.SPLIT_LINE, cx, cz);
 				return true;
 			}
 			paintCell(cx, cz);
@@ -1338,7 +1373,7 @@ public final class RailMapScreen extends Screen {
 			recenterOnPlayer();
 			return true;
 		}
-		if (key >= 49 && key <= 56) { // 1..8: switch mode
+		if (key >= 49 && key <= 57) { // 1..9: switch mode
 			setMode(key - 49);
 			return true;
 		}
