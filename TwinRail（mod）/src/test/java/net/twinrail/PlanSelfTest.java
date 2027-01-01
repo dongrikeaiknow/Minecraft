@@ -32,11 +32,17 @@ public final class PlanSelfTest {
 		assertTrue(revCorners.getFirst().z() == blocks.getFirst().z() - 2, "left of east is north (z-2): " + revCorners);
 		LinePlan plan = LinePlan.compute(r.corners(), flat);
 		assertTrue(plan != null, "flat plan");
-		assertTrue(plan.stats.flat == plan.forward.size(), "all flat: " + plan.stats.summary());
-		long d = Math.abs(plan.forward.getFirst().y - 64);
-		assertTrue(d == 0, "flat track on ground y=64, got " + plan.forward.getFirst().y);
+		assertTrue(plan.stats.bridge * 2 > plan.forward.size(),
+				"most of the flat line is an elevated bridge: " + plan.stats.summary());
+		assertTrue(plan.forward.getFirst().y == 64 && plan.forward.getLast().y == 64,
+				"line starts and ends on the ground");
+		int maxY = 0;
+		for (LinePlan.TrackBlock b : plan.forward) {
+			maxY = Math.max(maxY, b.y);
+		}
+		assertTrue(maxY == 64 + HeightPlanner.CLEARANCE, "deck sits CLEARANCE above flat ground, got " + maxY);
 		for (LinePlan.TrackBlock b : plan.reverse) {
-			assertTrue(b.y == 64, "reverse flat at 64, got " + b.y + " at " + b.x + "," + b.z);
+			assertTrue(b.y <= 64 + HeightPlanner.CLEARANCE, "reverse never above the deck height");
 		}
 		System.out.println("flat: " + plan.stats.summary() + " revStart=" + plan.reverse.getFirst().x + "," + plan.reverse.getFirst().z);
 	}

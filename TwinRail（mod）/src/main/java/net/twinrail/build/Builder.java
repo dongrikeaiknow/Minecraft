@@ -28,7 +28,6 @@ public final class Builder {
 
 	private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 	private static final BlockState STONE = Blocks.COBBLESTONE.defaultBlockState();
-	private static final BlockState DIRT = Blocks.DIRT.defaultBlockState();
 	private static final BlockState BRICKS = Blocks.STONE_BRICKS.defaultBlockState();
 	private static final BlockState CRACKED = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
 	private static final BlockState MOSSY = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
@@ -182,14 +181,14 @@ public final class Builder {
 		Direction along = along(track, i);
 		Direction left = along.getCounterClockWise();
 		switch (b.section) {
-			case FLAT, TRENCH -> ensureSupport(level, b, cx, cz, sink);
+			case FLAT, TRENCH -> groundFloor(level, b, left, cx, cz, sink);
 			case FILL -> {
 				for (int y = b.groundY; y <= b.y - 1; y++) {
 					if (sink.inChunk(b.x, b.z)) {
-						sink.set(b.x, y, b.z, DIRT);
+						sink.set(b.x, y, b.z, STONE);
 					}
 				}
-				ensureSupport(level, b, cx, cz, sink);
+				groundFloor(level, b, left, cx, cz, sink);
 			}
 			case BRIDGE -> bridge(level, track, i, b, left, railKeys, cx, cz, sink);
 			case TUNNEL -> tunnel(b, left, reserved, cx, cz, sink);
@@ -204,19 +203,22 @@ public final class Builder {
 		return s.isSolid() && s.getFluidState().isEmpty();
 	}
 
-	private static void ensureSupport(ServerLevel level, TrackBlock b, int cx, int cz, Sink sink) {
-		if (!sink.inChunk(b.x, b.z)) {
-			return;
-		}
-		if (!solidSupport(level, b.x, b.y - 1, b.z, sink)) {
-			sink.set(b.x, b.y - 1, b.z, STONE);
+	/** Ground-level bed: the whole 3-wide floor is cobblestone instead of grass or dirt, with props below hollows. */
+	private static void groundFloor(ServerLevel level, TrackBlock b, Direction left, int cx, int cz, Sink sink) {
+		for (int lat = -1; lat <= 1; lat++) {
+			int x = b.x + left.getStepX() * lat;
+			int z = b.z + left.getStepZ() * lat;
+			if (!sink.inChunk(x, z)) {
+				continue;
+			}
+			sink.set(x, b.y - 1, z, STONE);
 			// Prop up a hollow under the track, at most 6 blocks.
 			for (int d = 2; d <= 7; d++) {
 				int y = b.y - d;
-				if (y <= level.getMinY() || solidSupport(level, b.x, y, b.z, sink)) {
+				if (y <= level.getMinY() || solidSupport(level, x, y, z, sink)) {
 					break;
 				}
-				sink.set(b.x, y, b.z, STONE);
+				sink.set(x, y, z, STONE);
 			}
 		}
 	}

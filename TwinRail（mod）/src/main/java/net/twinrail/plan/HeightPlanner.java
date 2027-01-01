@@ -7,20 +7,23 @@ import java.util.Arrays;
  *
  * <p>States are (track y, move) where move is flat-rest count 0..3, up ramp length 1..8 or down ramp length
  * 1..8. Ramps are 1:1, at most 8 long, only start after 3 flat blocks, and stay away from corners and both ends.
- * Water must stay strictly below the rail. Costs make the track hug the ground, cut small rises in a trench,
- * bridge dips and water, and tunnel through mountains.
+ * Water must stay strictly below the rail. Costs aim the track at {@link #CLEARANCE} blocks above the ground (a
+ * viaduct on pillars most of the way), let it ramp over hills, avoid cutting, and tunnel only when the ground
+ * cannot be climbed in time.
  */
 public final class HeightPlanner {
 	public static final int MAX_RAMP = 8;
 	public static final int LANDING = 3;
 	public static final int END_FLAT = 12;
 	public static final int CORNER_CLEARANCE = 3;
+	/** Preferred height of the rail above the ground surface. */
+	public static final int CLEARANCE = 5;
 	private static final int FIRST_UP = LANDING + 1;
 	private static final int FIRST_DOWN = FIRST_UP + MAX_RAMP;
 	private static final int MOVES = FIRST_DOWN + MAX_RAMP;
 	private static final long INF = Long.MAX_VALUE / 8;
-	private static final long RAMP_BLOCK_COST = 800;
-	private static final long RAMP_START_COST = 600;
+	private static final long RAMP_BLOCK_COST = 250;
+	private static final long RAMP_START_COST = 200;
 
 	private HeightPlanner() {
 	}
@@ -53,9 +56,9 @@ public final class HeightPlanner {
 			}
 		}
 		low = Math.min(low, minG - maxTrench - 1);
-		high = Math.max(high, maxG + 1);
+		high = Math.max(high, maxG + CLEARANCE + 1);
 		if (maxW != Integer.MIN_VALUE) {
-			high = Math.max(high, maxW + 2);
+			high = Math.max(high, maxW + CLEARANCE + 2);
 		}
 		high = Math.max(high, low + 1);
 		int levels = high - low + 1;
@@ -170,22 +173,22 @@ public final class HeightPlanner {
 			if (track <= water) {
 				return INF;
 			}
-			return 120 + 5L * (track - water);
+			int above = track - water;
+			return 40 + 4L * Math.abs(above - CLEARANCE) + above;
 		}
-		int d = track - ground;
-		if (d == 0) {
-			return 0;
+		int clearance = track - ground;
+		if (clearance >= CLEARANCE) {
+			// Viaduct at or above the preferred clearance; going higher only lengthens the pillars.
+			return 40 + 2L * (clearance - CLEARANCE);
 		}
-		if (d > 0) {
-			if (d <= Section.MAX_FILL) {
-				return Math.min(250, 60L * d * d);
-			}
-			return 250 + 2L * d;
+		if (clearance >= 0) {
+			// Below the preferred height: embankment or low deck, cheaper the closer to CLEARANCE.
+			return 60 + 25L * (CLEARANCE - clearance);
 		}
-		int depth = -d;
+		int depth = -clearance;
 		if (depth <= maxTrench) {
-			return (long) depth * (5 + depth);
+			return 500 + 80L * depth;
 		}
-		return 100;
+		return 700;
 	}
 }
