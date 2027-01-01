@@ -16,6 +16,7 @@ public final class PlanSelfTest {
 	public static void main(String[] args) {
 		flatTerrain();
 		hillAndWater();
+		pairedHeights();
 		rampRules();
 		System.out.println("PlanSelfTest OK");
 	}
@@ -84,6 +85,11 @@ public final class PlanSelfTest {
 				assertTrue(!a.nearCorner && !b.nearCorner, "ramp near corner at " + i);
 			}
 		}
+		for (int i = 0; i < plan.forward.size(); i++) {
+			assertTrue(plan.reverse.get(i).y == plan.forward.get(i).y,
+					"both tracks share one height at index " + i + ": " + plan.forward.get(i).y + " vs "
+							+ plan.reverse.get(i).y);
+		}
 		// reverse differs by offset 2
 		List<Point> f = Geometry.blocks(plan.forwardCorners);
 		List<Point> rev = Geometry.blocks(plan.reverseCorners);
@@ -91,6 +97,48 @@ public final class PlanSelfTest {
 		for (int i = 0; i < f.size(); i++) {
 			assertTrue(rev.get(i).z == f.get(i).z - 2, "reverse offset -2 in z at " + i);
 		}
+	}
+
+	private static void pairedHeights() {
+		// L-shaped route; a raised strip sits only under the forward line (z >= 7), the reverse line (z = 6)
+		// runs on lower ground. Both lines must still share one profile.
+		ColumnSource terrain = (x, z) -> {
+			if (x >= 32 && x <= 44 && z >= 7 && z <= 10) {
+				return new Column(69, Column.DRY);
+			}
+			return new Column(64, Column.DRY);
+		};
+		List<Point> corners = List.of(new Point(8, 8), new Point(48, 8), new Point(48, 24));
+		LinePlan plan = LinePlan.compute(corners, terrain);
+		assertTrue(plan != null, "L route plan");
+		int lifted = 0;
+		for (LinePlan.TrackBlock b : plan.forward) {
+			if (b.x >= 32 && b.x <= 44) {
+				assertTrue(b.y >= 69, "forward never cuts into the raised strip at x=" + b.x + " y=" + b.y);
+				if (b.y >= 69 + HeightPlanner.CLEARANCE) {
+					lifted++;
+				}
+			}
+			assertTrue(b.y >= b.groundY, "forward never below ground at " + b.x + "," + b.z + " y=" + b.y);
+		}
+		assertTrue(lifted > 0, "forward climbs over the raised strip");
+		for (LinePlan.TrackBlock r : plan.reverse) {
+			int best = Integer.MAX_VALUE;
+			int fy = Integer.MIN_VALUE;
+			for (LinePlan.TrackBlock fb : plan.forward) {
+				int d = Math.abs(fb.x - r.x) + Math.abs(fb.z - r.z);
+				if (d < best) {
+					best = d;
+					fy = fb.y;
+				}
+			}
+			assertTrue(best <= 4, "reverse block has a forward partner nearby at " + r.x + "," + r.z + " d=" + best);
+			assertTrue(r.y == fy, "reverse matches its forward partner height at " + r.x + "," + r.z + " r=" + r.y
+					+ " f=" + fy);
+			assertTrue(r.y >= r.groundY, "reverse never below ground at " + r.x + "," + r.z + " y=" + r.y);
+		}
+		System.out.println("paired: " + plan.stats.summary() + " forward=" + plan.forward.size() + " reverse="
+				+ plan.reverse.size());
 	}
 
 	private static void rampRules() {

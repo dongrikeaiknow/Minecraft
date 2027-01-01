@@ -1,8 +1,10 @@
 package net.twinrail.plan;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** A complete plan: forward line on the centerline and reverse line offset 2 blocks to its left. */
@@ -78,14 +80,81 @@ public final class LinePlan {
 		if (reverseCorners.size() < 2) {
 			return null;
 		}
-		List<TrackBlock> forward = trackBlocks(corners, terrain);
-		if (forward == null) {
+		List<Point> fBlocks = Geometry.blocks(corners);
+		List<Point> rBlocks = Geometry.blocks(reverseCorners);
+		if (fBlocks.size() < 2 || rBlocks.size() < 2) {
 			return null;
 		}
-		List<TrackBlock> reverse = trackBlocks(reverseCorners, terrain);
-		if (reverse == null) {
+		Cols f = columns(fBlocks, terrain);
+		Cols r = columns(rBlocks, terrain);
+		int n = fBlocks.size();
+
+		// Pair the reverse line with the forward line by proximity. Offsetting shifts blocks around corners,
+		// so indices do not line up everywhere, but within PAIR blocks every block finds its partner.
+		Map<Long, Integer> rAt = new HashMap<>();
+		for (int i = 0; i < rBlocks.size(); i++) {
+			Point p = rBlocks.get(i);
+			rAt.put(gridKey(p.x, p.z), i);
+		}
+		Map<Long, Integer> fAt = new HashMap<>();
+		for (int j = 0; j < n; j++) {
+			Point p = fBlocks.get(j);
+			fAt.put(gridKey(p.x, p.z), j);
+		}
+		int[] pg = f.ground.clone();
+		int[] pw = f.water.clone();
+		boolean[] pc = f.corner.clone();
+		for (int j = 0; j < n; j++) {
+			Point p = fBlocks.get(j);
+			for (int dx = -PAIR; dx <= PAIR; dx++) {
+				for (int dz = -PAIR; dz <= PAIR; dz++) {
+					Integer i = rAt.get(gridKey(p.x + dx, p.z + dz));
+					if (i == null) {
+						continue;
+					}
+					pg[j] = Math.max(pg[j], r.ground[i]);
+					pw[j] = Math.max(pw[j], r.water[i]);
+					if (r.corner[i]) {
+						pc[j] = true;
+					}
+				}
+			}
+		}
+
+		// One shared height profile for both lines so the two tracks always stay level with each other.
+		int startY = (pw[0] != Column.DRY ? pw[0] : pg[0]) + HeightPlanner.CLEARANCE;
+		int last = n - 1;
+		int endY = (pw[last] != Column.DRY ? pw[last] : pg[last]) + HeightPlanner.CLEARANCE;
+		int[] yF = HeightPlanner.plan(pg, pw, pc, startY, endY, Section.MAX_TRENCH);
+		if (yF == null) {
 			return null;
 		}
+		int[] yR = new int[rBlocks.size()];
+		for (int i = 0; i < yR.length; i++) {
+			Point p = rBlocks.get(i);
+			int best = -1;
+			int bestDist = Integer.MAX_VALUE;
+			for (int dx = -PAIR; dx <= PAIR; dx++) {
+				for (int dz = -PAIR; dz <= PAIR; dz++) {
+					Integer j = fAt.get(gridKey(p.x + dx, p.z + dz));
+					if (j == null) {
+						continue;
+					}
+					int d = Math.abs(dx) + Math.abs(dz);
+					if (d < bestDist) {
+						bestDist = d;
+						best = j;
+					}
+				}
+			}
+			if (best < 0) {
+				return null;
+			}
+			yR[i] = yF[best];
+		}
+		List<TrackBlock> forward = trackBlocks(fBlocks, f, yF);
+		List<TrackBlock> reverse = trackBlocks(rBlocks, r, yR);
+
 		Stats stats = new Stats();
 		stats.length = forward.size();
 		for (TrackBlock b : forward) {
@@ -103,61 +172,67 @@ public final class LinePlan {
 		return new LinePlan(corners, corners, reverseCorners, forward, reverse, stats);
 	}
 
-	private static List<TrackBlock> trackBlocks(List<Point> corners, ColumnSource terrain) {
-		List<Point> blocks = Geometry.blocks(corners);
-		if (blocks.size() < 2) {
-			return null;
-		}
+	/** How far around a block the other line is searched for terrain and height pairing. */
+	private static final int PAIR = 4;
+
+	private static final class Cols {
+		int[] ground;
+		int[] water;
+		boolean[] turn;
+		boolean[] corner;
+	}
+
+	private static Cols columns(List<Point> blocks, ColumnSource terrain) {
 		int n = blocks.size();
-		int[] ground = new int[n];
-		int[] water = new int[n];
+		Cols c = new Cols();
+		c.ground = new int[n];
+		c.water = new int[n];
 		for (int i = 0; i < n; i++) {
 			Point p = blocks.get(i);
-			Column c = terrain.column(p.x, p.z);
-			ground[i] = c.ground();
-			water[i] = c.water();
+			Column col = terrain.column(p.x, p.z);
+			c.ground[i] = col.ground();
+			c.water[i] = col.water();
 		}
-		boolean[] turn = new boolean[n];
+		c.turn = new boolean[n];
 		for (int i = 1; i < n - 1; i++) {
 			Point a = blocks.get(i - 1);
 			Point b = blocks.get(i);
-			Point c = blocks.get(i + 1);
+			Point d = blocks.get(i + 1);
 			int dx1 = Integer.signum(b.x - a.x);
 			int dz1 = Integer.signum(b.z - a.z);
-			int dx2 = Integer.signum(c.x - b.x);
-			int dz2 = Integer.signum(c.z - b.z);
+			int dx2 = Integer.signum(d.x - b.x);
+			int dz2 = Integer.signum(d.z - b.z);
 			if (dx1 != dx2 || dz1 != dz2) {
-				turn[i] = true;
+				c.turn[i] = true;
 			}
 		}
-		boolean[] corner = new boolean[n];
+		c.corner = new boolean[n];
 		for (int i = 0; i < n; i++) {
 			boolean near = false;
 			for (int d = -HeightPlanner.CORNER_CLEARANCE; d <= HeightPlanner.CORNER_CLEARANCE; d++) {
 				int j = i + d;
-				if (j >= 0 && j < n && turn[j]) {
+				if (j >= 0 && j < n && c.turn[j]) {
 					near = true;
 					break;
 				}
 			}
-			corner[i] = near;
+			c.corner[i] = near;
 		}
-		Column first = new Column(ground[0], water[0]);
-		Column last = new Column(ground[n - 1], water[n - 1]);
-		// Both ends sit at the preferred clearance too: the line starts and ends on the viaduct, never on the ground.
-		int startY = (first.hasWater() ? first.water() : first.ground()) + HeightPlanner.CLEARANCE;
-		int endY = (last.hasWater() ? last.water() : last.ground()) + HeightPlanner.CLEARANCE;
-		int[] y = HeightPlanner.plan(ground, water, corner, startY, endY, Section.MAX_TRENCH);
-		if (y == null) {
-			return null;
-		}
-		List<TrackBlock> out = new ArrayList<>(n);
-		for (int i = 0; i < n; i++) {
-			Section section = Section.of(y[i], ground[i], water[i], Section.MAX_TRENCH);
+		return c;
+	}
+
+	private static List<TrackBlock> trackBlocks(List<Point> blocks, Cols c, int[] y) {
+		List<TrackBlock> out = new ArrayList<>(blocks.size());
+		for (int i = 0; i < blocks.size(); i++) {
 			Point p = blocks.get(i);
-			out.add(new TrackBlock(p.x, p.z, y[i], ground[i], water[i], section, turn[i], corner[i]));
+			Section section = Section.of(y[i], c.ground[i], c.water[i], Section.MAX_TRENCH);
+			out.add(new TrackBlock(p.x, p.z, y[i], c.ground[i], c.water[i], section, c.turn[i], c.corner[i]));
 		}
 		return out;
+	}
+
+	private static long gridKey(int x, int z) {
+		return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
 	}
 
 	/** Set of all rail block keys on both tracks. */
