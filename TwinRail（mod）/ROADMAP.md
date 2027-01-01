@@ -7,10 +7,11 @@
 
 Minecraft NeoForge 26.4 模组。核心目标：**模组只规划并铺设主干线**，其余全部交给玩家用原版红石自建。
 
-## 当前进度（v0.5.1，2026-01-01）
+## 当前进度（v0.5.2，2026-01-01）
 
-v2 主要功能已写出并打包为 `twinrail-0.5.1-neoforge-26.4.jar`（已放入 26.4 测试实例的 `mods/`，等待游戏内实测）：规划图界面、禁行区、两点圈矩形、重新规划（含路线差异）、材料估算、暂停/续建、多线路管理。
+v2 主要功能已写出并打包为 `twinrail-0.5.2-neoforge-26.4.jar`（已放入 26.4 测试实例的 `mods/`，等待游戏内实测）：规划图界面、禁行区、两点圈矩形、重新规划（含路线差异）、材料估算、暂停/续建、多线路管理。
 
+- v0.5.2 修复：26.4 鼠标按键编号是 1=左、2=中、3=右（旧代码按 GLFW 0/1/2 判断，左键被当成右键去平移画面，所以点格子没反应）；改用 `MouseButtonEvent.isLeftMouse()/isMiddleMouse()/isRightMouse()`
 - v0.5.1 修复：`/rail line new/rename` 用了 brigadier 的 StringArgumentType，26.4 的参数类型需实现 SerializableArgument，导致进入存档时报 `Invalid argument type: string()`；改用 `net.minecraft.commands.arguments.StringArgument.greedyString()/getString()`
 - v0.5.0 改动（v2）：
   - 新物品 **双线规划图**（`twinrail:rail_map`，合成：地图 + 4 纸；创造“工具与实用物品”页也有）

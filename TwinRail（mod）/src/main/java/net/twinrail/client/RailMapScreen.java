@@ -431,12 +431,13 @@ public final class RailMapScreen extends Screen {
 		}
 		int cx = cellAtX(mx);
 		int cz = cellAtZ(my);
-		if (event.button() == 2) {
+		// 26.4 numbers mouse buttons 1=left, 2=middle, 3=right; use the named helpers instead of raw ids.
+		if (event.isMiddleMouse()) {
 			// Middle click always pans.
 			beginPan(mx, my);
 			return true;
 		}
-		if (event.button() == 1) {
+		if (event.isRightMouse()) {
 			if (mode == MODE_FORBID) {
 				send(MapActionPayload.ERASE, cx, cz);
 			} else {
@@ -444,7 +445,7 @@ public final class RailMapScreen extends Screen {
 			}
 			return true;
 		}
-		if (event.button() == 0) {
+		if (event.isLeftMouse()) {
 			if (mode == MODE_PAN) {
 				beginPan(mx, my);
 				return true;

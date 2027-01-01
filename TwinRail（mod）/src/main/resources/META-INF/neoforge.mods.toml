@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="twinrail"
-version="0.5.1"
+version="0.5.2"
 displayName="TwinRail"
 displayTest="IGNORE_ALL_VERSION"
 authors="TwinRail"
