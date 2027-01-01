@@ -9,6 +9,7 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.mintbound.econ.Economy;
@@ -24,12 +25,12 @@ public final class MintCommands {
 				.then(Commands.literal("list").executes(context -> list(context)))
 				.then(Commands.literal("buy")
 						.then(Commands.argument("item", StringArgument.word())
-								.suggests((context, builder) -> {
+								.suggests(SuggestionProviders.serverOnly((server, context, builder) -> {
 									for (Economy.Entry entry : Economy.priceList()) {
 										builder.suggest(entry.id());
 									}
 									return builder.buildFuture();
-								})
+								}))
 								.executes(context -> buy(context, 1))
 								.then(Commands.argument("count", IntegerArgument.integer(1, 576))
 										.executes(context -> buy(context, IntegerArgument.getInteger(context, "count"))))))

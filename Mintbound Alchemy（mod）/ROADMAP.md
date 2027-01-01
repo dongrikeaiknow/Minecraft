@@ -59,6 +59,10 @@
 
 - `/mint buy` 的字符串参数从裸 Brigadier `StringArgumentType.string()` 改为 26.4 可序列化包装类型 `StringArgument.word()`，修复进世界时 `Invalid argument type: string()` 导致世界加载失败的问题
 
+### v0.2.3 · 26.4 命令补全修复（已完成）
+
+- `/mint buy` 的物品 id 补全改用 `SuggestionProviders.serverOnly(...)`，修复 `Invalid suggestion type: ...Lambda` 导致创建世界失败的问题
+
 ### 之后（待排期）
 
 - 绿宝石隔离代币
