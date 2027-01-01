@@ -42,6 +42,8 @@ public final class RailStore {
 		public String materials = "";
 		/** Chunks already finished by the last build; used by resume after a stop. */
 		public int buildIndex;
+		/** Chunk cells ("cx,cz") already constructed, shown on the map as the built line. */
+		public List<String> built = new ArrayList<>();
 
 		public boolean readyToPlan() {
 			return hasStart && hasEnd;
@@ -103,6 +105,9 @@ public final class RailStore {
 				}
 				if (line.forbidden == null) {
 					line.forbidden = new ArrayList<>();
+				}
+				if (line.built == null) {
+					line.built = new ArrayList<>();
 				}
 			}
 			return state;

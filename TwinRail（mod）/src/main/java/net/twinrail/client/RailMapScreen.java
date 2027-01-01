@@ -40,6 +40,7 @@ public final class RailMapScreen extends Screen {
 
 	private MapStatePayload state;
 	private final Set<Long> forbidden = new HashSet<>();
+	private final Set<Long> built = new HashSet<>();
 	private List<Point> forward = List.of();
 	private List<Point> reverse = List.of();
 	private double camX;
@@ -186,6 +187,10 @@ public final class RailMapScreen extends Screen {
 		for (int i = 0; i < payload.forbidCx().length; i++) {
 			forbidden.add(cellKey(payload.forbidCx()[i], payload.forbidCz()[i]));
 		}
+		built.clear();
+		for (int i = 0; i < payload.builtCx().length; i++) {
+			built.add(cellKey(payload.builtCx()[i], payload.builtCz()[i]));
+		}
 		List<Point> corners = new ArrayList<>();
 		for (int i = 0; i < payload.cornerX().length; i++) {
 			corners.add(new Point(payload.cornerX()[i], payload.cornerZ()[i]));
@@ -307,6 +312,15 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
+		// Built chunks: green background so constructed parts of the line stand out.
+		for (long key : built) {
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
+			if (cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1) {
+				fillCell(g, cx, cz, 0x5534D399, 0);
+			}
+		}
+
 		// Start and end cells.
 		if (state != null) {
 			if (state.hasStart()) {
@@ -317,9 +331,9 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
-		// Planned route, block by block, forward in blue and reverse in cyan.
-		drawRoute(g, forward, 0xFF3B82F6, 0xFF93C5FD);
-		drawRoute(g, reverse, 0xFF22D3EE, 0xFF67E8F9);
+		// Planned route, block by block; built blocks turn green, the rest stay blue (forward) and cyan (reverse).
+		drawRoute(g, forward, 0xFF3B82F6, 0xFF93C5FD, 0xFF22C55E, 0xFF86EFAC);
+		drawRoute(g, reverse, 0xFF22D3EE, 0xFF67E8F9, 0xFF4ADE80, 0xFFBBF7D0);
 
 		// Player cell marker: yellow frame.
 		if (state != null) {
@@ -358,7 +372,8 @@ public final class RailMapScreen extends Screen {
 		frame(g, x0 + 1, y0 + 1, x1 - 1, y1 - 1, border);
 	}
 
-	private void drawRoute(GuiGraphicsExtractor g, List<Point> blocks, int colorDark, int colorLight) {
+	private void drawRoute(GuiGraphicsExtractor g, List<Point> blocks, int colorDark, int colorLight, int builtDark,
+			int builtLight) {
 		if (blocks.isEmpty()) {
 			return;
 		}
@@ -377,7 +392,9 @@ public final class RailMapScreen extends Screen {
 			if (px < l - 1 || px > r || py < t - 1 || py > b) {
 				continue;
 			}
-			int color = i == 0 || i == blocks.size() - 1 ? colorLight : colorDark;
+			boolean isBuilt = built.contains(cellKey(p.x >> 4, p.z >> 4));
+			int color = i == 0 || i == blocks.size() - 1 ? (isBuilt ? builtLight : colorLight)
+					: (isBuilt ? builtDark : colorDark);
 			g.fill(px, py, px + size, py + size, color);
 		}
 	}
@@ -396,10 +413,12 @@ public final class RailMapScreen extends Screen {
 			int hx = cellAtX(mx);
 			int hz = cellAtZ(my);
 			boolean bad = forbidden.contains(cellKey(hx, hz));
+			boolean done = built.contains(cellKey(hx, hz));
 			hover = " | 悬停 格(" + hx + ", " + hz + ") 区域 x=" + hx * 16 + ".." + (hx * 16 + 15) + " z=" + hz * 16
-					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "");
+					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (done ? " [已建]" : "");
 		}
-		String head = "线路 " + state.name() + " [" + state.status() + "] 禁行 " + forbidden.size() + " 格" + hover;
+		String head = "线路 " + state.name() + " [" + state.status() + "] 禁行 " + forbidden.size() + " 格 已建 "
+				+ built.size() + " 格" + hover;
 		g.text(font, head, 8, line1, 0xFFE6EDF3);
 
 		String second;
@@ -411,7 +430,7 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键：按当前模式点格子 / 拖拽刷；右键：平移（禁行模式下右键快擦）；滚轮：缩放；中键拖拽：平移";
+			second = "左键：按当前模式点格子 / 拖拽刷；右键：平移（禁行模式下右键快擦）；滚轮：缩放；中键拖拽：平移；绿色=已建";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);

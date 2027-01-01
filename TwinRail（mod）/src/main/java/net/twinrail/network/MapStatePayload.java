@@ -1,7 +1,9 @@
 package net.twinrail.network;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -15,13 +17,15 @@ import net.twinrail.TwinRail;
 import net.twinrail.client.ClientHooks;
 import net.twinrail.data.RailStore;
 import net.twinrail.plan.AStarPlanner;
+import net.twinrail.plan.Geometry;
+import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
 
-/** Snapshot of the active line sent to the map screen: status, points, corners and forbidden cells. */
-public record MapStatePayload(String name, String status, String summary, String materials, String message,
-		boolean messageOk, boolean hasStart, int startCx, int startCz, boolean hasEnd, int endCx, int endCz,
-		int playerCx, int playerCz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz)
-		implements CustomPacketPayload {
+/** Snapshot of the active line sent to the map screen: status, points, corners, forbidden and built cells. */
+public record MapStatePayload(String name, String dimension, String status, String summary, String materials,
+		String message, boolean messageOk, boolean hasStart, int startCx, int startCz, boolean hasEnd, int endCx,
+		int endCz, int playerCx, int playerCz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz,
+		int[] builtCx, int[] builtCz) implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, MapStatePayload> CODEC = StreamCodec.of(
@@ -34,6 +38,7 @@ public record MapStatePayload(String name, String status, String summary, String
 
 	private void encode(RegistryFriendlyByteBuf buf) {
 		buf.writeUtf(nonNull(name));
+		buf.writeUtf(nonNull(dimension));
 		buf.writeUtf(nonNull(status));
 		buf.writeUtf(nonNull(summary));
 		buf.writeUtf(nonNull(materials));
@@ -52,15 +57,32 @@ public record MapStatePayload(String name, String status, String summary, String
 			buf.writeInt(cornerX[i]);
 			buf.writeInt(cornerZ[i]);
 		}
-		buf.writeVarInt(forbidCx.length);
-		for (int i = 0; i < forbidCx.length; i++) {
-			buf.writeInt(forbidCx[i]);
-			buf.writeInt(forbidCz[i]);
+		writeCells(buf, forbidCx, forbidCz);
+		writeCells(buf, builtCx, builtCz);
+	}
+
+	private static void writeCells(RegistryFriendlyByteBuf buf, int[] cx, int[] cz) {
+		buf.writeVarInt(cx.length);
+		for (int i = 0; i < cx.length; i++) {
+			buf.writeInt(cx[i]);
+			buf.writeInt(cz[i]);
 		}
+	}
+
+	private static int[][] readCells(RegistryFriendlyByteBuf buf) {
+		int count = buf.readVarInt();
+		int[] cx = new int[count];
+		int[] cz = new int[count];
+		for (int i = 0; i < count; i++) {
+			cx[i] = buf.readInt();
+			cz[i] = buf.readInt();
+		}
+		return new int[][] { cx, cz };
 	}
 
 	private static MapStatePayload decode(RegistryFriendlyByteBuf buf) {
 		String name = buf.readUtf();
+		String dimension = buf.readUtf();
 		String status = buf.readUtf();
 		String summary = buf.readUtf();
 		String materials = buf.readUtf();
@@ -74,22 +96,12 @@ public record MapStatePayload(String name, String status, String summary, String
 		int endCz = buf.readInt();
 		int playerCx = buf.readInt();
 		int playerCz = buf.readInt();
-		int cornerCount = buf.readVarInt();
-		int[] cx = new int[cornerCount];
-		int[] cz = new int[cornerCount];
-		for (int i = 0; i < cornerCount; i++) {
-			cx[i] = buf.readInt();
-			cz[i] = buf.readInt();
-		}
-		int forbidCount = buf.readVarInt();
-		int[] fx = new int[forbidCount];
-		int[] fz = new int[forbidCount];
-		for (int i = 0; i < forbidCount; i++) {
-			fx[i] = buf.readInt();
-			fz[i] = buf.readInt();
-		}
-		return new MapStatePayload(name, status, summary, materials, message, messageOk, hasStart, startCx, startCz,
-				hasEnd, endCx, endCz, playerCx, playerCz, cx, cz, fx, fz);
+		int[][] corners = readCells(buf);
+		int[][] forbidden = readCells(buf);
+		int[][] built = readCells(buf);
+		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
+				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, corners[0], corners[1], forbidden[0],
+				forbidden[1], built[0], built[1]);
 	}
 
 	private static String nonNull(String s) {
@@ -99,7 +111,8 @@ public record MapStatePayload(String name, String status, String summary, String
 	/** Sends the current active line to one player, with an optional feedback message. */
 	public static void send(ServerPlayer player, String message, boolean ok) {
 		MinecraftServer server = player.level().getServer();
-		RailStore.LineData line = TwinRail.state(server).activeLine();
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
 		List<Point> corners = line.corners == null ? List.of() : line.corners;
 		int[] cx = new int[corners.size()];
 		int[] cz = new int[corners.size()];
@@ -129,14 +142,83 @@ public record MapStatePayload(String name, String status, String summary, String
 			fcx[i] = fx.get(i);
 			fcz[i] = fz.get(i);
 		}
+		String dimension = line.dimension;
+		if (dimension.isEmpty()) {
+			dimension = player.level().dimension().identifier().toString();
+		}
+		List<Integer> bx = new ArrayList<>();
+		List<Integer> bz = new ArrayList<>();
+		collectBuiltCells(state, dimension, bx, bz);
+		int[] bcx = new int[bx.size()];
+		int[] bcz = new int[bz.size()];
+		for (int i = 0; i < bx.size(); i++) {
+			bcx[i] = bx.get(i);
+			bcz[i] = bz.get(i);
+		}
 		int scx = line.hasStart ? AStarPlanner.cell(line.startX) : 0;
 		int scz = line.hasStart ? AStarPlanner.cell(line.startZ) : 0;
 		int ecx = line.hasEnd ? AStarPlanner.cell(line.endX) : 0;
 		int ecz = line.hasEnd ? AStarPlanner.cell(line.endZ) : 0;
-		MapStatePayload payload = new MapStatePayload(line.name, line.status, line.summary, line.materials,
-				message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx, ecz,
-				AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), cx, cz, fcx, fcz);
+		MapStatePayload payload = new MapStatePayload(line.name, line.dimension, line.status, line.summary,
+				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
+				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), cx, cz, fcx,
+				fcz, bcx, bcz);
 		PacketDistributor.sendToPlayer(player, payload);
+	}
+
+	/** All built chunk cells in this dimension: cells recorded during builds, plus finished lines from old saves. */
+	private static void collectBuiltCells(RailStore.State state, String dimension, List<Integer> bx, List<Integer> bz) {
+		Set<Long> seen = new HashSet<>();
+		for (RailStore.LineData each : state.lines) {
+			if (!each.dimension.isEmpty() && !each.dimension.equals(dimension)) {
+				continue;
+			}
+			boolean any = false;
+			if (each.built != null) {
+				for (String text : each.built) {
+					int comma = text.indexOf(',');
+					if (comma <= 0) {
+						continue;
+					}
+					try {
+						int cx = Integer.parseInt(text.substring(0, comma).trim());
+						int cz = Integer.parseInt(text.substring(comma + 1).trim());
+						any = true;
+						if (seen.add(RailStore.cellKey(cx, cz))) {
+							bx.add(cx);
+							bz.add(cz);
+						}
+					} catch (NumberFormatException ignored) {
+						// Skip malformed entries.
+					}
+				}
+			}
+			// Old saves did not store built cells: a finished line means its whole route is built.
+			if (!any && "DONE".equals(each.status) && each.corners != null && each.corners.size() >= 2) {
+				addRouteCells(each.corners, seen, bx, bz);
+			}
+		}
+	}
+
+	private static void addRouteCells(List<Point> corners, Set<Long> seen, List<Integer> bx, List<Integer> bz) {
+		for (Point p : Geometry.blocks(corners)) {
+			addCell(p, seen, bx, bz);
+		}
+		List<Point> left = Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
+		if (left.size() >= 2) {
+			for (Point p : Geometry.blocks(left)) {
+				addCell(p, seen, bx, bz);
+			}
+		}
+	}
+
+	private static void addCell(Point p, Set<Long> seen, List<Integer> bx, List<Integer> bz) {
+		int cx = AStarPlanner.cell(p.x);
+		int cz = AStarPlanner.cell(p.z);
+		if (seen.add(RailStore.cellKey(cx, cz))) {
+			bx.add(cx);
+			bz.add(cz);
+		}
 	}
 
 	public static void handle(MapStatePayload payload, IPayloadContext context) {

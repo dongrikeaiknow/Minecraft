@@ -7,10 +7,13 @@
 
 Minecraft NeoForge 26.4 模组。核心目标：**模组只规划并铺设主干线**，其余全部交给玩家用原版红石自建。
 
-## 当前进度（v0.5.2，2026-01-01）
+## 当前进度（v0.6.0，2026-01-01）
 
-v2 主要功能已写出并打包为 `twinrail-0.5.2-neoforge-26.4.jar`（已放入 26.4 测试实例的 `mods/`，等待游戏内实测）：规划图界面、禁行区、两点圈矩形、重新规划（含路线差异）、材料估算、暂停/续建、多线路管理。
+打包为 `twinrail-0.6.0-neoforge-26.4.jar`（已放入 26.4 测试实例的 `mods/`，等待游戏内实测）：规划图界面、禁行区（世界红色线框 + 地图暗红格）、两点圈矩形、已建线路在规划图上显示（绿色）、重新规划（含路线差异）、材料估算、暂停/续建、多线路管理。
 
+- v0.6.0 新增：
+  - **禁行区在世界里显示**：客户端 `ClientWorldOverlay` 监听 `SubmitCustomGeometryEvent`，把当前线路的禁行格用红色 16×16 区块立柱线框画在世界里（`RenderTypes.lines()` + `submitShapeOutline`，只画相机周围 6 格内的禁行格）。进存档时自动同步（`PlayerLoggedInEvent` 发 `map_state`），地图/物品改禁行后立即刷新；主世界以外维度按线路所在维度匹配。
+  - **规划图显示已建线路**：`LineData.built` 记录施工已完成区块格（施工/续建时写入，撤销时清空；续建会补齐旧进度）；`map_state` 增加线路维度与 built 格；地图上已建格铺绿色底、已建路线方块变绿，标题显示“已建 N 格”，悬停提示 `[已建]`；旧存档里状态为 DONE 但没记录的线路按整条路线补显示。
 - v0.5.2 修复：26.4 鼠标按键编号是 1=左、2=中、3=右（旧代码按 GLFW 0/1/2 判断，左键被当成右键去平移画面，所以点格子没反应）；改用 `MouseButtonEvent.isLeftMouse()/isMiddleMouse()/isRightMouse()`
 - v0.5.1 修复：`/rail line new/rename` 用了 brigadier 的 StringArgumentType，26.4 的参数类型需实现 SerializableArgument，导致进入存档时报 `Invalid argument type: string()`；改用 `net.minecraft.commands.arguments.StringArgument.greedyString()/getString()`
 - v0.5.0 改动（v2）：
@@ -25,7 +28,7 @@ v2 主要功能已写出并打包为 `twinrail-0.5.2-neoforge-26.4.jar`（已放
   - 暂停与续建：`/rail stop` 记下已完成区块数并存好备份，规划仪右键或 `/rail resume`、地图“暂停/继续”按钮从断点接着铺；关服自动暂停也可续建
   - 多条线路：`/rail line list | new <名字> | use <序号> | rename <名字>`；规划仪/地图操作当前线路
   - 新命令：`/rail replan`、`/rail resume`、`/rail forbid clear`
-- v0.5.0 尚未做（留待后续）：选角 A 后在世界里的实时覆盖预览、圈完后世界内红色线框、界面里输入坐标框（可用 `/rail pos start x z`）、Boss 条进度（已有动作条）
+- v0.5.0 尚未做（留待后续）：选角 A 后在世界里的实时覆盖预览、界面里输入坐标框（可用 `/rail pos start x z`）、Boss 条进度（已有动作条）；世界内禁行区红色线框已在 v0.6.0 补上
 - v0.4.x：全线高架不从地面起步；双线共用一套纵断面高度一致；护栏按列避让；清掉砖面花草
 - v0.3.x：全线结构统一石砖；纵断面高架为主（+5 格）
 

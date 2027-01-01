@@ -345,6 +345,9 @@ public final class RailActions {
 		RailStore.LineData line = TwinRail.state(server).activeLine();
 		line.status = "UNDONE";
 		line.buildIndex = 0;
+		if (line.built != null) {
+			line.built.clear();
+		}
 		RailStore.save(server, TwinRail.state(server));
 		return Result.ok("已撤销：" + snapshot.line + "，恢复 " + restored + " 格原方块");
 	}

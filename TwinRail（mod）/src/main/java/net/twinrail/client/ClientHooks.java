@@ -16,6 +16,7 @@ public final class ClientHooks {
 	}
 
 	public static void acceptState(MapStatePayload payload) {
+		ClientWorldOverlay.acceptForbidden(payload.dimension(), payload.forbidCx(), payload.forbidCz());
 		RailMapScreen screen = RailMapScreen.current;
 		if (screen != null) {
 			screen.applyState(payload);

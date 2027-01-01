@@ -123,7 +123,20 @@ public final class BuildService {
 			return "线路上没有可放置的方块";
 		}
 		int from = Math.max(0, Math.min(line.buildIndex, j.chunks.size()));
+		for (int i = 0; i < from; i++) {
+			recordBuilt(line, j.chunks.get(i));
+		}
 		return begin(server, level, state, line, j, from);
+	}
+
+	private static void recordBuilt(RailStore.LineData line, int[] chunk) {
+		if (line.built == null) {
+			line.built = new ArrayList<>();
+		}
+		String cell = RailStore.cellText(chunk[0], chunk[1]);
+		if (!line.built.contains(cell)) {
+			line.built.add(cell);
+		}
 	}
 
 	private static boolean collectChunks(Job j) {
@@ -170,6 +183,7 @@ public final class BuildService {
 				return;
 			}
 			j.index++;
+			recordBuilt(j.line, c);
 		}
 		if (j.index >= j.chunks.size()) {
 			finish(server, j);

@@ -12,9 +12,11 @@ import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
@@ -73,6 +75,15 @@ public final class TwinRail {
 			}
 		});
 		bus.addListener(ServerTickEvent.Post.class, event -> BuildService.tick(event.getServer()));
+		bus.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
+			if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+				// Sync forbidden cells so the world overlay shows them right after joining.
+				MapStatePayload.send(serverPlayer, "", true);
+			}
+		});
+		if (FMLEnvironment.getDist() == net.neoforged.api.distmarker.Dist.CLIENT) {
+			net.twinrail.client.ClientWorldOverlay.register();
+		}
 		bus.addListener(PlayerInteractEvent.LeftClickBlock.class, event -> {
 			if (!(event.getEntity() instanceof Player player) || !player.isCrouching()) {
 				return;
