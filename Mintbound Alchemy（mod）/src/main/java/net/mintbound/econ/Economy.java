@@ -509,6 +509,21 @@ public final class Economy {
 		return String.format("%.2f铜", milli / (double) MILLI);
 	}
 
+	/** 余额/成交额用：完整显示到毫铜精度并去掉末尾 0，如 63.998铜、64铜、0.5铜。 */
+	public static String formatExact(long milli) {
+		long whole = milli / MILLI;
+		long rem = milli % MILLI;
+		if (rem == 0) {
+			return whole + "铜";
+		}
+		String frac = String.format("%03d", rem);
+		int end = frac.length();
+		while (end > 0 && frac.charAt(end - 1) == '0') {
+			end--;
+		}
+		return whole + "." + frac.substring(0, end) + "铜";
+	}
+
 	private static final Map<String, String> COIN_NAMES = Map.of(
 			"minecraft:copper_ingot", "铜锭",
 			"minecraft:iron_ingot", "铁锭",
@@ -630,6 +645,26 @@ public final class Economy {
 			}
 		}
 		return total;
+	}
+
+	/** 玩家的小数零头余额（毫铜，0..999），存放在玩家附件中。 */
+	public static int fractionMilli(Player player) {
+		// 编译 classpath 用的是未注入附件接口的版本 jar，这里经 IAttachmentHolder 访问（运行时 Player 即 AttachmentHolder）
+		net.neoforged.neoforge.attachment.IAttachmentHolder holder =
+				(net.neoforged.neoforge.attachment.IAttachmentHolder) (Object) player;
+		Integer v = holder.getData(net.mintbound.MintboundAlchemy.FRACTION_MILLI.get());
+		return v == null ? 0 : Math.floorMod(v, MILLI);
+	}
+
+	private static void setFractionMilli(Player player, int milli) {
+		net.neoforged.neoforge.attachment.IAttachmentHolder holder =
+				(net.neoforged.neoforge.attachment.IAttachmentHolder) (Object) player;
+		holder.setData(net.mintbound.MintboundAlchemy.FRACTION_MILLI.get(), Math.floorMod(milli, MILLI));
+	}
+
+	/** 玩家总余额（毫铜）：背包里的实体货币 + 小数零头。 */
+	public static long balanceMilli(Player player) {
+		return (long) totalValue(player) * MILLI + fractionMilli(player);
 	}
 
 	private record Held(int slot, int face, ItemStack stack) {
@@ -835,14 +870,25 @@ public final class Economy {
 			return TradeResult.fail("这个物品不可购买（无定价）");
 		}
 		count = Math.max(1, Math.min(count, Math.max(1, target.getDefaultMaxStackSize())));
-		long totalMilli = (long) buy * count;
-		int cost = (int) Math.max(1, (totalMilli + MILLI - 1) / MILLI);
-		if (!takeCoins(player, cost)) {
-			return TradeResult.fail("货币不够：需要 " + cost + " 铜，你现有 " + totalValue(player) + " 铜");
+		long totalCost = (long) buy * count;
+		int coins = totalValue(player);
+		int frac = fractionMilli(player);
+		long available = (long) coins * MILLI + frac;
+		if (available < totalCost) {
+			return TradeResult.fail("货币不够：需要 " + formatExact(totalCost) + "，你现有 " + formatExact(available));
 		}
+		// 按实际价格精确扣款：不足 1 铜锭的部分从零头余额扣，整铜锭部分从背包实体货币扣
+		long after = available - totalCost;
+		int newCoins = (int) (after / MILLI);
+		int newFrac = (int) (after % MILLI);
+		int coinsToTake = coins - newCoins;
+		if (coinsToTake > 0 && !takeCoins(player, coinsToTake)) {
+			return TradeResult.fail("货币不够：需要 " + formatExact(totalCost) + "，你现有 " + formatExact(available));
+		}
+		setFractionMilli(player, newFrac);
 		give(player, new ItemStack(target, count));
 		return TradeResult.ok("购入 " + count + " × " + itemId.substring(itemId.indexOf(':') + 1)
-				+ "，花 " + cost + " 铜（单价 " + formatMilli(buy) + "）");
+				+ "，花 " + formatExact(totalCost) + "（单价 " + formatExact(buy) + "，余额 " + formatExact(after) + "）");
 	}
 
 	// ---------- 提示文本 ----------
@@ -853,16 +899,14 @@ public final class Economy {
 			return "你身上没有任何货币（铜锭/铁锭/钻石）。物品可在溶解器换成货币。";
 		}
 		StringBuilder sb = new StringBuilder();
-		int total = 0;
 		for (CoinHolding h : held) {
 			if (!sb.isEmpty()) {
 				sb.append(" · ");
 			}
 			sb.append(coinName(h.coinKey())).append("×").append(h.count())
 					.append("（").append(h.face() * h.count()).append("铜）");
-			total += h.face() * h.count();
 		}
-		sb.append("，合计 ").append(total).append(" 铜（1钻石=64铜）");
+		sb.append("，合计 ").append(formatExact(balanceMilli(player))).append("（1钻石=64铜）");
 		return sb.toString();
 	}
 

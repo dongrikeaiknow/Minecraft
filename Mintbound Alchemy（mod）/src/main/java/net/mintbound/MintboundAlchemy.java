@@ -1,6 +1,7 @@
 package net.mintbound;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.flag.FeatureFlags;
@@ -9,10 +10,16 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.level.block.sounds.BlockSoundSets;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.attachment.AttachmentSyncHandler;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.attachment.IAttachmentSerializer;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
@@ -25,6 +32,7 @@ import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.mintbound.block.DissolverBlock;
 import net.mintbound.block.ReconstructorBlock;
 import net.mintbound.command.MintCommands;
@@ -42,6 +50,40 @@ public final class MintboundAlchemy {
 	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
 	public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
 	public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(Registries.MENU, MOD_ID);
+	public static final DeferredRegister<AttachmentType<?>> ATTACHMENTS =
+			DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, MOD_ID);
+
+	/**
+	 * 玩家零头余额：不足 1 铜锭的毫铜余数（0..999，1 铜锭 = 1000 毫铜）。
+	 * 买东西时按实际价格扣款，整铜锭部分从背包实体货币扣，余数记在这里；死亡不丢、登录同步到客户端用于显示。
+	 */
+	public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> FRACTION_MILLI =
+			ATTACHMENTS.register("fraction_milli", () -> AttachmentType.<Integer>builder((java.util.function.Supplier<Integer>) () -> 0)
+					.serialize(new IAttachmentSerializer<Integer>() {
+						@Override
+						public Integer read(IAttachmentHolder holder, ValueInput input) {
+							return input.getIntOr("milli", 0);
+						}
+
+						@Override
+						public boolean write(Integer value, ValueOutput output) {
+							output.putInt("milli", value);
+							return true;
+						}
+					})
+					.sync(new AttachmentSyncHandler<Integer>() {
+						@Override
+						public void write(RegistryFriendlyByteBuf buf, Integer value, boolean initialSync) {
+							buf.writeVarInt(value);
+						}
+
+						@Override
+						public Integer read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, Integer previous) {
+							return buf.readVarInt();
+						}
+					})
+					.copyOnDeath()
+					.build());
 
 	public static final DeferredBlock<DissolverBlock> DISSOLVER = BLOCKS.registerBlock("dissolver",
 			DissolverBlock::new,
@@ -69,6 +111,7 @@ public final class MintboundAlchemy {
 		ITEMS.register(modBus);
 		BLOCKS.register(modBus);
 		MENUS.register(modBus);
+		ATTACHMENTS.register(modBus);
 		modBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {
 			if (event.getTabKey().equals(TOOLS_TAB)) {
 				event.accept(DISSOLVER_ITEM);

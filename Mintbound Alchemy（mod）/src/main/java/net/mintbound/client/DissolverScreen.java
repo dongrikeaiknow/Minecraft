@@ -55,7 +55,7 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 		int mx = g.mouseX() - leftPos;
 		int my = g.mouseY() - topPos;
 		Ui.centered(g, font, title.getString(), imageWidth / 2, 8, Ui.INK);
-		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
+		String balance = "余额 " + Economy.formatExact(Economy.balanceMilli(minecraft.player));
 		g.text(font, balance, imageWidth - 8 - font.width(balance), 8, Ui.INK_MUTED, false);
 
 		List<ItemStack> stacks = menu.inputStacks();
