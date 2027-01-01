@@ -1,0 +1,29 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="twinrail"
+version="0.1.0"
+displayName="TwinRail"
+displayTest="IGNORE_ALL_VERSION"
+authors="TwinRail"
+description='''
+Plans and builds a double-track main line (one track each way) from a start point to an end point,
+using powered rails on straights, plain rails on curves, hidden redstone torches and stone brick bridges and tunnels.
+Branch lines, junctions and stations stay in your hands.
+'''
+
+[[dependencies.twinrail]]
+modId="neoforge"
+type="required"
+versionRange="[26.4.0.34-beta,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.twinrail]]
+modId="minecraft"
+type="required"
+versionRange="[26.4,26.5)"
+ordering="NONE"
+side="BOTH"

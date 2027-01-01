@@ -1,0 +1,430 @@
+package net.twinrail.build;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.PoweredRailBlock;
+import net.minecraft.world.level.block.RailBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.RailShape;
+import net.twinrail.plan.LinePlan;
+import net.twinrail.plan.LinePlan.TrackBlock;
+import net.twinrail.plan.Section;
+
+/**
+ * Turns a LinePlan into blocks inside one chunk. Every block written is filtered by the sink so a chunk only
+ * touches its own 16x16 columns; the same plan always produces the same blocks.
+ */
+public final class Builder {
+	public static final int WRITE = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
+
+	private static final BlockState AIR = Blocks.AIR.defaultBlockState();
+	private static final BlockState STONE = Blocks.COBBLESTONE.defaultBlockState();
+	private static final BlockState DIRT = Blocks.DIRT.defaultBlockState();
+	private static final BlockState BRICKS = Blocks.STONE_BRICKS.defaultBlockState();
+	private static final BlockState CRACKED = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
+	private static final BlockState MOSSY = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
+	private static final BlockState FENCE = Blocks.SPRUCE_FENCE.defaultBlockState();
+	private static final BlockState TORCH = Blocks.REDSTONE_TORCH.defaultBlockState();
+
+	private Builder() {
+	}
+
+	public interface Sink {
+		boolean inChunk(int x, int z);
+
+		void set(int x, int y, int z, BlockState state);
+	}
+
+	public static void buildChunk(ServerLevel level, LinePlan plan, Set<Long> railKeys, int cx, int cz, Sink sink) {
+		Set<Long> reserved = reservedNear(plan, cx, cz);
+		// Pass 1: clear the corridor.
+		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (int i = 0; i < track.size(); i++) {
+				TrackBlock b = track.get(i);
+				if (near(b, cx, cz, 6)) {
+					clearBlock(level, track, i, b, cx, cz, sink);
+				}
+			}
+		}
+		// Pass 2: foundations, cuts, bridges and tunnel lining.
+		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (int i = 0; i < track.size(); i++) {
+				TrackBlock b = track.get(i);
+				if (near(b, cx, cz, 6)) {
+					baseBlock(level, plan, track, i, b, reserved, railKeys, cx, cz, sink);
+				}
+			}
+		}
+		// Pass 3: rails and power, last so nothing overwrites them.
+		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (int i = 0; i < track.size(); i++) {
+				TrackBlock b = track.get(i);
+				if (inChunk(b.x, b.z, cx, cz)) {
+					railBlock(level, track, i, b, railKeys, cx, cz, sink);
+				}
+			}
+		}
+	}
+
+	private static boolean inChunk(int x, int z, int cx, int cz) {
+		return (x >> 4) == cx && (z >> 4) == cz;
+	}
+
+	private static boolean near(TrackBlock b, int cx, int cz, int margin) {
+		int minX = cx * 16 - margin;
+		int maxX = cx * 16 + 15 + margin;
+		int minZ = cz * 16 - margin;
+		int maxZ = cz * 16 + 15 + margin;
+		return b.x >= minX && b.x <= maxX && b.z >= minZ && b.z <= maxZ;
+	}
+
+	private static Set<Long> reservedNear(LinePlan plan, int cx, int cz) {
+		Set<Long> set = new HashSet<>();
+		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (TrackBlock b : track) {
+				if (!near(b, cx, cz, 4)) {
+					continue;
+				}
+				for (int h = 0; h <= 2; h++) {
+					set.add(LinePlan.key(b.x, b.y + h, b.z));
+					for (Direction d : Direction.Plane.HORIZONTAL) {
+						set.add(LinePlan.key(b.x + d.getStepX(), b.y + h, b.z + d.getStepZ()));
+					}
+				}
+			}
+		}
+		return set;
+	}
+
+	private static Direction along(List<TrackBlock> track, int i) {
+		TrackBlock cur = track.get(i);
+		TrackBlock other = i > 0 ? track.get(i - 1) : track.get(i + 1);
+		int dx = Integer.signum(cur.x - other.x);
+		int dz = Integer.signum(cur.z - other.z);
+		if (i == 0) {
+			// For the first block the direction of travel is cur -> next.
+			TrackBlock next = track.get(1);
+			dx = Integer.signum(next.x - cur.x);
+			dz = Integer.signum(next.z - cur.z);
+		}
+		if (dx > 0) {
+			return Direction.EAST;
+		}
+		if (dx < 0) {
+			return Direction.WEST;
+		}
+		return dz > 0 ? Direction.SOUTH : Direction.NORTH;
+	}
+
+	private static void clearColumn(Sink sink, int x, int z, int y0, int y1) {
+		for (int y = y0; y <= y1; y++) {
+			if (sink.inChunk(x, z)) {
+				sink.set(x, y, z, AIR);
+			}
+		}
+	}
+
+	private static void clearBlock(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b, int cx, int cz,
+			Sink sink) {
+		Direction along = along(track, i);
+		Direction left = along.getCounterClockWise();
+		if (b.section == Section.TRENCH) {
+			int depth = Math.max(0, b.groundY - b.y);
+			for (int y = b.y; y < b.groundY; y++) {
+				int r = 1 + Math.min(4, Math.max(0, b.groundY - y - 1));
+				for (int lat = -r; lat <= r; lat++) {
+					clearColumn(sink, b.x + left.getStepX() * lat, b.z + left.getStepZ() * lat, y, y);
+				}
+			}
+		} else if (b.section == Section.TUNNEL) {
+			for (int lat = -1; lat <= 1; lat++) {
+				clearColumn(sink, b.x + left.getStepX() * lat, b.z + left.getStepZ() * lat, b.y, b.y + 2);
+			}
+		} else if (b.section == Section.BRIDGE) {
+			for (int lat = -2; lat <= 2; lat++) {
+				clearColumn(sink, b.x + left.getStepX() * lat, b.z + left.getStepZ() * lat, b.y, b.y + 2);
+			}
+		} else {
+			for (int lat = -1; lat <= 1; lat++) {
+				clearColumn(sink, b.x + left.getStepX() * lat, b.z + left.getStepZ() * lat, b.y, b.y + 3);
+			}
+		}
+		// Cut foliage and trunks that grew into the clearance above the rail.
+		for (int dx = -1; dx <= 1; dx++) {
+			for (int dz = -1; dz <= 1; dz++) {
+				int x = b.x + dx;
+				int z = b.z + dz;
+				if (!sink.inChunk(x, z)) {
+					continue;
+				}
+				for (int y = b.y + 1; y <= b.y + 14 && y < level.getMaxY(); y++) {
+					BlockPos p = new BlockPos(x, y, z);
+					BlockState s = level.getBlockState(p);
+					if (s.is(BlockTags.LOGS) || s.is(BlockTags.LEAVES)) {
+						sink.set(x, y, z, AIR);
+					}
+				}
+			}
+		}
+	}
+
+	private static void baseBlock(ServerLevel level, LinePlan plan, List<TrackBlock> track, int i, TrackBlock b,
+			Set<Long> reserved, Set<Long> railKeys, int cx, int cz, Sink sink) {
+		Direction along = along(track, i);
+		Direction left = along.getCounterClockWise();
+		switch (b.section) {
+			case FLAT, TRENCH -> ensureSupport(level, b, cx, cz, sink);
+			case FILL -> {
+				for (int y = b.groundY; y <= b.y - 1; y++) {
+					if (sink.inChunk(b.x, b.z)) {
+						sink.set(b.x, y, b.z, DIRT);
+					}
+				}
+				ensureSupport(level, b, cx, cz, sink);
+			}
+			case BRIDGE -> bridge(level, track, i, b, left, railKeys, cx, cz, sink);
+			case TUNNEL -> tunnel(b, left, reserved, cx, cz, sink);
+		}
+	}
+
+	private static boolean solidSupport(ServerLevel level, int x, int y, int z, Sink sink) {
+		if (!sink.inChunk(x, z)) {
+			return true;
+		}
+		BlockState s = level.getBlockState(new BlockPos(x, y, z));
+		return s.isSolid() && s.getFluidState().isEmpty();
+	}
+
+	private static void ensureSupport(ServerLevel level, TrackBlock b, int cx, int cz, Sink sink) {
+		if (!sink.inChunk(b.x, b.z)) {
+			return;
+		}
+		if (!solidSupport(level, b.x, b.y - 1, b.z, sink)) {
+			sink.set(b.x, b.y - 1, b.z, STONE);
+			// Prop up a hollow under the track, at most 6 blocks.
+			for (int d = 2; d <= 7; d++) {
+				int y = b.y - d;
+				if (y <= level.getMinY() || solidSupport(level, b.x, y, b.z, sink)) {
+					break;
+				}
+				sink.set(b.x, y, b.z, STONE);
+			}
+		}
+	}
+
+	private static void bridge(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b, Direction left,
+			Set<Long> railKeys, int cx, int cz, Sink sink) {
+		for (int lat = -2; lat <= 2; lat++) {
+			int x = b.x + left.getStepX() * lat;
+			int z = b.z + left.getStepZ() * lat;
+			if (sink.inChunk(x, z)) {
+				sink.set(x, b.y - 1, z, BRICKS);
+			}
+		}
+		for (int lat : new int[] { -2, 2 }) {
+			int x = b.x + left.getStepX() * lat;
+			int z = b.z + left.getStepZ() * lat;
+			if (!sink.inChunk(x, z) || railKeys.contains(LinePlan.key(x, b.y, z))) {
+				continue;
+			}
+			sink.set(x, b.y, z, FENCE);
+			if (Math.floorMod(x * 31 + z * 17 + b.y, 5) == 0 && sink.inChunk(x, z)) {
+				sink.set(x, b.y + 1, z, Blocks.COPPER_LANTERN.weathering().unaffected().defaultBlockState());
+			}
+		}
+		if (i % 9 == 0) {
+			int bottom = b.groundY - 1;
+			int top = b.y - 2;
+			if (bottom <= top) {
+				for (int y = top, n = 0; y >= bottom && n < 48; y--, n++) {
+					if (sink.inChunk(b.x, b.z)) {
+						sink.set(b.x, y, b.z, BRICKS);
+					}
+				}
+			}
+		}
+	}
+
+	private static BlockState brick(int x, int y, int z) {
+		int roll = Math.floorMod(x * 73856093 ^ z * 19349663 ^ y * 83492791, 100);
+		return roll < 15 ? CRACKED : roll < 27 ? MOSSY : BRICKS;
+	}
+
+	private static void tunnel(TrackBlock b, Direction left, Set<Long> reserved, int cx, int cz, Sink sink) {
+		for (int lat = -2; lat <= 2; lat++) {
+			int x = b.x + left.getStepX() * lat;
+			int z = b.z + left.getStepZ() * lat;
+			if (sink.inChunk(x, z)) {
+				sink.set(x, b.y - 1, z, BRICKS);
+			}
+		}
+		for (int lat : new int[] { -2, 2 }) {
+			int x = b.x + left.getStepX() * lat;
+			int z = b.z + left.getStepZ() * lat;
+			for (int y = b.y; y <= b.y + 2; y++) {
+				if (sink.inChunk(x, z) && !reserved.contains(LinePlan.key(x, y, z))) {
+					sink.set(x, y, z, brick(x, y, z));
+				}
+			}
+		}
+		for (int lat = -2; lat <= 2; lat++) {
+			int x = b.x + left.getStepX() * lat;
+			int z = b.z + left.getStepZ() * lat;
+			int y = b.y + 3;
+			if (sink.inChunk(x, z) && !reserved.contains(LinePlan.key(x, y, z))) {
+				sink.set(x, y, z, brick(x, y, z));
+			}
+		}
+	}
+
+	private static void railBlock(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b,
+			Set<Long> railKeys, int cx, int cz, Sink sink) {
+		RailShape shape = railShape(track, i);
+		if (isCurve(shape)) {
+			sink.set(b.x, b.y, b.z, Blocks.RAIL.defaultBlockState().setValue(BlockStateProperties.RAIL_SHAPE, shape));
+			return;
+		}
+		sink.set(b.x, b.y, b.z, Blocks.POWERED_RAIL.defaultBlockState()
+				.setValue(BlockStateProperties.RAIL_SHAPE_STRAIGHT, shape)
+				.setValue(BlockStateProperties.POWERED, true));
+		if (b.section == Section.BRIDGE || b.section == Section.TUNNEL) {
+			if (needsSideTorch(track, i)) {
+				placeSideTorch(level, track, i, b, railKeys, cx, cz, sink);
+			}
+		} else {
+			placeHiddenTorch(level, b, cx, cz, sink);
+		}
+	}
+
+	private static boolean needsSideTorch(List<TrackBlock> track, int i) {
+		if (track.get(i).corner) {
+			return false;
+		}
+		int start = i;
+		while (start > 0 && !track.get(start - 1).corner) {
+			start--;
+		}
+		return i == start || (i - start) % 8 == 0;
+	}
+
+	private static void placeSideTorch(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b,
+			Set<Long> railKeys, int cx, int cz, Sink sink) {
+		Direction left = along(track, i).getCounterClockWise();
+		Direction right = left.getOpposite();
+		for (Direction d : new Direction[] { left, right }) {
+			int x = b.x + d.getStepX();
+			int z = b.z + d.getStepZ();
+			if (!sink.inChunk(x, z) || railKeys.contains(LinePlan.key(x, b.y, z))) {
+				continue;
+			}
+			BlockPos pos = new BlockPos(x, b.y, z);
+			if (!level.getBlockState(pos).isAir()) {
+				continue;
+			}
+			if (!solidSupport(level, x, b.y - 1, z, sink)) {
+				continue;
+			}
+			sink.set(x, b.y, z, TORCH);
+			return;
+		}
+	}
+
+	private static void placeHiddenTorch(ServerLevel level, TrackBlock b, int cx, int cz, Sink sink) {
+		int x = b.x;
+		int y = b.y;
+		int z = b.z;
+		if (!sink.inChunk(x, z)) {
+			return;
+		}
+		sink.set(x, y - 1, z, STONE);
+		sink.set(x, y - 2, z, TORCH);
+		BlockState below = level.getBlockState(new BlockPos(x, y - 3, z));
+		if (!below.isSolid() || !below.getFluidState().isEmpty()) {
+			sink.set(x, y - 3, z, STONE);
+		}
+		for (Direction side : Direction.Plane.HORIZONTAL) {
+			int sx = x + side.getStepX();
+			int sz = z + side.getStepZ();
+			if (!sink.inChunk(sx, sz) || railKeysAt(level, railKeysStatic, sx, y, sz)) {
+				continue;
+			}
+			BlockState beside = level.getBlockState(new BlockPos(sx, y - 2, sz));
+			if (!beside.is(Blocks.REDSTONE_TORCH) && (!beside.isSolid() || !beside.getFluidState().isEmpty())) {
+				sink.set(sx, y - 2, sz, STONE);
+			}
+		}
+	}
+
+	// Set for the current build; only used to avoid sealing a neighbouring rail's torch cavity.
+	private static Set<Long> railKeysStatic = Set.of();
+
+	public static void setRailKeys(Set<Long> keys) {
+		railKeysStatic = keys;
+	}
+
+	private static boolean railKeysAt(ServerLevel level, Set<Long> keys, int x, int y, int z) {
+		return keys.contains(LinePlan.key(x, y, z));
+	}
+
+	private static RailShape railShape(List<TrackBlock> track, int i) {
+		TrackBlock cur = track.get(i);
+		Direction back = i > 0 ? dir(cur, track.get(i - 1)) : null;
+		Direction ahead = i < track.size() - 1 ? dir(cur, track.get(i + 1)) : null;
+		if (ahead != null && track.get(i + 1).y > cur.y) {
+			return ascending(ahead);
+		}
+		if (back != null && track.get(i - 1).y > cur.y) {
+			return ascending(back);
+		}
+		Direction one = back != null ? back : ahead.getOpposite();
+		Direction other = ahead != null ? ahead : back.getOpposite();
+		if (one.getAxis() != other.getAxis()) {
+			return curve(one, other);
+		}
+		return one.getAxis() == Direction.Axis.X ? RailShape.EAST_WEST : RailShape.NORTH_SOUTH;
+	}
+
+	private static Direction dir(TrackBlock from, TrackBlock to) {
+		int dx = Integer.signum(to.x - from.x);
+		int dz = Integer.signum(to.z - from.z);
+		if (dx > 0) {
+			return Direction.EAST;
+		}
+		if (dx < 0) {
+			return Direction.WEST;
+		}
+		return dz > 0 ? Direction.SOUTH : Direction.NORTH;
+	}
+
+	private static RailShape ascending(Direction towards) {
+		return switch (towards) {
+			case EAST -> RailShape.ASCENDING_EAST;
+			case WEST -> RailShape.ASCENDING_WEST;
+			case NORTH -> RailShape.ASCENDING_NORTH;
+			default -> RailShape.ASCENDING_SOUTH;
+		};
+	}
+
+	private static RailShape curve(Direction a, Direction b) {
+		boolean north = a == Direction.NORTH || b == Direction.NORTH;
+		boolean east = a == Direction.EAST || b == Direction.EAST;
+		if (north) {
+			return east ? RailShape.NORTH_EAST : RailShape.NORTH_WEST;
+		}
+		return east ? RailShape.SOUTH_EAST : RailShape.SOUTH_WEST;
+	}
+
+	private static boolean isCurve(RailShape shape) {
+		return shape == RailShape.NORTH_EAST || shape == RailShape.NORTH_WEST || shape == RailShape.SOUTH_EAST
+				|| shape == RailShape.SOUTH_WEST;
+	}
+}

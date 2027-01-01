@@ -1,0 +1,237 @@
+package net.twinrail.build;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.twinrail.data.RailStore;
+import net.twinrail.plan.LinePlan;
+
+/** Runs one build at a time, a couple of chunks per tick, recording every change for /rail undo. */
+public final class BuildService {
+	private static final int CHUNKS_PER_TICK = 2;
+	private static final int PROGRESS_INTERVAL = 40;
+
+	private static final Set<Block> PROTECTED = Set.of(Blocks.CRAFTING_TABLE, Blocks.ENCHANTING_TABLE, Blocks.ANVIL,
+			Blocks.GRINDSTONE, Blocks.LOOM, Blocks.STONECUTTER, Blocks.CARTOGRAPHY_TABLE, Blocks.FLETCHING_TABLE,
+			Blocks.SMITHING_TABLE, Blocks.REDSTONE_WIRE, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_WALL_TORCH,
+			Blocks.REDSTONE_LAMP, Blocks.REPEATER, Blocks.COMPARATOR, Blocks.LEVER, Blocks.OBSERVER, Blocks.PISTON,
+			Blocks.STICKY_PISTON, Blocks.DISPENSER, Blocks.DROPPER, Blocks.NOTE_BLOCK, Blocks.JUKEBOX, Blocks.TNT);
+
+	private static Job job;
+
+	private BuildService() {
+	}
+
+	private static final class Job {
+		final MinecraftServer server;
+		final ServerLevel level;
+		final RailStore.State state;
+		final RailStore.LineData line;
+		final LinePlan plan;
+		final Set<Long> railKeys;
+		final Snapshot snapshot = new Snapshot();
+		final List<int[]> chunks = new ArrayList<>();
+		int index;
+		int changed;
+		int lastProgressTick;
+
+		Job(MinecraftServer server, ServerLevel level, RailStore.State state, RailStore.LineData line, LinePlan plan) {
+			this.server = server;
+			this.level = level;
+			this.state = state;
+			this.line = line;
+			this.plan = plan;
+			this.railKeys = plan.railKeys();
+		}
+	}
+
+	private static final class Protected extends RuntimeException {
+		final BlockPos pos;
+		final BlockState state;
+
+		Protected(BlockPos pos, BlockState state) {
+			super(null, null, false, false);
+			this.pos = pos;
+			this.state = state;
+		}
+	}
+
+	public static boolean isRunning() {
+		return job != null;
+	}
+
+	/** Progress text for /rail status, or null when idle. */
+	public static String progress() {
+		if (job == null) {
+			return null;
+		}
+		return "施工中 " + job.index + "/" + job.chunks.size() + " 区块，已改动 " + job.changed + " 格";
+	}
+
+	public static void reset() {
+		job = null;
+	}
+
+	/** Starts building; returns null on success or a message explaining why it could not start. */
+	public static String start(MinecraftServer server, ServerLevel level, RailStore.State state,
+			RailStore.LineData line, LinePlan plan) {
+		if (job != null) {
+			return "已经在施工了（/rail status 查看进度，/rail stop 停止）";
+		}
+		Job j = new Job(server, level, state, line, plan);
+		Set<Long> seen = new HashSet<>();
+		for (List<LinePlan.TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (LinePlan.TrackBlock b : track) {
+				int cx = b.x >> 4;
+				int cz = b.z >> 4;
+				long key = BlockPos.asLong(cx, 0, cz);
+				if (seen.add(key)) {
+					j.chunks.add(new int[] { cx, cz });
+				}
+			}
+		}
+		if (j.chunks.isEmpty()) {
+			return "线路上没有可放置的方块";
+		}
+		j.lastProgressTick = server.getTickCount();
+		j.snapshot.line = line.name;
+		j.snapshot.dimension = level.dimension().identifier().toString();
+		Snapshot.archiveExisting(server);
+		line.status = "BUILDING";
+		RailStore.save(server, state);
+		Builder.setRailKeys(j.railKeys);
+		job = j;
+		return null;
+	}
+
+	public static void tick(MinecraftServer server) {
+		Job j = job;
+		if (j == null || j.server != server) {
+			return;
+		}
+		int budget = CHUNKS_PER_TICK;
+		while (budget-- > 0 && j.index < j.chunks.size()) {
+			int[] c = j.chunks.get(j.index);
+			int cx = c[0];
+			int cz = c[1];
+			j.level.getChunk(cx, cz, ChunkStatus.FULL, true);
+			try {
+				Builder.buildChunk(j.level, j.plan, j.railKeys, cx, cz, new Sink(j, cx, cz));
+			} catch (Protected p) {
+				fail(server, j, p);
+				return;
+			}
+			j.index++;
+		}
+		if (j.index >= j.chunks.size()) {
+			finish(server, j);
+			return;
+		}
+		if (server.getTickCount() - j.lastProgressTick >= PROGRESS_INTERVAL) {
+			j.lastProgressTick = server.getTickCount();
+			overlay(server, "TwinRail " + j.index + "/" + j.chunks.size() + " 区块，已改动 " + j.changed + " 格");
+		}
+	}
+
+	/** Stops the current build, keeping what was built and its backup. Returns false when nothing was running. */
+	public static boolean stop(MinecraftServer server, String reason) {
+		Job j = job;
+		if (j == null) {
+			return false;
+		}
+		job = null;
+		j.snapshot.save(server);
+		j.line.status = "STOPPED";
+		RailStore.save(server, j.state);
+		if (reason != null) {
+			broadcast(server, "TwinRail 已停止施工（" + reason + "）：完成 " + j.index + "/" + j.chunks.size()
+					+ " 区块，改动 " + j.changed + " 格；/rail undo 可撤销已施工部分");
+		}
+		return true;
+	}
+
+	public static void shutdown(MinecraftServer server) {
+		stop(server, null);
+	}
+
+	private static void finish(MinecraftServer server, Job j) {
+		job = null;
+		j.snapshot.save(server);
+		j.line.status = "DONE";
+		RailStore.save(server, j.state);
+		broadcast(server, "TwinRail 施工完成：" + j.line.name + "，" + j.plan.stats.summary() + "；改动 " + j.changed
+				+ " 格，备份已保存，/rail undo 可整体撤销");
+	}
+
+	private static void fail(MinecraftServer server, Job j, Protected p) {
+		job = null;
+		j.snapshot.save(server);
+		j.line.status = "BLOCKED";
+		RailStore.save(server, j.state);
+		broadcast(server, "TwinRail 施工暂停：在 (" + p.pos.getX() + ", " + p.pos.getY() + ", " + p.pos.getZ()
+				+ ") 遇到受保护的方块 " + p.state.getBlock().getName().getString() + "。已施工部分保留，/rail undo 可撤销；"
+				+ "移开挡住的东西后先 /rail undo 再重新 /rail build");
+	}
+
+	private static void broadcast(MinecraftServer server, String text) {
+		server.getPlayerList().broadcastSystemMessage(Component.literal(text), false);
+	}
+
+	private static void overlay(MinecraftServer server, String text) {
+		Component c = Component.literal(text);
+		for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+			p.sendOverlayMessage(c);
+		}
+	}
+
+	private static final class Sink implements Builder.Sink {
+		private final Job job;
+		private final int cx;
+		private final int cz;
+
+		Sink(Job job, int cx, int cz) {
+			this.job = job;
+			this.cx = cx;
+			this.cz = cz;
+		}
+
+		@Override
+		public boolean inChunk(int x, int z) {
+			return (x >> 4) == cx && (z >> 4) == cz;
+		}
+
+		@Override
+		public void set(int x, int y, int z, BlockState state) {
+			if (!inChunk(x, z)) {
+				return;
+			}
+			BlockPos pos = new BlockPos(x, y, z);
+			BlockState old = job.level.getBlockState(pos);
+			if (old == state) {
+				return;
+			}
+			if (old.hasBlockEntity() || old.is(BlockTags.DOORS) || old.is(BlockTags.BEDS) || old.is(BlockTags.BANNERS)
+					|| old.is(BlockTags.STANDING_SIGNS) || old.is(BlockTags.WALL_SIGNS)
+					|| old.is(BlockTags.CEILING_HANGING_SIGNS) || old.is(BlockTags.RAILS)
+					|| PROTECTED.contains(old.getBlock())) {
+				throw new Protected(pos, old);
+			}
+			job.snapshot.record(pos, old);
+			if (job.level.setBlock(pos, state, Builder.WRITE)) {
+				job.changed++;
+			}
+		}
+	}
+}

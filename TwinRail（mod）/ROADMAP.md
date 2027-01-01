@@ -2,10 +2,26 @@
 
 - 模组名：TwinRail（双线铁路）
 - Mod ID：`twinrail`
-- 加载器：NeoForge 26.2（Minecraft 26.2）
+- 加载器：NeoForge 26.4（Minecraft 26.4，Java 25）
 - 工作分支：`twinrail`；位置：`D:\dsh-data\GitHub-Repositories\Minecraft\TwinRail（mod）\`
 
-Minecraft NeoForge 26.2 模组。核心目标：**模组只规划并铺设主干线**，其余全部交给玩家用原版红石自建。
+Minecraft NeoForge 26.4 模组。核心目标：**模组只规划并铺设主干线**，其余全部交给玩家用原版红石自建。
+
+## 当前进度（v0.1.0，2026-01-01）
+
+v1A + v1B 已写出并打包为 `twinrail-0.1.0-neoforge-26.4.jar`（已放入 26.4 测试实例的 `mods/`，等待游戏内实测）。
+
+- 已实现命令：
+  - `/rail pos start [x z]`、`/rail pos end [x z]`、`/rail pos clear`：标起终点，自动对齐到 16×16 格子中心
+  - `/rail plan`：A* 选线 + 双单向线 + 纵断面，聊天栏输出统计
+  - `/rail build`、`/rail stop`、`/rail status`、`/rail undo`
+- 数据：`<存档>/twinrail/state.json`（规划状态）、`backup.json`（撤销备份，旧备份挤到 `backup.prev.json`）
+- 施工：每 tick 最多 2 个区块；三遍写入（清障 / 基础 / 铺轨）；遇到方块实体、门、床、旗帜、告示牌、已有铁轨、工作台/附魔台/红石元件等玩家方块时暂停并报告坐标
+- 与下文原计划的差异（后续补）：
+  - 用 JSON 文件代替 `SavedData`
+  - 施工备份是逐方块原状态快照（不是区块文件备份），`/rail undo` 按快照逐块恢复
+  - 暂未做 `/rail preview` 粒子预览、线路两端的车挡、规划多线路切换命令（内部数据结构已按多线路留好）
+  - 单段施工未跨重启续建：中途关服会保存进度快照并标记 `STOPPED`，重进后需 `/rail undo` 或重新 `/rail build`
 
 ## 设计定稿（2026-12-31）
 
