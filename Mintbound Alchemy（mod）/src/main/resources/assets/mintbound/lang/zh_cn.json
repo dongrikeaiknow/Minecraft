@@ -1,0 +1,8 @@
+{
+  "block.mintbound.mint_table": "铸币台",
+  "block.mintbound.dissolver": "溶解器",
+  "block.mintbound.reconstructor": "重构台",
+  "item.mintbound.copper_coin": "铜币",
+  "item.mintbound.iron_coin": "铁币",
+  "item.mintbound.diamond_coin": "钻石币"
+}

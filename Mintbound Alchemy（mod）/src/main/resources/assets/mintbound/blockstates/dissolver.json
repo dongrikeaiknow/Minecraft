@@ -1,0 +1,5 @@
+{
+  "variants": {
+    "": { "model": "mintbound:block/dissolver" }
+  }
+}
