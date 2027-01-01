@@ -5,6 +5,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -12,8 +13,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.mintbound.econ.Economy;
+import net.mintbound.menu.DissolverMenu;
+import net.mintbound.net.PriceListPayload;
 
-/** 溶解器：手持白名单物品右键溶解 1 个（潜行 = 整组），按价值换铜币并扣损耗。 */
+/** 溶解器：右键打开界面，把物品放进去溶解，按价值换货币并扣损耗。 */
 public final class DissolverBlock extends Block {
 	public DissolverBlock(Properties properties) {
 		super(properties);
@@ -22,11 +25,9 @@ public final class DissolverBlock extends Block {
 	@Override
 	protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
 			Player player, InteractionHand hand, BlockHitResult hit) {
-		if (!(level instanceof ServerLevel)) {
-			return InteractionResult.SUCCESS;
+		if (level instanceof ServerLevel) {
+			open(player);
 		}
-		Economy.TradeResult result = Economy.dissolve(player, stack, player.isCrouching());
-		player.sendOverlayMessage(Component.literal(result.message()));
 		return InteractionResult.SUCCESS;
 	}
 
@@ -34,9 +35,16 @@ public final class DissolverBlock extends Block {
 	protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
 			Player player, BlockHitResult hit) {
 		if (level instanceof ServerLevel) {
-			player.sendSystemMessage(Component.literal(
-					"溶解器：手持白名单物品右键溶解 1 个（潜行 = 整组），换成铜锭/铁锭/钻石（扣 " + Economy.lossPercent() + " 损耗）；白名单用 /mint list 查看"));
+			open(player);
 		}
 		return InteractionResult.SUCCESS;
+	}
+
+	private static void open(Player player) {
+		player.openMenu(new SimpleMenuProvider(
+				(int id, net.minecraft.world.entity.player.Inventory inv, net.minecraft.world.entity.player.Player p) ->
+						new DissolverMenu(id, inv),
+				Component.translatable("block.mintbound.dissolver")));
+		PriceListPayload.send((net.minecraft.server.level.ServerPlayer) player, Economy.priceList());
 	}
 }

@@ -4,13 +4,14 @@ license="MIT"
 
 [[mods]]
 modId="mintbound"
-version="0.1.0"
+version="0.2.0"
 displayName="Mintbound Alchemy"
 displayTest="IGNORE_ALL_VERSION"
 authors="Mintbound Alchemy"
 description='''
-Not everything is equivalent: a mint-and-alchemy exchange system where copper, iron and diamond are minted into coins,
-with fixed exchange rates, buy/sell spread, conversion loss and unlock gates.
+Not everything is equivalent: a mint-and-alchemy exchange system. Everything priced by
+recipes and raw materials (milli-copper granularity), with buy/sell spread and conversion
+loss. Dissolver and Reconstructor blocks have full GUIs.
 '''
 
 [[dependencies.mintbound]]

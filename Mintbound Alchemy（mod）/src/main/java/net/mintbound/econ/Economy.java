@@ -2,6 +2,8 @@ package net.mintbound.econ;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -12,6 +14,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.SingleItemRecipe;
+import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.IOException;
@@ -21,19 +30,29 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 非等价经济核心：白名单价值表、损耗与买入差价、货币找零。
+ * 非等价经济核心：基础原料表 + 服务端配方推导全物品定价、损耗与买入差价、货币找零。
  * 直接用原版铜锭/铁锭/钻石当货币（面值 1 : 8 : 64），不新增货币物品。
+ * 内部计价单位为毫铜（1 铜锭 = {@link #MILLI} 毫铜），支持比 1 铜锭便宜的物品。
  * 配置存于 <存档>/mintbound/config.json，服务端权威，首次启动写入默认值。
  */
 public final class Economy {
+	/** 内部最小计价单位：1 铜锭 = 1000 毫铜。 */
+	public static final int MILLI = 1000;
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 	private static Config config;
 	private static Path configPath;
+
+	/** 配方推导出的全物品价格：物品 id → 价值（毫铜）。 */
+	private static Map<String, Integer> priceMilli = new LinkedHashMap<>();
+	/** 打包好的价目表（按价值升序），打开 GUI 时下发给客户端。 */
+	private static List<Entry> priceList = List.of();
 
 	private Economy() {
 	}
@@ -42,6 +61,7 @@ public final class Economy {
 		public double lossRate = 0.15;
 		public double buyPremium = 0.15;
 		public LinkedHashMap<String, Integer> coinFace = defaultCoinFace();
+		/** 基础原料表（铜锭单位），其余物品价值由配方推导。 */
 		public LinkedHashMap<String, Integer> values = defaultValues();
 
 		public static LinkedHashMap<String, Integer> defaultCoinFace() {
@@ -68,6 +88,10 @@ public final class Economy {
 			map.put("minecraft:amethyst_shard", 2);
 			return map;
 		}
+	}
+
+	/** 一条可交易的物品价目（服务端下发用）。 */
+	public record Entry(String id, int valueMilli, int buyMilli, int sellMilli) {
 	}
 
 	public record TradeResult(boolean ok, String message) {
@@ -135,7 +159,118 @@ public final class Economy {
 		}
 	}
 
-	// ---------- 价值与兑换 ----------
+	// ---------- 全物品定价（服务端配方推导） ----------
+
+	/**
+	 * 基于基础原料表与配方图推导全部物品价值。
+	 * 规则：可合成物品价值 = 所有配方中「原料价值之和 ÷ 产量」的最小值；
+	 * 无定价物品（不可由可定价原料合成，也不在基础表）不可交易。
+	 */
+	public static void computePrices(MinecraftServer server) {
+		Map<String, Integer> best = new LinkedHashMap<>();
+		for (Map.Entry<String, Integer> e : get().values.entrySet()) {
+			if (e.getValue() > 0) {
+				best.put(e.getKey(), e.getValue() * MILLI);
+			}
+		}
+		// 收集配方候选：结果物品 → [原料毫铜总和, 产量]
+		Map<String, List<long[]>> byResult = new HashMap<>();
+		for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
+			Recipe<?> recipe = holder.value();
+			if (recipe.isSpecial()) {
+				continue;
+			}
+			List<Ingredient> ingredients;
+			try {
+				ingredients = recipe.placementInfo().ingredients();
+			} catch (Exception e) {
+				continue;
+			}
+			if (ingredients == null || ingredients.isEmpty()) {
+				continue;
+			}
+			int sum = 0;
+			boolean usable = true;
+			for (Ingredient ing : ingredients) {
+				if (ing == null || ing.isEmpty()) {
+					usable = false;
+					break;
+				}
+				int cheapest = Integer.MAX_VALUE;
+				for (Holder<Item> itemHolder : ing.items().toList()) {
+					int price = best.getOrDefault(idOf(itemHolder.value()), 0);
+					if (price > 0) {
+						cheapest = Math.min(cheapest, price);
+					}
+				}
+				if (cheapest == Integer.MAX_VALUE) {
+					usable = false;
+					break;
+				}
+				sum += cheapest;
+			}
+			if (!usable || sum <= 0) {
+				continue;
+			}
+			ItemStack result = resultOf(recipe);
+			if (result == null || result.isEmpty()) {
+				continue;
+			}
+			byResult.computeIfAbsent(idOf(result.getItem()), k -> new ArrayList<>())
+					.add(new long[] { sum, Math.max(1, result.getCount()) });
+		}
+		// 不动点迭代：每个物品取候选最小值，直到收敛
+		for (int round = 0; round < 10; round++) {
+			boolean changed = false;
+			for (Map.Entry<String, List<long[]>> e : byResult.entrySet()) {
+				long min = Long.MAX_VALUE;
+				for (long[] candidate : e.getValue()) {
+					min = Math.min(min, (candidate[0] + candidate[1] - 1) / candidate[1]);
+				}
+				if (min <= 0 || min >= Integer.MAX_VALUE) {
+					continue;
+				}
+				int current = best.getOrDefault(e.getKey(), Integer.MAX_VALUE);
+				if (min < current) {
+					best.put(e.getKey(), (int) min);
+					changed = true;
+				}
+			}
+			if (!changed) {
+				break;
+			}
+		}
+		// 派生买入/卖出价与排序价目表
+		double loss = get().lossRate;
+		double premium = get().buyPremium;
+		List<Entry> list = new ArrayList<>();
+		for (Map.Entry<String, Integer> e : best.entrySet()) {
+			if (e.getValue() <= 0) {
+				continue;
+			}
+			int sell = (int) Math.floor(e.getValue() * (1.0 - loss));
+			int buy = (int) Math.ceil(e.getValue() * (1.0 + premium));
+			list.add(new Entry(e.getKey(), e.getValue(), buy, sell));
+		}
+		list.sort(Comparator.comparingLong(Entry::valueMilli).thenComparing(Entry::id));
+		priceMilli = best;
+		priceList = List.copyOf(list);
+		System.out.println("[mintbound] 全物品定价完成：" + priceList.size() + " 种物品可交易");
+	}
+
+	private static ItemStack resultOf(Recipe<?> recipe) {
+		try {
+			if (recipe instanceof CraftingRecipe crafting) {
+				return crafting.assemble(CraftingInput.EMPTY);
+			}
+			if (recipe instanceof SingleItemRecipe stonecutter) {
+				return stonecutter.assemble(new SingleRecipeInput(ItemStack.EMPTY));
+			}
+		} catch (Exception ignored) {
+			// 个别依赖输入的配方跳过
+		}
+		return null;
+	}
 
 	public static String idOf(Item item) {
 		return BuiltInRegistries.ITEM.getKey(item).toString();
@@ -146,17 +281,41 @@ public final class Economy {
 		return item == Items.AIR ? null : item;
 	}
 
-	public static int valueOf(Item item) {
-		return get().values.getOrDefault(idOf(item), 0);
+	public static int valueMilliOf(String id) {
+		return priceMilli.getOrDefault(id, 0);
 	}
 
-	public static int sellFor(int value) {
-		double loss = get().lossRate;
-		return Math.max(1, (int) Math.floor(value * (1.0 - loss)));
+	public static int buyMilliOf(String id) {
+		Entry entry = findEntry(id);
+		return entry == null ? 0 : entry.buyMilli();
 	}
 
-	public static int buyCost(int value) {
-		return (int) Math.ceil(value * (1.0 + get().buyPremium));
+	public static int sellMilliOf(String id) {
+		Entry entry = findEntry(id);
+		return entry == null ? 0 : entry.sellMilli();
+	}
+
+	public static Entry findEntry(String id) {
+		for (Entry entry : priceList) {
+			if (entry.id().equals(id)) {
+				return entry;
+			}
+		}
+		return null;
+	}
+
+	public static List<Entry> priceList() {
+		return priceList;
+	}
+
+	// ---------- 显示 ----------
+
+	/** 毫铜 → "3铜" / "0.89铜" 文本。 */
+	public static String formatMilli(int milli) {
+		if (milli % MILLI == 0) {
+			return (milli / MILLI) + "铜";
+		}
+		return String.format("%.2f铜", milli / (double) MILLI);
 	}
 
 	private static final Map<String, String> COIN_NAMES = Map.of(
@@ -167,6 +326,16 @@ public final class Economy {
 	public static String coinName(String coinId) {
 		return COIN_NAMES.getOrDefault(coinId, coinId.substring(coinId.indexOf(':') + 1));
 	}
+
+	public static String lossPercent() {
+		return Math.round(get().lossRate * 100.0) + "%";
+	}
+
+	public static String premiumPercent() {
+		return Math.round(get().buyPremium * 100.0) + "%";
+	}
+
+	// ---------- 货币支付 ----------
 
 	private static int faceOf(String coinId) {
 		return get().coinFace.getOrDefault(coinId, 0);
@@ -275,7 +444,7 @@ public final class Economy {
 	private record Held(int slot, int face, ItemStack stack) {
 	}
 
-	/** 从背包扣一笔铜单位（大面值先扣，多付部分自动找零）。 */
+	/** 从背包扣一笔铜锭单位（大面值先扣，多付部分自动找零）。 */
 	public static boolean takeCoins(Player player, int cost) {
 		if (cost <= 0) {
 			return true;
@@ -330,56 +499,59 @@ public final class Economy {
 	// ---------- 溶解与购买 ----------
 
 	public static TradeResult dissolve(Player player, ItemStack held, boolean all) {
-		int value = valueOf(held.getItem());
-		if (value <= 0) {
-			return TradeResult.fail("溶解器不收这个物品（不在白名单）");
+		if (held.isEmpty()) {
+			return TradeResult.fail("格子里没有物品");
+		}
+		if (held.isEnchanted()) {
+			return TradeResult.fail("附魔物品不能溶解");
+		}
+		if (held.isDamageableItem() && held.getDamageValue() > 0) {
+			return TradeResult.fail("受损的物品不能溶解");
+		}
+		int sell = sellMilliOf(idOf(held.getItem()));
+		if (sell <= 0) {
+			return TradeResult.fail("这个物品没有定价，不能溶解");
 		}
 		int count = all ? held.getCount() : 1;
-		int total = sellFor(value) * count;
-		held.shrink(count);
-		List<ItemStack> coins = coinsFor(total);
-		for (ItemStack coin : coins) {
-			give(player, coin);
+		long totalMilli = (long) sell * count;
+		int copper = (int) (totalMilli / MILLI);
+		if (copper < 1) {
+			return TradeResult.fail("卖出价不足 1 铜锭，拒收（" + totalMilli + " 毫铜，攒多点再来）");
 		}
-		return TradeResult.ok("溶解 " + count + " 个，得 " + coinsSummary(coins)
-				+ "（折 " + total + " 铜，含 " + lossPercent() + " 损耗）");
+		int lostMilli = (int) (totalMilli % MILLI);
+		held.shrink(count);
+		giveValue(player, copper);
+		return TradeResult.ok("溶解 " + count + " 个，得 " + coinsSummary(coinsFor(copper))
+				+ (lostMilli > 0 ? "（零头 " + lostMilli + " 毫铜舍去）" : "")
+				+ "，含 " + lossPercent() + " 损耗");
 	}
 
-	public static TradeResult buy(Player player, int index, int count) {
-		List<Map.Entry<String, Integer>> list = new ArrayList<>(get().values.entrySet());
-		if (index < 1 || index > list.size()) {
-			return TradeResult.fail("序号超出范围，用 /mint list 查看价目表");
+	public static TradeResult buy(Player player, String itemId, int count) {
+		Item target = itemOf(itemId);
+		if (target == null) {
+			return TradeResult.fail("物品不存在：" + itemId);
 		}
-		Map.Entry<String, Integer> entry = list.get(index - 1);
-		Item target = BuiltInRegistries.ITEM.getValue(Identifier.parse(entry.getKey()));
-		if (target == Items.AIR) {
-			return TradeResult.fail("价值表里的物品不存在：" + entry.getKey());
+		int buy = buyMilliOf(itemId);
+		if (buy <= 0) {
+			return TradeResult.fail("这个物品不可购买（无定价）");
 		}
-		int unit = buyCost(entry.getValue());
-		int cost = unit * count;
+		count = Math.max(1, Math.min(count, Math.max(1, target.getDefaultMaxStackSize())));
+		long totalMilli = (long) buy * count;
+		int cost = (int) Math.max(1, (totalMilli + MILLI - 1) / MILLI);
 		if (!takeCoins(player, cost)) {
-			return TradeResult.fail("货币不够：需要 " + cost + " 铜（1钻石=64铜），你现有 " + totalValue(player) + " 铜");
+			return TradeResult.fail("货币不够：需要 " + cost + " 铜，你现有 " + totalValue(player) + " 铜");
 		}
-		ItemStack out = new ItemStack(target, count);
-		give(player, out);
-		return TradeResult.ok("购入 " + count + " × " + entry.getKey().substring(entry.getKey().indexOf(':') + 1)
-				+ "，花了 " + cost + " 铜（买入价 " + unit + "/个）");
+		give(player, new ItemStack(target, count));
+		return TradeResult.ok("购入 " + count + " × " + itemId.substring(itemId.indexOf(':') + 1)
+				+ "，花 " + cost + " 铜（单价 " + formatMilli(buy) + "）");
 	}
 
 	// ---------- 提示文本 ----------
 
-	public static String lossPercent() {
-		return Math.round(get().lossRate * 100.0) + "%";
-	}
-
-	public static String premiumPercent() {
-		return Math.round(get().buyPremium * 100.0) + "%";
-	}
-
 	public static String balanceText(Player player) {
 		List<CoinHolding> held = holdings(player);
 		if (held.isEmpty()) {
-			return "你身上没有任何货币（铜锭/铁锭/钻石）。白名单物品可在溶解器换成货币。";
+			return "你身上没有任何货币（铜锭/铁锭/钻石）。物品可在溶解器换成货币。";
 		}
 		StringBuilder sb = new StringBuilder();
 		int total = 0;
@@ -397,18 +569,18 @@ public final class Economy {
 
 	public static void sendPriceList(Player player) {
 		player.sendSystemMessage(Component.literal(
-				"§6[铸币炼金] 价目表（买入价 = 价值 + " + premiumPercent() + "；卖出有 " + lossPercent() + " 损耗；货币：铜锭1/铁锭8/钻石64）"));
-		int index = 1;
-		for (Map.Entry<String, Integer> entry : get().values.entrySet()) {
-			Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(entry.getKey()));
-			if (item == Items.AIR) {
-				continue;
+				"§6[铸币炼金] 可交易物品 " + priceList.size() + " 种（卖出含 " + lossPercent() + " 损耗，买入含 "
+						+ premiumPercent() + " 差价；货币：铜锭1/铁锭8/钻石64）"));
+		int shown = 0;
+		for (Entry entry : priceList) {
+			if (shown >= 15) {
+				player.sendSystemMessage(Component.literal("…完整列表见重构台界面（/mint buy <物品id> [数量]）"));
+				break;
 			}
-			player.sendSystemMessage(Component.literal(index + ". ")
-					.append(Component.translatable(item.getDescriptionId()))
-					.append(Component.literal("  价值 " + entry.getValue() + "铜 → 买入 " + buyCost(entry.getValue()) + "铜/个")));
-			index++;
+			String name = entry.id().substring(entry.id().indexOf(':') + 1);
+			player.sendSystemMessage(Component.literal(name + "  价值 " + formatMilli(entry.valueMilli())
+					+ " → 买入 " + formatMilli(entry.buyMilli()) + "/个，卖出 " + formatMilli(entry.sellMilli()) + "/个"));
+			shown++;
 		}
-		player.sendSystemMessage(Component.literal("购买：/mint buy <序号> [数量]；余额：/mint balance"));
 	}
 }

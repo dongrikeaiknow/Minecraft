@@ -1,18 +1,19 @@
 package net.mintbound.command;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
-import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.mintbound.econ.Economy;
 
-/** /mint 命令：balance、list、buy、reload（reload 仅 OP）。 */
+/** /mint 命令：balance、list、buy <物品id> [数量]、reload（reload 仅 OP）。 */
 public final class MintCommands {
 	private MintCommands() {
 	}
@@ -22,15 +23,22 @@ public final class MintCommands {
 				.then(Commands.literal("balance").executes(context -> balance(context)))
 				.then(Commands.literal("list").executes(context -> list(context)))
 				.then(Commands.literal("buy")
-						.then(Commands.argument("index", IntegerArgument.integer(1))
+						.then(Commands.argument("item", StringArgumentType.string())
+								.suggests((context, builder) -> {
+									for (Economy.Entry entry : Economy.priceList()) {
+										builder.suggest(entry.id());
+									}
+									return builder.buildFuture();
+								})
 								.executes(context -> buy(context, 1))
-								.then(Commands.argument("count", IntegerArgument.integer(1, 64))
+								.then(Commands.argument("count", IntegerArgument.integer(1, 576))
 										.executes(context -> buy(context, IntegerArgument.getInteger(context, "count"))))))
 				.then(Commands.literal("reload")
 						.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
 						.executes(context -> {
 							Economy.load(context.getSource().getServer());
-							context.getSource().sendSuccess(() -> Component.literal("[铸币炼金] 配置已重载"), false);
+							Economy.computePrices(context.getSource().getServer());
+							context.getSource().sendSuccess(() -> Component.literal("[铸币炼金] 配置与价目已重载"), false);
 							return 1;
 						})));
 	}
@@ -49,8 +57,8 @@ public final class MintCommands {
 
 	private static int buy(CommandContext<CommandSourceStack> context, int count) throws CommandSyntaxException {
 		ServerPlayer player = context.getSource().getPlayerOrException();
-		int index = IntegerArgument.getInteger(context, "index");
-		Economy.TradeResult result = Economy.buy(player, index, count);
+		String itemId = StringArgumentType.getString(context, "item");
+		Economy.TradeResult result = Economy.buy(player, itemId, count);
 		if (result.ok()) {
 			context.getSource().sendSuccess(() -> Component.literal(result.message()), false);
 			return 1;
