@@ -40,7 +40,7 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[] switchBx, int[] switchBz, int[] waypointCx, int[] waypointCz, int[] softCx, int[] softCz,
 		int[] autoCx, int[] autoCz, int[] swResX, int[] swResZ, int[] swResSide, int[] alt1X, int[] alt1Z,
 		int[] alt2X, int[] alt2Z, int[] terrainCx, int[] terrainCz, int[] terrainIdx, int[] terrainPalette,
-		String[] lineNames)
+		String[] lineNames, int[] otherIdx, int[] otherCornerCounts, int[] otherCornerX, int[] otherCornerZ)
 		implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
@@ -107,6 +107,25 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		buf.writeVarInt(lineNames.length);
 		for (String lineName : lineNames) {
 			buf.writeUtf(lineName);
+		}
+		buf.writeVarInt(otherIdx.length);
+		for (int idx : otherIdx) {
+			buf.writeVarInt(idx);
+		}
+		for (int count : otherCornerCounts) {
+			buf.writeVarInt(count);
+		}
+		int pos = 0;
+		for (int count : otherCornerCounts) {
+			int prevOx = 0;
+			int prevOz = 0;
+			for (int k = 0; k < count; k++) {
+				buf.writeVarInt(otherCornerX[pos] - prevOx);
+				buf.writeVarInt(otherCornerZ[pos] - prevOz);
+				prevOx = otherCornerX[pos];
+				prevOz = otherCornerZ[pos];
+				pos++;
+			}
 		}
 	}
 
@@ -239,12 +258,37 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		for (int i = 0; i < nameCount; i++) {
 			lineNames[i] = buf.readUtf();
 		}
+		int otherCount = buf.readVarInt();
+		int[] otherIdx = new int[otherCount];
+		for (int i = 0; i < otherCount; i++) {
+			otherIdx[i] = buf.readVarInt();
+		}
+		int[] otherCounts = new int[otherCount];
+		int otherTotal = 0;
+		for (int i = 0; i < otherCount; i++) {
+			otherCounts[i] = buf.readVarInt();
+			otherTotal += otherCounts[i];
+		}
+		int[] ocX = new int[otherTotal];
+		int[] ocZ = new int[otherTotal];
+		int pos = 0;
+		for (int i = 0; i < otherCount; i++) {
+			int prevX = 0;
+			int prevZ = 0;
+			for (int k = 0; k < otherCounts[i]; k++) {
+				prevX += buf.readVarInt();
+				prevZ += buf.readVarInt();
+				ocX[pos] = prevX;
+				ocZ[pos] = prevZ;
+				pos++;
+			}
+		}
 		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
 				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, lineIndex, lineCount, hasCornerA, cornerACx,
 				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1],
 				switchRuns[0], switchRuns[1], waypoints[0], waypoints[1], soft[0], soft[1], autoSoft[0], autoSoft[1],
 				swX, swZ, swSide, alt1[0], alt1[1], alt2[0], alt2[1], terrain[0], terrain[1], terrainIdx, palette,
-				lineNames);
+				lineNames, otherIdx, otherCounts, ocX, ocZ);
 	}
 
 	private static String nonNull(String s) {
@@ -346,13 +390,34 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		for (int i = 0; i < lineNames.length; i++) {
 			lineNames[i] = state.lines.get(i).name;
 		}
+		// Other lines' corners (same dimension only) so the map can draw every line and rename by click.
+		List<Integer> oIdx = new ArrayList<>();
+		List<Integer> oCounts = new ArrayList<>();
+		List<Integer> oX = new ArrayList<>();
+		List<Integer> oZ = new ArrayList<>();
+		for (int i = 0; i < state.lines.size(); i++) {
+			if (i == state.active) {
+				continue;
+			}
+			RailStore.LineData each = state.lines.get(i);
+			String d = each.dimension.isEmpty() ? player.level().dimension().identifier().toString() : each.dimension;
+			if (!d.equals(dimension) || each.corners == null || each.corners.size() < 2) {
+				continue;
+			}
+			oIdx.add(i);
+			oCounts.add(each.corners.size());
+			for (Point p : each.corners) {
+				oX.add(p.x);
+				oZ.add(p.z);
+			}
+		}
 		MapStatePayload payload = new MapStatePayload(line.name, dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
 				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
 				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz,
 				forbidden[0], forbidden[1], bcx, bcz, sBx, sBz, waypoints[0], waypoints[1], soft[0], soft[1],
 				auto[0], auto[1], resX, resZ, resSide, alt1[0], alt1[1], alt2[0], alt2[1],
-				tCx, tCz, tIdx, tPalette, lineNames);
+				tCx, tCz, tIdx, tPalette, lineNames, toArray(oIdx), toArray(oCounts), toArray(oX), toArray(oZ));
 		PacketDistributor.sendToPlayer(player, payload);
 	}
 

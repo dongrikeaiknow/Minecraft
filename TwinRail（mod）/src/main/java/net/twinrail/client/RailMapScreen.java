@@ -49,6 +49,9 @@ public final class RailMapScreen extends Screen {
 	private static final int BOTTOM_MARGIN = 34;
 	private static final double MIN_ZOOM = 4;
 	private static final double MAX_ZOOM = 28;
+	/** Colors for other lines on the map (by global line index), chosen to not clash with blue/cyan/green. */
+	private static final int[] LINE_COLORS = { 0xFFF97316, 0xFFC026D3, 0xFFEC4899, 0xFF94A3B8, 0xFFA16207,
+			0xFF6366F1 };
 
 	private MapStatePayload state;
 	private final Set<Long> forbidden = new HashSet<>();
@@ -63,6 +66,12 @@ public final class RailMapScreen extends Screen {
 	private final Map<Long, Integer> terrain = new HashMap<>();
 	private List<Point> forward = List.of();
 	private List<Point> reverse = List.of();
+	/** Other lines in this dimension: global index, forward and reverse block lists, for multi-line drawing. */
+	private final List<Integer> otherIdxList = new ArrayList<>();
+	private final List<List<Point>> otherFwd = new ArrayList<>();
+	private final List<List<Point>> otherRev = new ArrayList<>();
+	/** Line clicked on the map: set before SELECT_LINE, opens rename once the switch is confirmed. */
+	private int pendingRenameLine = -1;
 	private double camX;
 	private double camZ;
 	private double zoom = 8;
@@ -526,6 +535,21 @@ public final class RailMapScreen extends Screen {
 		}
 		alt1 = toPoints(payload.alt1X(), payload.alt1Z());
 		alt2 = toPoints(payload.alt2X(), payload.alt2Z());
+		otherIdxList.clear();
+		otherFwd.clear();
+		otherRev.clear();
+		int opos = 0;
+		for (int li = 0; li < payload.otherIdx().length; li++) {
+			List<Point> cs = new ArrayList<>(payload.otherCornerCounts()[li]);
+			for (int k = 0; k < payload.otherCornerCounts()[li]; k++) {
+				cs.add(new Point(payload.otherCornerX()[opos], payload.otherCornerZ()[opos]));
+				opos++;
+			}
+			otherIdxList.add(payload.otherIdx()[li]);
+			otherFwd.add(Geometry.blocks(cs));
+			List<Point> left = Geometry.offsetLeft(cs, LinePlan.TRACK_GAP);
+			otherRev.add(left.size() >= 2 ? Geometry.blocks(left) : List.of());
+		}
 		terrain.clear();
 		int[] palette = payload.terrainPalette();
 		for (int i = 0; i < payload.terrainCx().length; i++) {
@@ -553,6 +577,15 @@ public final class RailMapScreen extends Screen {
 				recenterOnPlayer();
 			} else {
 				frameRoute();
+			}
+		}
+		// A line was clicked on the map: once the server confirms the switch, open its rename box.
+		if (pendingRenameLine >= 0) {
+			if (payload.lineIndex() == pendingRenameLine) {
+				pendingRenameLine = -1;
+				openRename();
+			} else if (!payload.message().isEmpty() && !payload.messageOk()) {
+				pendingRenameLine = -1; // switch rejected (e.g. building in progress), drop the rename request
 			}
 		}
 	}
@@ -730,16 +763,7 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
-		// Built chunks: green background so constructed parts of the line stand out.
-		for (long key : built) {
-			int cx = (int) (key >> 32);
-			int cz = (int) key;
-			if (cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1) {
-				fillCell(g, cx, cz, 0x5534D399, 0);
-			}
-		}
-
-		// Start and end cells.
+		// Start and end cells of the active line.
 		if (state != null) {
 			if (state.hasStart()) {
 				drawCellMarker(g, state.startCx(), state.startCz(), 0xFF2FBF5A, 0x552FBF5A);
@@ -766,13 +790,22 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
-		// Alternate candidate routes (v4): dim gray and dim violet under the main lines.
-		drawAltRoute(g, alt1, 0x889AA7B4);
-		drawAltRoute(g, alt2, 0x88C084FC);
+		// Alternate candidate routes (v4): thin dim gray and dim violet lines under the tracks.
+		drawAltLine(g, alt1, 0x9C9AA7B4);
+		drawAltLine(g, alt2, 0x9CC084FC);
 
-		// Planned route, block by block; built blocks turn green, the rest stay blue (forward) and cyan (reverse).
-		drawRoute(g, forward, 0xFF3B82F6, 0xFF93C5FD, 0xFF22C55E, 0xFF86EFAC);
-		drawRoute(g, reverse, 0xFF22D3EE, 0xFF67E8F9, 0xFF4ADE80, 0xFFBBF7D0);
+		// Other lines: each in its own color (dimmer than the active line), reverse track semi-transparent.
+		for (int i = 0; i < otherFwd.size(); i++) {
+			int oc = LINE_COLORS[Math.floorMod(otherIdxList.get(i), LINE_COLORS.length)];
+			int w = zoom >= 12 ? 2 : 1;
+			drawTrackLine(g, otherFwd.get(i), oc, 0xFF22C55E, w);
+			drawTrackLine(g, otherRev.get(i), (oc & 0x00FFFFFF) | 0xA8000000, 0xFF22C55E, w);
+		}
+
+		// Active line: two continuous track lines by direction; built stretches turn green.
+		int aw = zoom >= 12 ? 3 : 2;
+		drawTrackLine(g, forward, 0xFF3B82F6, 0xFF22C55E, aw);
+		drawTrackLine(g, reverse, 0xFF22D3EE, 0xFF22C55E, aw);
 
 		// Switch-friendly straight flat runs: bright lime squares along the forward route.
 		if (zoom >= 6 && !switchCells.isEmpty()) {
@@ -865,54 +898,46 @@ public final class RailMapScreen extends Screen {
 		frame(g, x0 + 1, y0 + 1, x1 - 1, y1 - 1, border);
 	}
 
-	private void drawRoute(GuiGraphicsExtractor g, List<Point> blocks, int colorDark, int colorLight, int builtDark,
-			int builtLight) {
-		if (blocks.isEmpty()) {
+	/** Continuous track line: joins adjacent grid points with a thin bar; built stretches turn green. */
+	private void drawTrackLine(GuiGraphicsExtractor g, List<Point> blocks, int color, int builtColor, int lineWidth) {
+		if (blocks.size() < 2) {
 			return;
 		}
+		double scale = zoom / 16.0;
+		int half = lineWidth / 2;
 		int l = vx0();
 		int t = vy0();
 		int r = vx1();
 		int b = vy1();
-		double ox = originX();
-		double oy = originY();
-		double scale = zoom / 16.0;
-		int size = Math.max(1, (int) Math.ceil(scale));
-		for (int i = 0; i < blocks.size(); i++) {
+		for (int i = 0; i + 1 < blocks.size(); i++) {
 			Point p = blocks.get(i);
-			int px = (int) Math.floor(ox + p.x * scale);
-			int py = (int) Math.floor(oy + p.z * scale);
-			if (px < l - 1 || px > r || py < t - 1 || py > b) {
-				continue;
+			Point q = blocks.get(i + 1);
+			double ax = originX() + (p.x + 0.5) * scale;
+			double ay = originY() + (p.z + 0.5) * scale;
+			double bx = originX() + (q.x + 0.5) * scale;
+			double by = originY() + (q.z + 0.5) * scale;
+			int c = built.contains(cellKey(p.x >> 4, p.z >> 4)) ? builtColor : color;
+			if (ay == by) { // horizontal run
+				int y = (int) Math.round(ay) - half;
+				int x0 = Math.max((int) Math.min(ax, bx), l);
+				int x1 = Math.min((int) Math.max(ax, bx) + 1, r);
+				if (x1 > x0 && y + lineWidth > t && y < b) {
+					g.fill(x0, Math.max(y, t), x1, Math.min(y + lineWidth, b), c);
+				}
+			} else { // vertical run
+				int x = (int) Math.round(ax) - half;
+				int y0 = Math.max((int) Math.min(ay, by), t);
+				int y1 = Math.min((int) Math.max(ay, by) + 1, b);
+				if (y1 > y0 && x + lineWidth > l && x < r) {
+					g.fill(Math.max(x, l), y0, Math.min(x + lineWidth, r), y1, c);
+				}
 			}
-			boolean isBuilt = built.contains(cellKey(p.x >> 4, p.z >> 4));
-			int color = i == 0 || i == blocks.size() - 1 ? (isBuilt ? builtLight : colorLight)
-					: (isBuilt ? builtDark : colorDark);
-			g.fill(px, py, px + size, py + size, color);
 		}
 	}
 
-	/** Dim route blocks for an alternate candidate route. */
-	private void drawAltRoute(GuiGraphicsExtractor g, List<Point> blocks, int color) {
-		if (blocks.isEmpty()) {
-			return;
-		}
-		int l = vx0();
-		int t = vy0();
-		int r = vx1();
-		int b = vy1();
-		double ox = originX();
-		double oy = originY();
-		double scale = zoom / 16.0;
-		int size = Math.max(1, (int) Math.ceil(scale));
-		for (Point p : blocks) {
-			int px = (int) Math.floor(ox + p.x * scale);
-			int py = (int) Math.floor(oy + p.z * scale);
-			if (px < l - 1 || px > r || py < t - 1 || py > b) {
-				continue;
-			}
-			g.fill(px, py, px + size, py + size, color);
-		}
+	/** Thin dim line for an alternate candidate route. */
+	private void drawAltLine(GuiGraphicsExtractor g, List<Point> blocks, int color) {
+		drawTrackLine(g, blocks, color, color, 1);
 	}
 
 	/** Small axis-aligned arrow whose tip sits at (tipX, tipY) pointing along (dx, dz). */
@@ -931,6 +956,70 @@ public final class RailMapScreen extends Screen {
 			for (int k = 0; k <= 2; k++) {
 				g.fill(tipX - k, tipY - dz * k, tipX + k + 1, tipY - dz * k + 1, color);
 			}
+		}
+	}
+
+	/** Screen-space distance (px) from the point to the nearest segment of a block list; MAX_VALUE if none. */
+	private double hitTestRoute(List<Point> blocks, double mx, double my) {
+		double best = Double.MAX_VALUE;
+		double scale = zoom / 16.0;
+		for (int i = 0; i + 1 < blocks.size(); i++) {
+			Point p = blocks.get(i);
+			Point q = blocks.get(i + 1);
+			double x0 = originX() + (p.x + 0.5) * scale;
+			double y0 = originY() + (p.z + 0.5) * scale;
+			double x1 = originX() + (q.x + 0.5) * scale;
+			double y1 = originY() + (q.z + 0.5) * scale;
+			if (mx < Math.min(x0, x1) - 8 || mx > Math.max(x0, x1) + 8 || my < Math.min(y0, y1) - 8
+					|| my > Math.max(y0, y1) + 8) {
+				continue;
+			}
+			double d;
+			if (y0 == y1) {
+				double dx = mx >= Math.min(x0, x1) && mx <= Math.max(x0, x1) ? 0
+						: Math.min(Math.abs(mx - x0), Math.abs(mx - x1));
+				d = Math.hypot(dx, Math.abs(my - y0));
+			} else {
+				double dy = my >= Math.min(y0, y1) && my <= Math.max(y0, y1) ? 0
+						: Math.min(Math.abs(my - y0), Math.abs(my - y1));
+				d = Math.hypot(Math.abs(mx - x0), dy);
+			}
+			if (d < best) {
+				best = d;
+			}
+		}
+		return best;
+	}
+
+	/** Global index of the line nearest to the screen point (within a few px), or -1. */
+	private int hitTestLine(double mx, double my) {
+		if (state == null) {
+			return -1;
+		}
+		double best = 7;
+		int hit = -1;
+		double d = Math.min(hitTestRoute(forward, mx, my), hitTestRoute(reverse, mx, my));
+		if (d < best) {
+			best = d;
+			hit = state.lineIndex();
+		}
+		for (int i = 0; i < otherFwd.size(); i++) {
+			d = Math.min(hitTestRoute(otherFwd.get(i), mx, my), hitTestRoute(otherRev.get(i), mx, my));
+			if (d < best) {
+				best = d;
+				hit = otherIdxList.get(i);
+			}
+		}
+		return hit;
+	}
+
+	/** Clicking a line selects it; if it is another line, wait for the switch, then open rename. */
+	private void clickLine(int globalIdx) {
+		if (globalIdx == state.lineIndex()) {
+			openRename();
+		} else {
+			pendingRenameLine = globalIdx;
+			send(MapActionPayload.SELECT_LINE, globalIdx, 0);
 		}
 	}
 
@@ -990,6 +1079,10 @@ public final class RailMapScreen extends Screen {
 					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (isSoft ? " [软避让]" : "")
 					+ (isAuto ? " [水面建议]" : "") + (done ? " [已建]" : "")
 					+ (wp >= 0 ? " [途经" + (wp + 1) + "]" : "") + sw;
+			int hit = hitTestLine(mx, my);
+			if (hit >= 0 && state.lineNames().length > hit) {
+				hover += " [线路:" + state.lineNames()[hit] + (mode == MODE_PAN ? " — 点击可选中并改名]" : "]");
+			}
 		}
 		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name()
 				+ "（修这条） 工具:" + MODE_LABELS[mode] + " [" + state.status() + "] 禁行 " + forbidden.size()
@@ -1006,9 +1099,8 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格；右键平移（禁行/软避/途经模式右键快擦或取消）；滚轮缩放；"
-					+ "◀▶/[ ] 切线路，目录里有全部工具和线路；"
-					+ "黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选";
+			second = "左键按模式点格（平移模式点线路=选中并改名）；滚轮缩放；◀▶/[ ] 切线路，目录里有全部工具；"
+					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选 其他线各自配色";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -1049,7 +1141,12 @@ public final class RailMapScreen extends Screen {
 		}
 		if (event.isLeftMouse()) {
 			if (mode == MODE_PAN) {
-				beginPan(mx, my);
+				int hit = hitTestLine(mx, my);
+				if (hit >= 0) {
+					clickLine(hit);
+				} else {
+					beginPan(mx, my);
+				}
 				return true;
 			}
 			paintCell(cx, cz);
