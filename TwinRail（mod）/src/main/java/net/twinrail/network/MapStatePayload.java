@@ -10,6 +10,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -18,6 +19,7 @@ import net.twinrail.client.ClientHooks;
 import net.twinrail.data.RailStore;
 import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Geometry;
+import net.twinrail.plan.McTerrain;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
 import net.twinrail.service.RailActions;
@@ -26,8 +28,8 @@ import net.twinrail.service.RailActions;
 public record MapStatePayload(String name, String dimension, String status, String summary, String materials,
 		String message, boolean messageOk, boolean hasStart, int startCx, int startCz, boolean hasEnd, int endCx,
 		int endCz, int playerCx, int playerCz, int lineIndex, int lineCount, boolean hasCornerA, int cornerACx,
-		int cornerACz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz, int[] builtCx, int[] builtCz)
-		implements CustomPacketPayload {
+		int cornerACz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz, int[] builtCx, int[] builtCz,
+		int[] switchBx, int[] switchBz) implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, MapStatePayload> CODEC = StreamCodec.of(
@@ -66,6 +68,7 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		}
 		writeCells(buf, forbidCx, forbidCz);
 		writeCells(buf, builtCx, builtCz);
+		writeCells(buf, switchBx, switchBz);
 	}
 
 	private static void writeCells(RegistryFriendlyByteBuf buf, int[] cx, int[] cz) {
@@ -111,9 +114,11 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[][] corners = readCells(buf);
 		int[][] forbidden = readCells(buf);
 		int[][] built = readCells(buf);
+		int[][] switchRuns = readCells(buf);
 		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
 				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, lineIndex, lineCount, hasCornerA, cornerACx,
-				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1]);
+				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1],
+				switchRuns[0], switchRuns[1]);
 	}
 
 	private static String nonNull(String s) {
@@ -173,11 +178,33 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int ecz = line.hasEnd ? AStarPlanner.cell(line.endZ) : 0;
 		int[] a = RailActions.cornerA(player);
 		boolean hasCornerA = a != null;
+		// Switch-friendly runs: straight, level, ground-level stretches of the forward line (v3 preview).
+		List<Integer> swx = new ArrayList<>();
+		List<Integer> swz = new ArrayList<>();
+		ServerLevel level = player.level();
+		if (line.corners.size() >= 2 && level.dimension().identifier().toString().equals(dimension)) {
+			LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+			if (plan != null) {
+				for (Point p : plan.switchRunBlocks(12)) {
+					if (swx.size() >= 4000) {
+						break;
+					}
+					swx.add(p.x);
+					swz.add(p.z);
+				}
+			}
+		}
+		int[] sBx = new int[swx.size()];
+		int[] sBz = new int[swz.size()];
+		for (int i = 0; i < sBx.length; i++) {
+			sBx[i] = swx.get(i);
+			sBz[i] = swz.get(i);
+		}
 		MapStatePayload payload = new MapStatePayload(line.name, dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
 				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
 				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz, fcx, fcz,
-				bcx, bcz);
+				bcx, bcz, sBx, sBz);
 		PacketDistributor.sendToPlayer(player, payload);
 	}
 

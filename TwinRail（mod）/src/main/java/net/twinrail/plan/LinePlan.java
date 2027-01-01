@@ -259,6 +259,40 @@ public final class LinePlan {
 		return keys;
 	}
 
+	/**
+	 * Blocks of straight, level, ground-level runs on the forward line where a player can later hook up a
+	 * junction: section FLAT, no corner nearby and the same track height throughout, at least {@code minRun}
+	 * blocks long. Returns the flattened block positions in order.
+	 */
+	public List<Point> switchRunBlocks(int minRun) {
+		List<Point> out = new ArrayList<>();
+		int runStart = -1;
+		int runY = 0;
+		for (int i = 0; i <= forward.size(); i++) {
+			boolean ok = false;
+			if (i < forward.size()) {
+				TrackBlock b = forward.get(i);
+				ok = b.section == Section.FLAT && !b.corner && !b.nearCorner
+						&& (runStart < 0 || b.y == runY);
+			}
+			if (ok) {
+				if (runStart < 0) {
+					runStart = i;
+					runY = forward.get(i).y;
+				}
+			} else if (runStart >= 0) {
+				if (i - runStart >= minRun) {
+					for (int k = runStart; k < i; k++) {
+						TrackBlock b = forward.get(k);
+						out.add(new Point(b.x, b.z));
+					}
+				}
+				runStart = -1;
+			}
+		}
+		return out;
+	}
+
 	public static long key(int x, int y, int z) {
 		return ((long) (x & 0x3FFFFFF) << 38) | ((long) (z & 0x3FFFFFF) << 12) | (y & 0xFFF);
 	}

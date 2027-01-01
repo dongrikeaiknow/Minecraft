@@ -7,11 +7,15 @@ import java.util.Set;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.twinrail.network.LineRenamePayload;
 import net.twinrail.network.MapActionPayload;
 import net.twinrail.network.MapStatePayload;
 import net.twinrail.plan.Geometry;
@@ -42,6 +46,7 @@ public final class RailMapScreen extends Screen {
 	private MapStatePayload state;
 	private final Set<Long> forbidden = new HashSet<>();
 	private final Set<Long> built = new HashSet<>();
+	private final Set<Long> switchCells = new HashSet<>();
 	private List<Point> forward = List.of();
 	private List<Point> reverse = List.of();
 	private double camX;
@@ -60,6 +65,10 @@ public final class RailMapScreen extends Screen {
 	private double lastMouseY;
 	private long lastPaintCell = Long.MIN_VALUE;
 	private final Button[] modeButtons = new Button[MODE_LABELS.length];
+	private boolean renameOpen;
+	private EditBox renameBox;
+	private Button renameConfirm;
+	private Button renameCancel;
 
 	public RailMapScreen() {
 		super(Component.literal("TwinRail 规划图"));
@@ -69,6 +78,10 @@ public final class RailMapScreen extends Screen {
 	protected void init() {
 		current = this;
 		clearWidgets();
+		renameOpen = false;
+		renameBox = null;
+		renameConfirm = null;
+		renameCancel = null;
 		modeButtons[0] = addButton("平移", MODE_PAN);
 		modeButtons[1] = addButton("起点", MODE_START);
 		modeButtons[2] = addButton("终点", MODE_END);
@@ -150,10 +163,10 @@ public final class RailMapScreen extends Screen {
 
 	/** Second action row: switch lines and mark a 3x3 / 5x5 square of forbidden cells around the player. */
 	private void layoutExtraButtons() {
-		String[] labels = { "◀ 上一条线", "下一条线 ▶", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行" };
+		String[] labels = { "◀ 上一条线", "下一条线 ▶", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行", "改名" };
 		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, MapActionPayload.FORBID_3X3,
-				MapActionPayload.FORBID_5X5 };
-		int[] widths = { 96, 96, 150, 150 };
+				MapActionPayload.FORBID_5X5, -3 };
+		int[] widths = { 96, 96, 150, 150, 60 };
 		int gap = 4;
 		int total = 0;
 		for (int w : widths) {
@@ -175,6 +188,10 @@ public final class RailMapScreen extends Screen {
 			recenterOnPlayer();
 			return;
 		}
+		if (action == -3) {
+			openRename();
+			return;
+		}
 		if (action == -1) {
 			String status = state == null ? "" : state.status();
 			if ("BUILDING".equals(status)) {
@@ -192,6 +209,48 @@ public final class RailMapScreen extends Screen {
 
 	private void send(int action, int cx, int cz) {
 		ClientPacketDistributor.sendToServer(new MapActionPayload(action, cx, cz));
+	}
+
+	/** Opens the rename input row: an edit box plus confirm and cancel buttons. */
+	private void openRename() {
+		closeRename(false);
+		renameOpen = true;
+		int boxW = 200;
+		int btnW = 46;
+		int total = boxW + 4 + btnW + 4 + btnW;
+		int x = (width - total) / 2;
+		int y = EXTRA_Y + 26;
+		renameBox = new EditBox(font, x, y, boxW, 18, Component.literal("线路名字"));
+		renameBox.setMaxLength(24);
+		renameBox.setValue(state != null ? state.name() : "");
+		addRenderableWidget(renameBox);
+		renameConfirm = Button.builder(Component.literal("确认"), b -> closeRename(true))
+				.bounds(x + boxW + 4, y, btnW, 18).build();
+		addRenderableWidget(renameConfirm);
+		renameCancel = Button.builder(Component.literal("取消"), b -> closeRename(false))
+				.bounds(x + boxW + 8 + btnW, y, btnW, 18).build();
+		addRenderableWidget(renameCancel);
+		setFocused(renameBox);
+		renameBox.setFocused(true);
+	}
+
+	private void closeRename(boolean save) {
+		renameOpen = false;
+		if (save && renameBox != null) {
+			String name = renameBox.getValue().trim();
+			if (!name.isEmpty()) {
+				ClientPacketDistributor.sendToServer(new LineRenamePayload(name));
+			}
+		}
+		for (GuiEventListener w : new GuiEventListener[] { renameBox, renameConfirm, renameCancel }) {
+			if (w != null) {
+				removeWidget(w);
+			}
+		}
+		renameBox = null;
+		renameConfirm = null;
+		renameCancel = null;
+		setFocused(null);
 	}
 
 	private void recenterOnPlayer() {
@@ -218,6 +277,10 @@ public final class RailMapScreen extends Screen {
 		built.clear();
 		for (int i = 0; i < payload.builtCx().length; i++) {
 			built.add(cellKey(payload.builtCx()[i], payload.builtCz()[i]));
+		}
+		switchCells.clear();
+		for (int i = 0; i < payload.switchBx().length; i++) {
+			switchCells.add(cellKey(payload.switchBx()[i], payload.switchBz()[i]));
 		}
 		List<Point> corners = new ArrayList<>();
 		for (int i = 0; i < payload.cornerX().length; i++) {
@@ -398,6 +461,42 @@ public final class RailMapScreen extends Screen {
 		drawRoute(g, forward, 0xFF3B82F6, 0xFF93C5FD, 0xFF22C55E, 0xFF86EFAC);
 		drawRoute(g, reverse, 0xFF22D3EE, 0xFF67E8F9, 0xFF4ADE80, 0xFFBBF7D0);
 
+		// Switch-friendly straight flat runs: bright lime squares along the forward route.
+		if (zoom >= 6 && !switchCells.isEmpty()) {
+			double scale = zoom / 16.0;
+			int size = Math.max(2, (int) Math.ceil(scale));
+			for (long key : switchCells) {
+				int bx = (int) (key >> 32);
+				int bz = (int) key;
+				int px = (int) Math.floor(ox + bx * scale);
+				int py = (int) Math.floor(oy + bz * scale);
+				if (px < l - 1 || px > r || py < t - 1 || py > b) {
+					continue;
+				}
+				g.fill(px, py, px + size, py + size, 0xFFA3E635);
+			}
+		}
+
+		// Direction arrows along the forward route (start -> end), one every 64 blocks.
+		if (zoom >= 6 && forward.size() >= 2) {
+			double scale = zoom / 16.0;
+			for (int i = 32; i < forward.size() - 1; i += 64) {
+				Point p = forward.get(i);
+				Point q = forward.get(i + 1);
+				int dx = Integer.compare(q.x, p.x);
+				int dz = Integer.compare(q.z, p.z);
+				if (dx == 0 && dz == 0) {
+					continue;
+				}
+				int px = (int) Math.round(ox + p.x * scale);
+				int py = (int) Math.round(oy + p.z * scale);
+				if (px < l + 8 || px > r - 8 || py < t + 8 || py > b - 8) {
+					continue;
+				}
+				drawArrow(g, px, py, dx, dz, 0xFFEAF2FA);
+			}
+		}
+
 		// Player cell marker: yellow frame.
 		if (state != null) {
 			int px0 = (int) Math.floor(ox + state.playerCx() * zoom);
@@ -462,11 +561,34 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
+	/** Small axis-aligned arrow whose tip sits at (tipX, tipY) pointing along (dx, dz). */
+	private void drawArrow(GuiGraphicsExtractor g, int tipX, int tipY, int dx, int dz, int color) {
+		if (dx != 0) {
+			int x0 = Math.min(tipX - dx * 7, tipX - dx);
+			int x1 = Math.max(tipX - dx * 7, tipX - dx) + 1;
+			g.fill(x0, tipY, x1, tipY + 1, color);
+			for (int k = 0; k <= 2; k++) {
+				g.fill(tipX - dx * k, tipY - k, tipX - dx * k + 1, tipY + k + 1, color);
+			}
+		} else {
+			int y0 = Math.min(tipY - dz * 7, tipY - dz);
+			int y1 = Math.max(tipY - dz * 7, tipY - dz) + 1;
+			g.fill(tipX, y0, tipX + 1, y1, color);
+			for (int k = 0; k <= 2; k++) {
+				g.fill(tipX - k, tipY - dz * k, tipX + k + 1, tipY - dz * k + 1, color);
+			}
+		}
+	}
+
 	private void drawTexts(GuiGraphicsExtractor g) {
 		int line1 = vy1() + 4;
 		int line2 = vy1() + 16;
+		if (renameOpen) {
+			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, EXTRA_Y + 14, 0xFFFFE066);
+		}
 		if (state == null) {
-			g.text(font, "正在读取线路数据…", 8, line1, 0xFFB8C4D0);
+			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入新名字：回车确认，Esc 取消）" : ""), 8, line1,
+					0xFFB8C4D0);
 			return;
 		}
 		int mx = g.mouseX();
@@ -493,7 +615,7 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键：按当前模式点格子 / 拖拽刷；右键：平移（禁行模式下右键快擦）；滚轮：缩放；[ ] 切换线路；绿色=已建";
+			second = "左键：按模式点格 / 拖刷；右键平移（禁行模式右键快擦）；滚轮缩放；[ ] 切线路；绿底=已建；亮绿=可接岔";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -504,6 +626,9 @@ public final class RailMapScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (super.mouseClicked(event, doubleClick)) {
+			return true;
+		}
+		if (renameOpen) {
 			return true;
 		}
 		double mx = event.x();
@@ -617,6 +742,21 @@ public final class RailMapScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (renameOpen) {
+			int key = event.key();
+			if (key == 256) { // Esc: cancel, do not close the whole screen
+				closeRename(false);
+				return true;
+			}
+			if (key == 257) { // Enter: confirm
+				closeRename(true);
+				return true;
+			}
+			if (super.keyPressed(event)) {
+				return true;
+			}
+			return true;
+		}
 		if (super.keyPressed(event)) {
 			return true;
 		}

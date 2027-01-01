@@ -30,6 +30,7 @@ import net.twinrail.command.RailCommands;
 import net.twinrail.data.RailStore;
 import net.twinrail.item.PlannerItem;
 import net.twinrail.item.RailMapItem;
+import net.twinrail.network.LineRenamePayload;
 import net.twinrail.network.MapActionPayload;
 import net.twinrail.network.MapStatePayload;
 import net.twinrail.service.RailActions;
@@ -59,6 +60,7 @@ public final class TwinRail {
 		modBus.addListener(RegisterPayloadHandlersEvent.class, event -> {
 			PayloadRegistrar registrar = event.registrar("1");
 			registrar.playToServer(MapActionPayload.TYPE, MapActionPayload.CODEC, MapActionPayload::handle);
+			registrar.playToServer(LineRenamePayload.TYPE, LineRenamePayload.CODEC, LineRenamePayload::handle);
 			registrar.playToClient(MapStatePayload.TYPE, MapStatePayload.CODEC, MapStatePayload::handle);
 		});
 		IEventBus bus = NeoForge.EVENT_BUS;
