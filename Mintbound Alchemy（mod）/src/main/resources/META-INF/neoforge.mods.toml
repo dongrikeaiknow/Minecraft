@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="mintbound"
-version="0.2.3"
+version="0.3.0"
 displayName="Mintbound Alchemy"
 displayTest="IGNORE_ALL_VERSION"
 authors="Mintbound Alchemy"

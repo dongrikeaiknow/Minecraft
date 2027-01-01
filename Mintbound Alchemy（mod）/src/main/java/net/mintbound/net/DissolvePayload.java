@@ -6,7 +6,6 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.mintbound.menu.DissolverMenu;
 import net.mintbound.econ.Economy;
@@ -32,8 +31,7 @@ public record DissolvePayload(boolean all) implements CustomPacketPayload {
 			if (!(player.containerMenu instanceof DissolverMenu menu)) {
 				return;
 			}
-			ItemStack held = menu.inputStack();
-			Economy.TradeResult result = Economy.dissolve(player, held, payload.all());
+			Economy.TradeResult result = Economy.dissolve(player, menu.inputStacks(), payload.all());
 			player.sendOverlayMessage(Component.literal(result.message()));
 			menu.broadcastChanges();
 		});

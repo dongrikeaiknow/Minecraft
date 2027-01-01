@@ -1,35 +1,40 @@
 package net.mintbound.client;
 
+import java.util.List;
+
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.mintbound.econ.Economy;
 import net.mintbound.menu.DissolverMenu;
 import net.mintbound.net.DissolvePayload;
 import net.mintbound.net.PriceListPayload;
 
-/** 溶解器界面：物品格 + 卖价显示 + 溶解按钮。 */
+/** 溶解器界面：3×3 多格输入 + 合计预览 + 溶解 1 个 / 全部回收；米色木质风格。 */
 public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu> {
-	public DissolverScreen(DissolverMenu menu, Inventory playerInv, Component title) {
-		super(menu, playerInv, title, 176, 176);
-	}
+	private static final int BTN1_X = 28;
+	private static final int BTN2_X = 92;
+	private static final int BTN_Y = 102;
+	private static final int BTN_W = 56;
+	private static final int BTN_H = 16;
 
-	@Override
-	protected void init() {
-		super.init();
-		addRenderableWidget(Button.builder(Component.literal("溶解 1 个"), b -> send(false))
-				.bounds(leftPos + 8, topPos + 66, 76, 16).build());
-		addRenderableWidget(Button.builder(Component.literal("溶解全部"), b -> send(true))
-				.bounds(leftPos + 92, topPos + 66, 76, 16).build());
+	public DissolverScreen(DissolverMenu menu, Inventory playerInv, Component title) {
+		super(menu, playerInv, title, 176, 204);
 	}
 
 	private void send(boolean all) {
-		net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new DissolvePayload(all));
+		ClientPacketDistributor.sendToServer(new DissolvePayload(all));
+	}
+
+	/** 客户端卖价查询：用服务端下发的价目表，联机时也准确。 */
+	private static int sellMilli(String id) {
+		PriceListPayload.Entry entry = PriceListPayload.LAST_MAP.get(id);
+		return entry == null ? 0 : entry.sellMilli();
 	}
 
 	@Override
@@ -37,32 +42,66 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 		super.extractBackground(g);
 		int l = leftPos;
 		int t = topPos;
-		g.fill(l, t, l + imageWidth, t + imageHeight, 0xF0101015);
-		g.outline(l, t, l + imageWidth, t + imageHeight, 0xFF5A5A6A);
+		Ui.panel(g, l, t, imageWidth, imageHeight);
 		for (Slot slot : menu.slots) {
-			g.fill(l + slot.x - 1, t + slot.y - 1, l + slot.x + 17, t + slot.y + 17, 0xFF2A2A35);
-			g.outline(l + slot.x - 1, t + slot.y - 1, l + slot.x + 17, t + slot.y + 17, 0xFF55555F);
+			Ui.slot(g, l + slot.x, t + slot.y);
 		}
 	}
 
 	@Override
 	protected void extractLabels(GuiGraphicsExtractor g) {
-		g.text(font, title, leftPos + 8, topPos + 6, 0xFFE8C878);
+		int l = leftPos;
+		int t = topPos;
+		int mx = g.mouseX();
+		int my = g.mouseY();
+		Ui.centered(g, font, title.getString(), l + imageWidth / 2, t + 8, Ui.INK);
 		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
-		g.text(font, balance, leftPos + imageWidth - 8 - font.width(balance), topPos + 6, 0xFFAAAAAA);
+		g.text(font, balance, l + imageWidth - 8 - font.width(balance), t + 8, Ui.INK_MUTED);
 
-		ItemStack held = menu.inputStack();
-		if (held.isEmpty()) {
-			g.text(font, "放入要溶解的物品，点下方按钮", leftPos + 8, topPos + 48, 0xFF888890);
-		} else {
-			PriceListPayload.Entry entry = PriceListPayload.LAST_MAP.get(Economy.idOf(held.getItem()));
-			if (entry == null || entry.sellMilli() <= 0) {
-				g.text(font, "这个物品没有定价，不能溶解", leftPos + 8, topPos + 48, 0xFFE08080);
+		List<ItemStack> stacks = menu.inputStacks();
+		Economy.Preview preview = Economy.previewDissolve(stacks, true, DissolverScreen::sellMilli);
+		boolean can = preview.count() > 0;
+		if (preview.count() > 0) {
+			if (preview.copper() >= 1) {
+				String line = "合计可回收 " + preview.copper() + " 铜锭";
+				g.text(font, line, l + 8, t + 81, Ui.GOOD);
+				if (preview.lostMilli() > 0 || preview.lostUnits() > 0) {
+					g.text(font, "零头舍去", l + 10 + font.width(line), t + 81, Ui.INK_MUTED);
+				}
 			} else {
-				String line = "卖出 " + Economy.formatMilli(entry.sellMilli()) + "/个 · 1个=" + (entry.sellMilli() * held.getCount() / Economy.MILLI) + "铜";
-				g.text(font, line, leftPos + 8, topPos + 48, 0xFFC8C8D0);
-				g.text(font, "卖出含 " + Economy.lossPercent() + " 损耗；不足 1 铜的零头会拒收/舍去", leftPos + 8, topPos + 58, 0xFF888890);
+				g.text(font, "合计不足 1 铜锭，多放几格", l + 8, t + 81, Ui.BAD);
+			}
+		} else if (preview.skipped() > 0) {
+			g.text(font, "物品不可回收（附魔/受损/无定价）", l + 8, t + 81, Ui.BAD);
+		} else {
+			g.text(font, "把物品放进 3×3 格子，可整批回收", l + 8, t + 81, Ui.INK_MUTED);
+		}
+		g.text(font, "货币按面值回收，其它含 " + Economy.lossPercent() + " 损耗", l + 8, t + 91, Ui.INK_MUTED);
+
+		boolean hover1 = Ui.inside(mx, my, l + BTN1_X, t + BTN_Y, BTN_W, BTN_H);
+		boolean hover2 = Ui.inside(mx, my, l + BTN2_X, t + BTN_Y, BTN_W, BTN_H);
+		Ui.button(g, font, l + BTN1_X, t + BTN_Y, BTN_W, BTN_H, "溶解 1 个", hover1 && can, can);
+		Ui.button(g, font, l + BTN2_X, t + BTN_Y, BTN_W, BTN_H, "全部回收", hover2 && can, can);
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (event.isLeftMouse()) {
+			double x = event.x();
+			double y = event.y();
+			if (Ui.inside(x, y, leftPos + BTN1_X, topPos + BTN_Y, BTN_W, BTN_H)) {
+				if (Economy.previewDissolve(menu.inputStacks(), false, DissolverScreen::sellMilli).count() > 0) {
+					send(false);
+				}
+				return true;
+			}
+			if (Ui.inside(x, y, leftPos + BTN2_X, topPos + BTN_Y, BTN_W, BTN_H)) {
+				if (Economy.previewDissolve(menu.inputStacks(), true, DissolverScreen::sellMilli).count() > 0) {
+					send(true);
+				}
+				return true;
 			}
 		}
+		return super.mouseClicked(event, doubleClick);
 	}
 }

@@ -1,182 +1,294 @@
 package net.mintbound.client;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.mintbound.econ.Economy;
 import net.mintbound.menu.ReconstructorMenu;
 import net.mintbound.net.BuyPayload;
 import net.mintbound.net.PriceListPayload;
 
-/** 重构台界面：搜索 + 可滚动价目表 + 购买按钮。 */
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** 重构台界面：搜索 + 分页物品网格（8×4）+ 买 1/8/64 + 余额；米色木质风格。 */
 public final class ReconstructorScreen extends AbstractContainerScreen<ReconstructorMenu> {
-	private static final int LIST_TOP = 34;
-	private static final int ROW_H = 20;
+	private static final int COLS = 8;
 	private static final int ROWS = 4;
-	private static final int LIST_BOTTOM = LIST_TOP + ROWS * ROW_H; // 114
+	private static final int CELL = 18;
+	private static final int GRID_X = 16;
+	private static final int GRID_Y = 36;
+	private static final int PER_PAGE = COLS * ROWS;
+
+	private static final int PREV_X = 54;
+	private static final int NEXT_X = 108;
+	private static final int PAGE_Y = 112;
+	private static final int PAGE_W = 14;
+	private static final int PAGE_H = 12;
+
+	private static final int BUY_Y = 140;
+	private static final int BUY_W = 48;
+	private static final int BUY_H = 16;
+	private static final int[] BUY_X = { 12, 64, 116 };
+	private static final int[] BUY_COUNTS = { 1, 8, 64 };
 
 	private EditBox search;
-	private int scroll;
+	private int page;
 	private String selectedId = "";
 
+	private List<PriceListPayload.Entry> source;
+	private List<PriceListPayload.Entry> visible = List.of();
+	private final Map<String, String> names = new HashMap<>();
+	private final Map<String, String> lowerNames = new HashMap<>();
+
 	public ReconstructorScreen(ReconstructorMenu menu, Inventory playerInv, Component title) {
-		super(menu, playerInv, title, 176, 224);
+		super(menu, playerInv, title, 176, 246);
 	}
 
 	@Override
 	protected void init() {
 		super.init();
-		search = new EditBox(font, leftPos + 8, topPos + 16, imageWidth - 16, 14, Component.literal("搜索"));
-		search.setHint(Component.literal("搜索物品名…"));
-		search.setResponder(s -> scroll = 0);
+		search = new EditBox(font, leftPos + 24, topPos + 20, 132, 12, Component.literal("搜索"));
+		search.setBordered(false);
+		search.setTextColor(Ui.INK);
+		search.setHint(Component.literal("搜索物品…"));
+		search.setResponder(s -> {
+			page = 0;
+			rebuild();
+		});
 		addRenderableWidget(search);
-		int btnY = topPos + 116;
-		addRenderableWidget(Button.builder(Component.literal("买 1"), b -> buy(1))
-				.bounds(leftPos + 8, btnY, 52, 16).build());
-		addRenderableWidget(Button.builder(Component.literal("买 8"), b -> buy(8))
-				.bounds(leftPos + 62, btnY, 52, 16).build());
-		addRenderableWidget(Button.builder(Component.literal("买 64"), b -> buy(64))
-				.bounds(leftPos + 116, btnY, 52, 16).build());
+		rebuild();
 	}
 
-	private List<PriceListPayload.Entry> filtered() {
-		String query = search == null ? "" : search.getValue().trim().toLowerCase();
-		List<PriceListPayload.Entry> out = new ArrayList<>();
-		for (PriceListPayload.Entry entry : PriceListPayload.LAST) {
-			if (entry.buyMilli() <= 0) {
-				continue;
-			}
-			if (!query.isEmpty()) {
-				Item item = minecraft.level == null ? null
-						: net.minecraft.core.registries.BuiltInRegistries.ITEM
-								.getValue(net.minecraft.resources.Identifier.parse(entry.id()));
-				if (item == null || item == net.minecraft.world.item.Items.AIR) {
-					continue;
-				}
-				String name = Component.translatable(item.getDescriptionId()).getString().toLowerCase();
-				if (!name.contains(query) && !entry.id().contains(query)) {
-					continue;
-				}
-			}
-			out.add(entry);
-		}
-		return out;
-	}
-
-	private void buy(int count) {
-		if (selectedId.isEmpty()) {
+	private void ensureCache() {
+		if (source == PriceListPayload.LAST) {
 			return;
 		}
-		net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(new BuyPayload(selectedId, count));
+		source = PriceListPayload.LAST;
+		names.clear();
+		lowerNames.clear();
+		for (PriceListPayload.Entry e : source) {
+			if (e.buyMilli() <= 0) {
+				continue;
+			}
+			Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(e.id()));
+			if (item == null || item == Items.AIR) {
+				continue;
+			}
+			String name = Component.translatable(item.getDescriptionId()).getString();
+			names.put(e.id(), name);
+			lowerNames.put(e.id(), name.toLowerCase(Locale.ROOT));
+		}
+	}
+
+	private void rebuild() {
+		ensureCache();
+		String q = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
+		List<PriceListPayload.Entry> out = new ArrayList<>();
+		for (PriceListPayload.Entry e : source) {
+			if (e.buyMilli() <= 0) {
+				continue;
+			}
+			String lower = lowerNames.get(e.id());
+			if (lower == null) {
+				continue;
+			}
+			if (!q.isEmpty() && !lower.contains(q) && !e.id().contains(q)) {
+				continue;
+			}
+			out.add(e);
+		}
+		visible = out;
+		page = Math.max(0, Math.min(page, maxPage()));
+	}
+
+	private int maxPage() {
+		return visible.isEmpty() ? 0 : (visible.size() - 1) / PER_PAGE;
+	}
+
+	private int selectedIndex() {
+		if (selectedId.isEmpty()) {
+			return -1;
+		}
+		for (int i = 0; i < visible.size(); i++) {
+			if (visible.get(i).id().equals(selectedId)) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor g) {
 		super.extractBackground(g);
+		if (source != PriceListPayload.LAST) {
+			rebuild();
+		}
 		int l = leftPos;
 		int t = topPos;
-		g.fill(l, t, l + imageWidth, t + imageHeight, 0xF0101015);
-		g.outline(l, t, l + imageWidth, t + imageHeight, 0xFF5A5A6A);
-		// 列表底
-		g.fill(l + 4, t + LIST_TOP - 2, l + imageWidth - 4, t + LIST_BOTTOM + 2, 0xFF1A1A22);
-		g.outline(l + 4, t + LIST_TOP - 2, l + imageWidth - 4, t + LIST_BOTTOM + 2, 0xFF444450);
+		Ui.panel(g, l, t, imageWidth, imageHeight);
+		// 搜索框
+		g.fill(l + 8, t + 18, l + imageWidth - 8, t + 34, Ui.WOOD_DARK);
+		g.fill(l + 9, t + 19, l + imageWidth - 9, t + 33, 0xFFE7DCC2);
+		g.fill(l + 9, t + 19, l + imageWidth - 9, t + 20, 0xFFC9BA9A);
+		// 放大镜小图标
+		g.fill(l + 14, t + 22, l + 19, t + 23, Ui.INK_MUTED);
+		g.fill(l + 14, t + 26, l + 19, t + 27, Ui.INK_MUTED);
+		g.fill(l + 14, t + 22, l + 15, t + 27, Ui.INK_MUTED);
+		g.fill(l + 18, t + 22, l + 19, t + 27, Ui.INK_MUTED);
+		g.fill(l + 19, t + 26, l + 21, t + 28, Ui.INK_MUTED);
+		// 物品网格底
+		for (int r = 0; r < ROWS; r++) {
+			for (int c = 0; c < COLS; c++) {
+				Ui.slot(g, l + GRID_X + c * CELL, t + GRID_Y + r * CELL);
+			}
+		}
+		// 选中高亮
+		int sel = selectedIndex();
+		if (sel >= page * PER_PAGE && sel < (page + 1) * PER_PAGE) {
+			int inPage = sel - page * PER_PAGE;
+			int cx = l + GRID_X + (inPage % COLS) * CELL;
+			int cy = t + GRID_Y + (inPage / COLS) * CELL;
+			g.outline(cx - 1, cy - 1, cx + 17, cy + 17, 0xFFD9A441);
+		}
+		// 玩家背包格
 		for (Slot slot : menu.slots) {
-			g.fill(l + slot.x - 1, t + slot.y - 1, l + slot.x + 17, t + slot.y + 17, 0xFF2A2A35);
-			g.outline(l + slot.x - 1, t + slot.y - 1, l + slot.x + 17, t + slot.y + 17, 0xFF55555F);
+			Ui.slot(g, l + slot.x, t + slot.y);
 		}
 	}
 
 	@Override
 	protected void extractLabels(GuiGraphicsExtractor g) {
-		g.text(font, title, leftPos + 8, topPos + 6, 0xFFE8C878);
-		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
-		g.text(font, balance, leftPos + imageWidth - 8 - font.width(balance), topPos + 6, 0xFFAAAAAA);
-
-		List<PriceListPayload.Entry> entries = filtered();
-		int maxScroll = Math.max(0, entries.size() - ROWS);
-		if (scroll > maxScroll) {
-			scroll = maxScroll;
-		}
 		int l = leftPos;
 		int t = topPos;
-		for (int row = 0; row < ROWS; row++) {
-			int index = scroll + row;
-			if (index >= entries.size()) {
+		int mx = g.mouseX();
+		int my = g.mouseY();
+		Ui.centered(g, font, title.getString(), l + imageWidth / 2, t + 7, Ui.INK);
+		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
+		g.text(font, balance, l + imageWidth - 8 - font.width(balance), t + 7, Ui.INK_MUTED);
+
+		// 翻页
+		boolean prevHover = Ui.inside(mx, my, l + PREV_X, t + PAGE_Y, PAGE_W, PAGE_H);
+		boolean nextHover = Ui.inside(mx, my, l + NEXT_X, t + PAGE_Y, PAGE_W, PAGE_H);
+		Ui.arrow(g, l + PREV_X + 4, t + PAGE_Y + 2, -1, page > 0 ? (prevHover ? 0xFFB8862F : Ui.INK) : 0xFFB9AC94);
+		Ui.arrow(g, l + NEXT_X + 4, t + PAGE_Y + 2, 1, page < maxPage() ? (nextHover ? 0xFFB8862F : Ui.INK) : 0xFFB9AC94);
+		Ui.centered(g, font, (page + 1) + "/" + (maxPage() + 1), l + 88, t + PAGE_Y + 2, Ui.INK);
+
+		// 网格物品
+		for (int i = 0; i < PER_PAGE; i++) {
+			int idx = page * PER_PAGE + i;
+			if (idx >= visible.size()) {
 				break;
 			}
-			PriceListPayload.Entry entry = entries.get(index);
-			int rowY = t + LIST_TOP + row * ROW_H;
-			boolean selected = entry.id().equals(selectedId);
-			int mouseX = g.mouseX();
-			int mouseY = g.mouseY();
-			boolean hovered = mouseX >= l + 4 && mouseX < l + imageWidth - 4
-					&& mouseY >= rowY && mouseY < rowY + ROW_H;
-			if (selected) {
-				g.fill(l + 5, rowY, l + imageWidth - 5, rowY + ROW_H, 0x50E8C878);
-			} else if (hovered) {
-				g.fill(l + 5, rowY, l + imageWidth - 5, rowY + ROW_H, 0x30FFFFFF);
+			PriceListPayload.Entry e = visible.get(idx);
+			Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(e.id()));
+			if (item == null || item == Items.AIR) {
+				continue;
 			}
-			Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM
-					.getValue(net.minecraft.resources.Identifier.parse(entry.id()));
-			if (item != null && item != net.minecraft.world.item.Items.AIR) {
-				g.item(new ItemStack(item), l + 6, rowY + 1);
-				String name = Component.translatable(item.getDescriptionId()).getString();
-				name = font.plainSubstrByWidth(name, imageWidth - 100);
-				g.text(font, name, l + 26, rowY + 6, 0xFFDCDCE4);
+			int cx = l + GRID_X + (i % COLS) * CELL;
+			int cy = t + GRID_Y + (i / COLS) * CELL;
+			g.item(new ItemStack(item), cx, cy);
+			if (!e.id().equals(selectedId) && Ui.inside(mx, my, cx - 1, cy - 1, 18, 18)) {
+				g.outline(cx - 1, cy - 1, cx + 17, cy + 17, 0xFFEADBB8);
 			}
-			String price = Economy.formatMilli(entry.buyMilli());
-			g.text(font, price, l + imageWidth - 10 - font.width(price), rowY + 6,
-					entry.buyMilli() % Economy.MILLI == 0 ? 0xFFC8C8D0 : 0xFF9FCC9F);
+		}
+		// 空结果提示
+		if (visible.isEmpty()) {
+			Ui.centered(g, font, "没有找到匹配的物品", l + imageWidth / 2, t + 74, Ui.INK_MUTED);
 		}
 
 		// 选中信息
-		PriceListPayload.Entry selected = selectedId.isEmpty() ? null : PriceListPayload.LAST_MAP.get(selectedId);
-		if (selected != null) {
-			Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM
-					.getValue(net.minecraft.resources.Identifier.parse(selected.id()));
-			String name = item == null || item == net.minecraft.world.item.Items.AIR ? selected.id()
-					: Component.translatable(item.getDescriptionId()).getString();
-			String info = name + "  买 " + Economy.formatMilli(selected.buyMilli()) + " / 卖 "
-					+ Economy.formatMilli(selected.sellMilli());
-			g.text(font, info, l + 8, t + 134, 0xFFE8C878);
+		PriceListPayload.Entry sel = selectedId.isEmpty() ? null : findEntry(selectedId);
+		if (sel != null) {
+			String name = names.getOrDefault(sel.id(), sel.id());
+			String info = name + "  买 " + Economy.formatMilli(sel.buyMilli()) + " / 卖 "
+					+ Economy.formatMilli(sel.sellMilli());
+			if (font.width(info) > imageWidth - 16) {
+				info = font.plainSubstrByWidth(info, imageWidth - 16);
+			}
+			g.text(font, info, l + 8, t + 128, Ui.INK);
 		} else {
-			g.text(font, "点选物品后按按钮购买 · 滚轮翻页", l + 8, t + 134, 0xFF888890);
+			g.text(font, "点选物品购买 · 滚轮翻页", l + 8, t + 128, Ui.INK_MUTED);
+		}
+
+		// 购买按钮
+		boolean can = sel != null;
+		for (int i = 0; i < 3; i++) {
+			boolean hover = Ui.inside(mx, my, l + BUY_X[i], t + BUY_Y, BUY_W, BUY_H);
+			Ui.button(g, font, l + BUY_X[i], t + BUY_Y, BUY_W, BUY_H, "买 " + BUY_COUNTS[i],
+					hover && can, can);
 		}
 	}
 
-	@Override
-	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-		if (y >= topPos + LIST_TOP && y < topPos + LIST_BOTTOM) {
-			scroll = Math.max(0, scroll - (int) Math.signum(scrollY));
-			return true;
+	private PriceListPayload.Entry findEntry(String id) {
+		for (PriceListPayload.Entry e : visible) {
+			if (e.id().equals(id)) {
+				return e;
+			}
 		}
-		return super.mouseScrolled(x, y, scrollX, scrollY);
+		return null;
 	}
 
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		double x = event.x();
-		double y = event.y();
-		if (event.isLeftMouse() && x >= leftPos + 4 && x < leftPos + imageWidth - 4
-				&& y >= topPos + LIST_TOP && y < topPos + LIST_BOTTOM) {
-			List<PriceListPayload.Entry> entries = filtered();
-			int index = scroll + (int) ((y - topPos - LIST_TOP) / ROW_H);
-			if (index >= 0 && index < entries.size()) {
-				selectedId = entries.get(index).id();
+		if (event.isLeftMouse()) {
+			double x = event.x();
+			double y = event.y();
+			if (Ui.inside(x, y, leftPos + PREV_X, topPos + PAGE_Y, PAGE_W, PAGE_H)) {
+				if (page > 0) {
+					page--;
+				}
 				return true;
+			}
+			if (Ui.inside(x, y, leftPos + NEXT_X, topPos + PAGE_Y, PAGE_W, PAGE_H)) {
+				if (page < maxPage()) {
+					page++;
+				}
+				return true;
+			}
+			int gx = (int) Math.floor((x - leftPos - GRID_X) / CELL);
+			int gy = (int) Math.floor((y - topPos - GRID_Y) / CELL);
+			if (gx >= 0 && gx < COLS && gy >= 0 && gy < ROWS) {
+				int idx = page * PER_PAGE + gy * COLS + gx;
+				if (idx >= 0 && idx < visible.size()) {
+					selectedId = visible.get(idx).id();
+					return true;
+				}
+			}
+			for (int i = 0; i < 3; i++) {
+				if (Ui.inside(x, y, leftPos + BUY_X[i], topPos + BUY_Y, BUY_W, BUY_H)) {
+					if (!selectedId.isEmpty()) {
+						ClientPacketDistributor.sendToServer(new BuyPayload(selectedId, BUY_COUNTS[i]));
+					}
+					return true;
+				}
 			}
 		}
 		return super.mouseClicked(event, doubleClick);
+	}
+
+	@Override
+	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+		if (Ui.inside(x, y, leftPos + GRID_X - 2, topPos + GRID_Y - 2, COLS * CELL + 4, ROWS * CELL + 4)) {
+			int np = Math.max(0, Math.min(maxPage(), page - (int) Math.signum(scrollY)));
+			if (np != page) {
+				page = np;
+			}
+			return true;
+		}
+		return super.mouseScrolled(x, y, scrollX, scrollY);
 	}
 }

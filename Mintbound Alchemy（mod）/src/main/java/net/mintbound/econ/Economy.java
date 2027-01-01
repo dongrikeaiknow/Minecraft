@@ -45,6 +45,36 @@ public final class Economy {
 	/** 内部最小计价单位：1 铜锭 = 1000 毫铜。 */
 	public static final int MILLI = 1000;
 
+	/**
+	 * 货币等价物：铜 / 铁 / 钻石的粒、锭、块。价值单位为 1/9 铜锭（1 铜粒 = 1 份）。
+	 * 按面值 1:1 回收，无损耗、无加价：9 份 = 1 铜锭。
+	 * 铜：粒 1 / 锭 9 / 块 81；铁：粒 8 / 锭 72 / 块 648；钻石：1 颗 576 / 块 5184。
+	 */
+	private static final Map<String, Integer> EQUIV_UNITS = defaultEquivUnits();
+
+	private static Map<String, Integer> defaultEquivUnits() {
+		Map<String, Integer> map = new LinkedHashMap<>();
+		map.put("minecraft:copper_nugget", 1);
+		map.put("minecraft:copper_ingot", 9);
+		map.put("minecraft:copper_block", 81);
+		map.put("minecraft:iron_nugget", 8);
+		map.put("minecraft:iron_ingot", 72);
+		map.put("minecraft:iron_block", 648);
+		map.put("minecraft:diamond", 576);
+		map.put("minecraft:diamond_block", 5184);
+		return Map.copyOf(map);
+	}
+
+	/** 是否为货币等价物（货币及其粒/块）。 */
+	public static boolean isEquiv(String id) {
+		return EQUIV_UNITS.containsKey(id);
+	}
+
+	/** 货币等价物的份数（1 份 = 1/9 铜锭）；非等价物返回 0。 */
+	public static int equivUnits(String id) {
+		return EQUIV_UNITS.getOrDefault(id, 0);
+	}
+
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 	private static Config config;
 	private static Path configPath;
@@ -401,7 +431,8 @@ public final class Economy {
 		double premium = get().buyPremium;
 		List<Entry> list = new ArrayList<>();
 		for (Map.Entry<String, Integer> e : best.entrySet()) {
-			if (e.getValue() <= 0) {
+			if (e.getValue() <= 0 || EQUIV_UNITS.containsKey(e.getKey())) {
+				// 货币等价物不进入普通价目表：按面值回收，不损耗、不加价
 				continue;
 			}
 			int sell = (int) Math.floor(e.getValue() * (1.0 - loss));
@@ -411,7 +442,8 @@ public final class Economy {
 		list.sort(Comparator.comparingLong(Entry::valueMilli).thenComparing(Entry::id));
 		priceMilli = best;
 		priceList = List.copyOf(list);
-		System.out.println("[mintbound] 全物品定价完成：" + priceList.size() + " 种物品可交易");
+		System.out.println("[mintbound] 全物品定价完成：" + priceList.size() + " 种物品可交易（另有 "
+				+ EQUIV_UNITS.size() + " 种货币等价物按面值回收）");
 	}
 
 	private static ItemStack resultOf(Recipe<?> recipe) {
@@ -657,38 +689,146 @@ public final class Economy {
 
 	// ---------- 溶解与购买 ----------
 
-	public static TradeResult dissolve(Player player, ItemStack held, boolean all) {
-		if (held.isEmpty()) {
+	/** 溶解结算预览（客户端界面展示用）。 */
+	public record Preview(int copper, long lostMilli, long lostUnits, int count, int skipped) {
+	}
+
+	private record Plan(ItemStack stack, int count, boolean equiv) {
+	}
+
+	private record Tally(List<Plan> plans, long totalMilli, long totalUnits, int count,
+			int badEnchanted, int badDamaged, int badNoPrice) {
+	}
+
+	/**
+	 * 逐堆检查可回收性并汇总：等价物按份计（9 份 = 1 铜锭），普通物品按卖价计（毫铜）。
+	 * all=false 时只看第一格物品的 1 个；sellOf 用于查卖价（服务端查本人价目表，客户端查下发缓存）。
+	 */
+	private static Tally planDissolve(List<ItemStack> stacks, boolean all, java.util.function.ToIntFunction<String> sellOf) {
+		List<Plan> plans = new ArrayList<>();
+		long totalMilli = 0;
+		long totalUnits = 0;
+		int count = 0;
+		int badEnchanted = 0;
+		int badDamaged = 0;
+		int badNoPrice = 0;
+		for (ItemStack stack : stacks) {
+			if (stack == null || stack.isEmpty()) {
+				continue;
+			}
+			int take = all ? stack.getCount() : 1;
+			String id = idOf(stack.getItem());
+			int units = equivUnits(id);
+			if (units > 0) {
+				plans.add(new Plan(stack, take, true));
+				totalUnits += (long) units * take;
+				count += take;
+			} else if (stack.isEnchanted()) {
+				badEnchanted++;
+			} else if (stack.isDamageableItem() && stack.getDamageValue() > 0) {
+				badDamaged++;
+			} else {
+				int sell = sellOf.applyAsInt(id);
+				if (sell <= 0) {
+					badNoPrice++;
+				} else {
+					plans.add(new Plan(stack, take, false));
+					totalMilli += (long) sell * take;
+					count += take;
+				}
+			}
+			if (!all) {
+				break;
+			}
+		}
+		return new Tally(plans, totalMilli, totalUnits, count, badEnchanted, badDamaged, badNoPrice);
+	}
+
+	private static int tallyCopper(Tally t) {
+		return (int) (t.totalMilli / MILLI) + (int) (t.totalUnits / 9);
+	}
+
+	/** 溶解器界面预览：不修改物品，只算出合计能拿多少铜锭（sellOf 由客户端从下发的价目表查）。 */
+	public static Preview previewDissolve(List<ItemStack> stacks, boolean all,
+			java.util.function.ToIntFunction<String> sellOf) {
+		Tally t = planDissolve(stacks, all, sellOf);
+		return new Preview(tallyCopper(t), t.totalMilli % MILLI, t.totalUnits % 9, t.count,
+				t.badEnchanted + t.badDamaged + t.badNoPrice);
+	}
+
+	/**
+	 * 溶解/回收：多格批量结算。
+	 * 货币等价物（铜/铁/钻的粒、锭、块）按面值 1:1 回收，无损耗、无加价；
+	 * 其它物品按卖价（已含损耗）合计后向下取整到整铜锭；合计不足 1 铜锭则整批拒收、不消耗。
+	 */
+	public static TradeResult dissolve(Player player, List<ItemStack> stacks, boolean all) {
+		Tally t = planDissolve(stacks, all, Economy::sellMilliOf);
+		if (t.count == 0) {
+			if (t.badEnchanted > 0) {
+				return TradeResult.fail("附魔物品不能溶解");
+			}
+			if (t.badDamaged > 0) {
+				return TradeResult.fail("受损的物品不能溶解（只有满耐久才能卖）");
+			}
+			if (t.badNoPrice > 0) {
+				return TradeResult.fail("没有合成配方/定价的物品不回收");
+			}
 			return TradeResult.fail("格子里没有物品");
 		}
-		if (held.isEnchanted()) {
-			return TradeResult.fail("附魔物品不能溶解");
-		}
-		if (held.isDamageableItem() && held.getDamageValue() > 0) {
-			return TradeResult.fail("受损的物品不能溶解");
-		}
-		int sell = sellMilliOf(idOf(held.getItem()));
-		if (sell <= 0) {
-			return TradeResult.fail("这个物品没有定价，不能溶解");
-		}
-		int count = all ? held.getCount() : 1;
-		long totalMilli = (long) sell * count;
-		int copper = (int) (totalMilli / MILLI);
+		int copper = tallyCopper(t);
 		if (copper < 1) {
-			return TradeResult.fail("卖出价不足 1 铜锭，拒收（" + totalMilli + " 毫铜，攒多点再来）");
+			return TradeResult.fail("合计回收价不足 1 铜锭，拒收（" + t.totalMilli + " 毫铜"
+					+ (t.totalUnits > 0 ? " + " + t.totalUnits + "/9 铜锭" : "") + "，多放几格凑整再回收）");
 		}
-		int lostMilli = (int) (totalMilli % MILLI);
-		held.shrink(count);
+		long lostMilli = t.totalMilli % MILLI;
+		long lostUnits = t.totalUnits % 9;
+		boolean anyNormal = false;
+		boolean anyEquiv = false;
+		for (Plan plan : t.plans) {
+			if (plan.equiv()) {
+				anyEquiv = true;
+			} else {
+				anyNormal = true;
+			}
+			plan.stack().shrink(plan.count());
+		}
 		giveValue(player, copper);
-		return TradeResult.ok("溶解 " + count + " 个，得 " + coinsSummary(coinsFor(copper))
-				+ (lostMilli > 0 ? "（零头 " + lostMilli + " 毫铜舍去）" : "")
-				+ "，含 " + lossPercent() + " 损耗");
+		StringBuilder sb = new StringBuilder("回收 ").append(t.count).append(" 件，得 ")
+				.append(coinsSummary(coinsFor(copper)));
+		if (anyNormal || anyEquiv) {
+			sb.append("（");
+			if (anyEquiv) {
+				sb.append("货币等价物按面值回收");
+			}
+			if (anyNormal) {
+				if (anyEquiv) {
+					sb.append("；");
+				}
+				sb.append("普通物品含 ").append(lossPercent()).append(" 损耗");
+			}
+			sb.append("）");
+		}
+		if (lostMilli > 0 || lostUnits > 0) {
+			sb.append("，零头舍去（").append(lostMilli).append(" 毫铜");
+			if (lostUnits > 0) {
+				sb.append(" + ").append(lostUnits).append("/9 铜锭");
+			}
+			sb.append("）");
+		}
+		int skipped = t.badEnchanted + t.badDamaged + t.badNoPrice;
+		if (skipped > 0) {
+			sb.append("，跳过 ").append(skipped).append(" 格不可回收物品");
+		}
+		return TradeResult.ok(sb.toString());
 	}
 
 	public static TradeResult buy(Player player, String itemId, int count) {
 		Item target = itemOf(itemId);
 		if (target == null) {
 			return TradeResult.fail("物品不存在：" + itemId);
+		}
+		if (isEquiv(itemId)) {
+			return TradeResult.fail("货币等价物按面值回收，不单独出售（用铜锭/铁锭/钻石直接支付即可）");
 		}
 		int buy = buyMilliOf(itemId);
 		if (buy <= 0) {
@@ -729,7 +869,7 @@ public final class Economy {
 	public static void sendPriceList(Player player) {
 		player.sendSystemMessage(Component.literal(
 				"§6[铸币炼金] 可交易物品 " + priceList.size() + " 种（卖出含 " + lossPercent() + " 损耗，买入含 "
-						+ premiumPercent() + " 差价；货币：铜锭1/铁锭8/钻石64）"));
+						+ premiumPercent() + " 差价；货币：铜锭1/铁锭8/钻石64；铜/铁/钻的粒、锭、块按面值 1:1 回收）"));
 		int shown = 0;
 		for (Entry entry : priceList) {
 			if (shown >= 15) {

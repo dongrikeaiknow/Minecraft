@@ -17,11 +17,11 @@ public final class ReconstructorMenu extends AbstractContainerMenu {
 		// 玩家背包：主背包 9..35，快捷栏 0..8
 		for (int row = 0; row < 3; row++) {
 			for (int col = 0; col < 9; col++) {
-				addSlot(new Slot(playerInv, 9 + row * 9 + col, 8 + col * 18, 142 + row * 18, Slot.Section.INVENTORY));
+				addSlot(new Slot(playerInv, 9 + row * 9 + col, 8 + col * 18, 166 + row * 18, Slot.Section.INVENTORY));
 			}
 		}
 		for (int col = 0; col < 9; col++) {
-			addSlot(new Slot(playerInv, col, 8 + col * 18, 200, Slot.Section.HOTBAR));
+			addSlot(new Slot(playerInv, col, 8 + col * 18, 224, Slot.Section.HOTBAR));
 		}
 	}
 
