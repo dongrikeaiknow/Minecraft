@@ -61,8 +61,8 @@ public final class Economy {
 		public double lossRate = 0.15;
 		public double buyPremium = 0.15;
 		public LinkedHashMap<String, Integer> coinFace = defaultCoinFace();
-		/** 基础原料表（铜锭单位），其余物品价值由配方推导。 */
-		public LinkedHashMap<String, Integer> values = defaultValues();
+		/** 基础材料锚定价（铜锭单位，允许小数，如 0.001=不可卖的可再生方块），其余物品价值由配方推导。 */
+		public LinkedHashMap<String, Double> values = defaultValues();
 
 		public static LinkedHashMap<String, Integer> defaultCoinFace() {
 			LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
@@ -72,20 +72,176 @@ public final class Economy {
 			return map;
 		}
 
-		public static LinkedHashMap<String, Integer> defaultValues() {
-			LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
-			map.put("minecraft:raw_copper", 1);
-			map.put("minecraft:copper_ingot", 1);
-			map.put("minecraft:raw_iron", 8);
-			map.put("minecraft:iron_ingot", 8);
-			map.put("minecraft:raw_gold", 6);
-			map.put("minecraft:gold_ingot", 6);
-			map.put("minecraft:diamond", 64);
-			map.put("minecraft:emerald", 8);
-			map.put("minecraft:coal", 1);
-			map.put("minecraft:lapis_lazuli", 2);
-			map.put("minecraft:quartz", 2);
-			map.put("minecraft:amethyst_shard", 2);
+		public static LinkedHashMap<String, Double> defaultValues() {
+			LinkedHashMap<String, Double> map = new LinkedHashMap<>();
+			// 矿物锚定
+			map.put("minecraft:raw_copper", 1.0);
+			map.put("minecraft:copper_ingot", 1.0);
+			map.put("minecraft:raw_iron", 8.0);
+			map.put("minecraft:iron_ingot", 8.0);
+			map.put("minecraft:raw_gold", 6.0);
+			map.put("minecraft:gold_ingot", 6.0);
+			map.put("minecraft:diamond", 64.0);
+			map.put("minecraft:emerald", 8.0);
+			map.put("minecraft:coal", 1.0);
+			map.put("minecraft:redstone", 0.25);
+			map.put("minecraft:lapis_lazuli", 2.0);
+			map.put("minecraft:quartz", 2.0);
+			map.put("minecraft:amethyst_shard", 2.0);
+			// 可无限再生/刷取机易产：0.001 铜 → 卖价 0（不可卖），买价仍可批量购买
+			map.put("minecraft:cobblestone", 0.001);
+			map.put("minecraft:dirt", 0.001);
+			map.put("minecraft:sand", 0.001);
+			map.put("minecraft:red_sand", 0.001);
+			map.put("minecraft:gravel", 0.001);
+			map.put("minecraft:netherrack", 0.001);
+			map.put("minecraft:basalt", 0.001);
+			map.put("minecraft:end_stone", 0.01);
+			map.put("minecraft:stone", 0.001);
+			// 原木与去皮原木（打破 stripped_* / 木板循环）
+			map.put("minecraft:oak_log", 0.25);
+			map.put("minecraft:spruce_log", 0.25);
+			map.put("minecraft:birch_log", 0.25);
+			map.put("minecraft:jungle_log", 0.25);
+			map.put("minecraft:acacia_log", 0.25);
+			map.put("minecraft:dark_oak_log", 0.25);
+			map.put("minecraft:mangrove_log", 0.25);
+			map.put("minecraft:cherry_log", 0.25);
+			map.put("minecraft:pale_oak_log", 0.25);
+			map.put("minecraft:poplar_log", 0.25);
+			map.put("minecraft:crimson_stem", 0.3);
+			map.put("minecraft:warped_stem", 0.3);
+			map.put("minecraft:mangrove_roots", 0.25);
+			map.put("minecraft:stripped_oak_log", 0.3);
+			map.put("minecraft:stripped_spruce_log", 0.3);
+			map.put("minecraft:stripped_birch_log", 0.3);
+			map.put("minecraft:stripped_jungle_log", 0.3);
+			map.put("minecraft:stripped_acacia_log", 0.3);
+			map.put("minecraft:stripped_dark_oak_log", 0.3);
+			map.put("minecraft:stripped_mangrove_log", 0.3);
+			map.put("minecraft:stripped_cherry_log", 0.3);
+			map.put("minecraft:stripped_pale_oak_log", 0.3);
+			map.put("minecraft:stripped_poplar_log", 0.3);
+			map.put("minecraft:stripped_crimson_stem", 0.35);
+			map.put("minecraft:stripped_warped_stem", 0.35);
+			map.put("minecraft:stripped_bamboo_block", 0.06);
+			// 植物 / 农作物
+			map.put("minecraft:bamboo", 0.04);
+			map.put("minecraft:sugar_cane", 0.05);
+			map.put("minecraft:cactus", 0.05);
+			map.put("minecraft:cactus_flower", 0.05);
+			map.put("minecraft:vine", 0.05);
+			map.put("minecraft:kelp", 0.02);
+			map.put("minecraft:ice", 0.05);
+			map.put("minecraft:snowball", 0.02);
+			map.put("minecraft:moss_block", 0.1);
+			map.put("minecraft:pale_moss_block", 0.1);
+			map.put("minecraft:wheat", 0.1);
+			map.put("minecraft:potato", 0.1);
+			map.put("minecraft:carrot", 0.1);
+			map.put("minecraft:beetroot", 0.1);
+			map.put("minecraft:pumpkin", 0.2);
+			map.put("minecraft:carved_pumpkin", 0.2);
+			map.put("minecraft:melon_slice", 0.02);
+			map.put("minecraft:apple", 0.2);
+			map.put("minecraft:cocoa_beans", 0.2);
+			map.put("minecraft:nether_wart", 0.2);
+			map.put("minecraft:sea_pickle", 0.2);
+			map.put("minecraft:brown_mushroom", 0.1);
+			map.put("minecraft:red_mushroom", 0.1);
+			map.put("minecraft:shelf_mushroom", 0.15);
+			map.put("minecraft:warped_fungus", 0.15);
+			map.put("minecraft:allium", 0.05);
+			map.put("minecraft:azure_bluet", 0.05);
+			map.put("minecraft:blue_orchid", 0.05);
+			map.put("minecraft:cornflower", 0.05);
+			map.put("minecraft:dandelion", 0.05);
+			map.put("minecraft:lilac", 0.05);
+			map.put("minecraft:lily_of_the_valley", 0.08);
+			map.put("minecraft:orange_tulip", 0.05);
+			map.put("minecraft:oxeye_daisy", 0.05);
+			map.put("minecraft:peony", 0.05);
+			map.put("minecraft:pink_tulip", 0.05);
+			map.put("minecraft:red_tulip", 0.05);
+			map.put("minecraft:rose_bush", 0.05);
+			map.put("minecraft:sunflower", 0.05);
+			map.put("minecraft:white_tulip", 0.05);
+			map.put("minecraft:pink_petals", 0.05);
+			map.put("minecraft:wildflowers", 0.05);
+			map.put("minecraft:torchflower", 0.1);
+			map.put("minecraft:pitcher_plant", 0.1);
+			map.put("minecraft:closed_eyeblossom", 0.05);
+			map.put("minecraft:open_eyeblossom", 0.05);
+			map.put("minecraft:wither_rose", 0.5);
+			// 生物掉落 / 农牧产品
+			map.put("minecraft:string", 0.15);
+			map.put("minecraft:feather", 0.1);
+			map.put("minecraft:bone", 0.1);
+			map.put("minecraft:gunpowder", 0.5);
+			map.put("minecraft:leather", 0.5);
+			map.put("minecraft:rabbit_hide", 0.1);
+			map.put("minecraft:ink_sac", 0.2);
+			map.put("minecraft:glow_ink_sac", 0.4);
+			map.put("minecraft:spider_eye", 0.2);
+			map.put("minecraft:honeycomb", 0.2);
+			map.put("minecraft:milk_bucket", 0.3);
+			map.put("minecraft:beef", 0.2);
+			map.put("minecraft:porkchop", 0.2);
+			map.put("minecraft:chicken", 0.2);
+			map.put("minecraft:mutton", 0.2);
+			map.put("minecraft:cod", 0.2);
+			map.put("minecraft:salmon", 0.2);
+			map.put("minecraft:rabbit", 0.2);
+			// 地形与下界/末地材料
+			map.put("minecraft:clay_ball", 0.1);
+			map.put("minecraft:flint", 0.1);
+			map.put("minecraft:calcite", 0.2);
+			map.put("minecraft:tuff", 0.05);
+			map.put("minecraft:pointed_dripstone", 0.2);
+			map.put("minecraft:soul_sand", 0.5);
+			map.put("minecraft:wet_sponge", 0.5);
+			map.put("minecraft:prismarine_shard", 0.5);
+			map.put("minecraft:prismarine_crystals", 0.25);
+			map.put("minecraft:blackstone", 0.2);
+			map.put("minecraft:obsidian", 2.0);
+			map.put("minecraft:crying_obsidian", 4.0);
+			map.put("minecraft:glowstone_dust", 0.5);
+			map.put("minecraft:cinnabar", 0.5);
+			map.put("minecraft:sulfur_spike", 0.2);
+			// 稀有掉落
+			map.put("minecraft:blaze_rod", 8.0);
+			map.put("minecraft:breeze_rod", 8.0);
+			map.put("minecraft:ghast_tear", 6.0);
+			map.put("minecraft:ender_pearl", 4.0);
+			map.put("minecraft:ancient_debris", 32.0);
+			map.put("minecraft:echo_shard", 8.0);
+			map.put("minecraft:disc_fragment_5", 8.0);
+			map.put("minecraft:nether_star", 64.0);
+			map.put("minecraft:heart_of_the_sea", 32.0);
+			map.put("minecraft:heavy_core", 32.0);
+			map.put("minecraft:shulker_shell", 16.0);
+			map.put("minecraft:wither_skeleton_skull", 16.0);
+			map.put("minecraft:creeper_head", 16.0);
+			map.put("minecraft:nautilus_shell", 4.0);
+			map.put("minecraft:armadillo_scute", 2.0);
+			map.put("minecraft:turtle_scute", 4.0);
+			// 混凝土（无固定配方，需手工定价）
+			map.put("minecraft:white_concrete", 0.2);
+			map.put("minecraft:orange_concrete", 0.2);
+			map.put("minecraft:magenta_concrete", 0.2);
+			map.put("minecraft:light_blue_concrete", 0.2);
+			map.put("minecraft:yellow_concrete", 0.2);
+			map.put("minecraft:lime_concrete", 0.2);
+			map.put("minecraft:pink_concrete", 0.2);
+			map.put("minecraft:gray_concrete", 0.2);
+			map.put("minecraft:light_gray_concrete", 0.2);
+			map.put("minecraft:cyan_concrete", 0.2);
+			map.put("minecraft:purple_concrete", 0.2);
+			map.put("minecraft:blue_concrete", 0.2);
+			map.put("minecraft:brown_concrete", 0.2);
+			map.put("minecraft:green_concrete", 0.2);
+			map.put("minecraft:red_concrete", 0.2);
+			map.put("minecraft:black_concrete", 0.2);
 			return map;
 		}
 	}
@@ -168,9 +324,9 @@ public final class Economy {
 	 */
 	public static void computePrices(MinecraftServer server) {
 		Map<String, Integer> best = new LinkedHashMap<>();
-		for (Map.Entry<String, Integer> e : get().values.entrySet()) {
+		for (Map.Entry<String, Double> e : get().values.entrySet()) {
 			if (e.getValue() > 0) {
-				best.put(e.getKey(), e.getValue() * MILLI);
+				best.put(e.getKey(), (int) Math.round(e.getValue() * MILLI));
 			}
 		}
 		// 收集配方候选：结果物品 → [原料毫铜总和, 产量]
@@ -314,6 +470,9 @@ public final class Economy {
 	public static String formatMilli(int milli) {
 		if (milli % MILLI == 0) {
 			return (milli / MILLI) + "铜";
+		}
+		if (milli < 10) {
+			return String.format("%.3f铜", milli / (double) MILLI);
 		}
 		return String.format("%.2f铜", milli / (double) MILLI);
 	}
