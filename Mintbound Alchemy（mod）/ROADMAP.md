@@ -72,6 +72,11 @@
 - **界面重做**（按用户提供的材质包风格自制）：米色面板 + 木质边框 + 绿芽点缀；溶解器 3×3 格 + 合计预览；重构台 8×4 分页网格 + 搜索 + 滚轮翻页 + 买 1/8/64
 - 两个方块贴图重画（木框 + 米色 + 绿色主题）
 
+### v0.3.1 · 界面坐标错位修复（已完成）
+
+- 26.4 的 `AbstractContainerScreen.extractContents` 会对 `extractLabels` 预先 `pose.translate(leftPos, topPos)`，该方法内坐标本身已是面板相对坐标；原实现又叠加了一次 `leftPos/topPos`，导致文字、物品图标、按钮整体偏移出面板
+- `DissolverScreen`、`ReconstructorScreen` 的 `extractLabels` 改为相对坐标绘制；鼠标悬停判断差值改回相对坐标；点击判定（`mouseClicked`，绝对坐标）不变
+
 ### 之后（待排期）
 
 - 绿宝石隔离代币

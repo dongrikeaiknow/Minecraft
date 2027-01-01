@@ -172,20 +172,20 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 
 	@Override
 	protected void extractLabels(GuiGraphicsExtractor g) {
-		int l = leftPos;
-		int t = topPos;
-		int mx = g.mouseX();
-		int my = g.mouseY();
-		Ui.centered(g, font, title.getString(), l + imageWidth / 2, t + 7, Ui.INK);
+		// 26.4 的 extractContents 已对 extractLabels 做 pose.translate(leftPos, topPos) 平移，
+		// 这里坐标原点即面板左上角，直接用相对坐标；鼠标坐标仍是屏幕绝对坐标，比较前先减回面板原点。
+		int mx = g.mouseX() - leftPos;
+		int my = g.mouseY() - topPos;
+		Ui.centered(g, font, title.getString(), imageWidth / 2, 7, Ui.INK);
 		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
-		g.text(font, balance, l + imageWidth - 8 - font.width(balance), t + 7, Ui.INK_MUTED);
+		g.text(font, balance, imageWidth - 8 - font.width(balance), 7, Ui.INK_MUTED);
 
 		// 翻页
-		boolean prevHover = Ui.inside(mx, my, l + PREV_X, t + PAGE_Y, PAGE_W, PAGE_H);
-		boolean nextHover = Ui.inside(mx, my, l + NEXT_X, t + PAGE_Y, PAGE_W, PAGE_H);
-		Ui.arrow(g, l + PREV_X + 4, t + PAGE_Y + 2, -1, page > 0 ? (prevHover ? 0xFFB8862F : Ui.INK) : 0xFFB9AC94);
-		Ui.arrow(g, l + NEXT_X + 4, t + PAGE_Y + 2, 1, page < maxPage() ? (nextHover ? 0xFFB8862F : Ui.INK) : 0xFFB9AC94);
-		Ui.centered(g, font, (page + 1) + "/" + (maxPage() + 1), l + 88, t + PAGE_Y + 2, Ui.INK);
+		boolean prevHover = Ui.inside(mx, my, PREV_X, PAGE_Y, PAGE_W, PAGE_H);
+		boolean nextHover = Ui.inside(mx, my, NEXT_X, PAGE_Y, PAGE_W, PAGE_H);
+		Ui.arrow(g, PREV_X + 4, PAGE_Y + 2, -1, page > 0 ? (prevHover ? 0xFFB8862F : Ui.INK) : 0xFFB9AC94);
+		Ui.arrow(g, NEXT_X + 4, PAGE_Y + 2, 1, page < maxPage() ? (nextHover ? 0xFFB8862F : Ui.INK) : 0xFFB9AC94);
+		Ui.centered(g, font, (page + 1) + "/" + (maxPage() + 1), 88, PAGE_Y + 2, Ui.INK);
 
 		// 网格物品
 		for (int i = 0; i < PER_PAGE; i++) {
@@ -198,8 +198,8 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 			if (item == null || item == Items.AIR) {
 				continue;
 			}
-			int cx = l + GRID_X + (i % COLS) * CELL;
-			int cy = t + GRID_Y + (i / COLS) * CELL;
+			int cx = GRID_X + (i % COLS) * CELL;
+			int cy = GRID_Y + (i / COLS) * CELL;
 			g.item(new ItemStack(item), cx, cy);
 			if (!e.id().equals(selectedId) && Ui.inside(mx, my, cx - 1, cy - 1, 18, 18)) {
 				g.outline(cx - 1, cy - 1, cx + 17, cy + 17, 0xFFEADBB8);
@@ -207,7 +207,7 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 		}
 		// 空结果提示
 		if (visible.isEmpty()) {
-			Ui.centered(g, font, "没有找到匹配的物品", l + imageWidth / 2, t + 74, Ui.INK_MUTED);
+			Ui.centered(g, font, "没有找到匹配的物品", imageWidth / 2, 74, Ui.INK_MUTED);
 		}
 
 		// 选中信息
@@ -219,16 +219,16 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 			if (font.width(info) > imageWidth - 16) {
 				info = font.plainSubstrByWidth(info, imageWidth - 16);
 			}
-			g.text(font, info, l + 8, t + 128, Ui.INK);
+			g.text(font, info, 8, 128, Ui.INK);
 		} else {
-			g.text(font, "点选物品购买 · 滚轮翻页", l + 8, t + 128, Ui.INK_MUTED);
+			g.text(font, "点选物品购买 · 滚轮翻页", 8, 128, Ui.INK_MUTED);
 		}
 
 		// 购买按钮
 		boolean can = sel != null;
 		for (int i = 0; i < 3; i++) {
-			boolean hover = Ui.inside(mx, my, l + BUY_X[i], t + BUY_Y, BUY_W, BUY_H);
-			Ui.button(g, font, l + BUY_X[i], t + BUY_Y, BUY_W, BUY_H, "买 " + BUY_COUNTS[i],
+			boolean hover = Ui.inside(mx, my, BUY_X[i], BUY_Y, BUY_W, BUY_H);
+			Ui.button(g, font, BUY_X[i], BUY_Y, BUY_W, BUY_H, "买 " + BUY_COUNTS[i],
 					hover && can, can);
 		}
 	}

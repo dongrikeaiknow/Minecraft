@@ -50,13 +50,13 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 
 	@Override
 	protected void extractLabels(GuiGraphicsExtractor g) {
-		int l = leftPos;
-		int t = topPos;
-		int mx = g.mouseX();
-		int my = g.mouseY();
-		Ui.centered(g, font, title.getString(), l + imageWidth / 2, t + 8, Ui.INK);
+		// 26.4 的 extractContents 已对 extractLabels 做 pose.translate(leftPos, topPos) 平移，
+		// 这里坐标原点即面板左上角，直接用相对坐标；鼠标坐标仍是屏幕绝对坐标，比较前先减回面板原点。
+		int mx = g.mouseX() - leftPos;
+		int my = g.mouseY() - topPos;
+		Ui.centered(g, font, title.getString(), imageWidth / 2, 8, Ui.INK);
 		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
-		g.text(font, balance, l + imageWidth - 8 - font.width(balance), t + 8, Ui.INK_MUTED);
+		g.text(font, balance, imageWidth - 8 - font.width(balance), 8, Ui.INK_MUTED);
 
 		List<ItemStack> stacks = menu.inputStacks();
 		Economy.Preview preview = Economy.previewDissolve(stacks, true, DissolverScreen::sellMilli);
@@ -64,24 +64,24 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 		if (preview.count() > 0) {
 			if (preview.copper() >= 1) {
 				String line = "合计可回收 " + preview.copper() + " 铜锭";
-				g.text(font, line, l + 8, t + 81, Ui.GOOD);
+				g.text(font, line, 8, 81, Ui.GOOD);
 				if (preview.lostMilli() > 0 || preview.lostUnits() > 0) {
-					g.text(font, "零头舍去", l + 10 + font.width(line), t + 81, Ui.INK_MUTED);
+					g.text(font, "零头舍去", 10 + font.width(line), 81, Ui.INK_MUTED);
 				}
 			} else {
-				g.text(font, "合计不足 1 铜锭，多放几格", l + 8, t + 81, Ui.BAD);
+				g.text(font, "合计不足 1 铜锭，多放几格", 8, 81, Ui.BAD);
 			}
 		} else if (preview.skipped() > 0) {
-			g.text(font, "物品不可回收（附魔/受损/无定价）", l + 8, t + 81, Ui.BAD);
+			g.text(font, "物品不可回收（附魔/受损/无定价）", 8, 81, Ui.BAD);
 		} else {
-			g.text(font, "把物品放进 3×3 格子，可整批回收", l + 8, t + 81, Ui.INK_MUTED);
+			g.text(font, "把物品放进 3×3 格子，可整批回收", 8, 81, Ui.INK_MUTED);
 		}
-		g.text(font, "货币按面值回收，其它含 " + Economy.lossPercent() + " 损耗", l + 8, t + 91, Ui.INK_MUTED);
+		g.text(font, "货币按面值回收，其它含 " + Economy.lossPercent() + " 损耗", 8, 91, Ui.INK_MUTED);
 
-		boolean hover1 = Ui.inside(mx, my, l + BTN1_X, t + BTN_Y, BTN_W, BTN_H);
-		boolean hover2 = Ui.inside(mx, my, l + BTN2_X, t + BTN_Y, BTN_W, BTN_H);
-		Ui.button(g, font, l + BTN1_X, t + BTN_Y, BTN_W, BTN_H, "溶解 1 个", hover1 && can, can);
-		Ui.button(g, font, l + BTN2_X, t + BTN_Y, BTN_W, BTN_H, "全部回收", hover2 && can, can);
+		boolean hover1 = Ui.inside(mx, my, BTN1_X, BTN_Y, BTN_W, BTN_H);
+		boolean hover2 = Ui.inside(mx, my, BTN2_X, BTN_Y, BTN_W, BTN_H);
+		Ui.button(g, font, BTN1_X, BTN_Y, BTN_W, BTN_H, "溶解 1 个", hover1 && can, can);
+		Ui.button(g, font, BTN2_X, BTN_Y, BTN_W, BTN_H, "全部回收", hover2 && can, can);
 	}
 
 	@Override
