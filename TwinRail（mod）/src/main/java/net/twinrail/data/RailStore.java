@@ -34,8 +34,18 @@ public final class RailStore {
 		public int endX;
 		public int endZ;
 		public List<Point> corners = new ArrayList<>();
-		/** Forbidden 16x16 cells, stored as "cx,cz" in the line's dimension. */
+		/** Forbidden 16x16 cells, stored as "cx,cz" in the line's dimension. Hard: A* never enters them. */
 		public List<String> forbidden = new ArrayList<>();
+		/** Soft-avoid 16x16 cells ("cx,cz"): passable, but A* charges a high penalty. Player-marked. */
+		public List<String> soft = new ArrayList<>();
+		/** Ordered waypoint cells ("cx,cz") the route must pass through. */
+		public List<String> waypoints = new ArrayList<>();
+		/** Reserved junction blocks on the forward line, stored as "x,z,side" (side 1 = right of travel, -1 = left). */
+		public List<String> switches = new ArrayList<>();
+		/** Alternative candidate routes from the last plan; index 0 here is "candidate 2" on the map. */
+		public List<List<Point>> alternates = new ArrayList<>();
+		/** Cached water-cell suggestions (not saved); recomputed from the current route bbox. */
+		public transient java.util.Set<Long> autoSoftCache = null;
 		public String status = "IDLE";
 		public String summary = "";
 		/** Rough material list of the planned line, shown on the map and in /rail plan. */
@@ -106,6 +116,19 @@ public final class RailStore {
 				if (line.forbidden == null) {
 					line.forbidden = new ArrayList<>();
 				}
+				if (line.soft == null) {
+					line.soft = new ArrayList<>();
+				}
+				if (line.waypoints == null) {
+					line.waypoints = new ArrayList<>();
+				}
+				if (line.switches == null) {
+					line.switches = new ArrayList<>();
+				}
+				if (line.alternates == null) {
+					line.alternates = new ArrayList<>();
+				}
+				line.autoSoftCache = null;
 				if (line.built == null) {
 					line.built = new ArrayList<>();
 				}

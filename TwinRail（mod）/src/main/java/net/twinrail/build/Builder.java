@@ -1,17 +1,26 @@
 package net.twinrail.build;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.RailBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RailShape;
@@ -71,6 +80,8 @@ public final class Builder {
 				}
 			}
 		}
+		// Pass 4: milestone signs every 500 blocks on the forward line.
+		milestones(level, cx, cz, sink);
 	}
 
 	private static boolean inChunk(int x, int z, int cx, int cz) {
@@ -192,6 +203,26 @@ public final class Builder {
 			case BRIDGE -> bridge(level, track, i, b, left, railKeys, cx, cz, sink);
 			case TUNNEL -> tunnel(b, left, reserved, cx, cz, sink);
 		}
+		carveSwitchOpening(b, left, sink);
+	}
+
+	/** Cuts the 2-block-wide opening for a reserved junction through trench slopes and tunnel walls. */
+	private static void carveSwitchOpening(TrackBlock b, Direction left, Sink sink) {
+		Integer side = switchOpenBlocks.get(columnKey(b.x, b.z));
+		if (side == null) {
+			return;
+		}
+		Direction sideDir = side > 0 ? left.getOpposite() : left;
+		int y1 = b.section == Section.TUNNEL ? b.y + 2 : b.groundY - 1;
+		for (int lat = 2; lat <= (b.section == Section.TUNNEL ? 4 : 3); lat++) {
+			int x = b.x + sideDir.getStepX() * lat;
+			int z = b.z + sideDir.getStepZ() * lat;
+			for (int y = Math.min(b.y, y1); y <= Math.max(b.y, y1); y++) {
+				if (sink.inChunk(x, z)) {
+					sink.set(x, y, z, AIR);
+				}
+			}
+		}
 	}
 
 	private static boolean solidSupport(ServerLevel level, int x, int y, int z, Sink sink) {
@@ -255,6 +286,10 @@ public final class Builder {
 			if (!sink.inChunk(x, z) || hasRailColumn(x, z)) {
 				continue;
 			}
+			long col = columnKey(x, z);
+			if (switchFenceGaps.contains(col) || milestoneCols.contains(col)) {
+				continue; // reserved switch opening or a milestone sign stands here
+			}
 			sink.set(x, b.y, z, FENCE);
 			if (Math.floorMod(x * 31 + z * 17 + b.y, 5) == 0 && sink.inChunk(x, z)) {
 				sink.set(x, b.y + 1, z, Blocks.COPPER_LANTERN.weathering().unaffected().defaultBlockState());
@@ -312,9 +347,15 @@ public final class Builder {
 			sink.set(b.x, b.y, b.z, Blocks.RAIL.defaultBlockState().setValue(BlockStateProperties.RAIL_SHAPE, shape));
 			return;
 		}
-		sink.set(b.x, b.y, b.z, Blocks.POWERED_RAIL.defaultBlockState()
-				.setValue(BlockStateProperties.RAIL_SHAPE_STRAIGHT, shape)
-				.setValue(BlockStateProperties.POWERED, true));
+		// Reserved junction blocks stay plain rail (the torch below stays, so a powered rail swapped in
+		// by the player later is powered immediately).
+		if (switchRails.contains(LinePlan.key(b.x, b.y, b.z))) {
+			sink.set(b.x, b.y, b.z, Blocks.RAIL.defaultBlockState().setValue(BlockStateProperties.RAIL_SHAPE, shape));
+		} else {
+			sink.set(b.x, b.y, b.z, Blocks.POWERED_RAIL.defaultBlockState()
+					.setValue(BlockStateProperties.RAIL_SHAPE_STRAIGHT, shape)
+					.setValue(BlockStateProperties.POWERED, true));
+		}
 		if (b.section == Section.BRIDGE || b.section == Section.TUNNEL) {
 			if (needsSideTorch(track, i)) {
 				placeSideTorch(level, track, i, b, railKeys, cx, cz, sink);
@@ -386,12 +427,125 @@ public final class Builder {
 	// Columns that carry a rail on either line during the current build.
 	private static Set<Long> railColsStatic = Set.of();
 
+	// Reserved junctions (v3): plain-rail blocks, fence gaps and wall openings, keyed for the current build.
+	private static Set<Long> switchRails = Set.of();
+	private static Set<Long> switchFenceGaps = Set.of();
+	private static Map<Long, Integer> switchOpenBlocks = Map.of();
+
+	// Milestone signs (v3): position, support height, rotation, distance, label.
+	private static List<int[]> milestonePos = List.of();
+	private static List<String> milestoneLabel = List.of();
+	private static Set<Long> milestoneCols = Set.of();
+
 	public static void setRailKeys(Set<Long> keys) {
 		Set<Long> cols = new HashSet<>();
 		for (long k : keys) {
 			cols.add(columnKey(k));
 		}
 		railColsStatic = cols;
+	}
+
+	/**
+	 * Resolves reserved junctions against the forward line: their rail blocks stay plain rail, the guardrail gets a
+	 * 2-block opening on the chosen side, and trench slopes / tunnel walls are cut open there.
+	 */
+	public static void setupSwitches(LinePlan plan, List<int[]> switches) {
+		Set<Long> rails = new HashSet<>();
+		Set<Long> fenceGaps = new HashSet<>();
+		Map<Long, Integer> open = new HashMap<>();
+		for (int[] sw : switches) {
+			int wx = sw[0];
+			int wz = sw[1];
+			int side = sw[2] >= 0 ? 1 : -1;
+			int index = -1;
+			for (int i = 0; i < plan.forward.size(); i++) {
+				TrackBlock b = plan.forward.get(i);
+				if (b.x == wx && b.z == wz) {
+					index = i;
+					break;
+				}
+			}
+			if (index < 0) {
+				continue;
+			}
+			TrackBlock b = plan.forward.get(index);
+			rails.add(LinePlan.key(b.x, b.y, b.z));
+			open.put(columnKey(b.x, b.z), side);
+			int j = index + 1 < plan.forward.size() ? index + 1 : index - 1;
+			TrackBlock nb = plan.forward.get(j);
+			rails.add(LinePlan.key(nb.x, nb.y, nb.z));
+			open.put(columnKey(nb.x, nb.z), side);
+			Direction left = along(plan.forward, index).getCounterClockWise();
+			Direction sideDir = side > 0 ? left.getOpposite() : left;
+			for (TrackBlock ob : new TrackBlock[] { b, nb }) {
+				fenceGaps.add(columnKey(ob.x + sideDir.getStepX() * 2, ob.z + sideDir.getStepZ() * 2));
+			}
+		}
+		switchRails = rails;
+		switchFenceGaps = fenceGaps;
+		switchOpenBlocks = open;
+	}
+
+	/** Milestone signs every 500 blocks on the forward line, standing 2 blocks to the right of the track. */
+	public static void setupMilestones(LinePlan plan, String lineName) {
+		List<int[]> pos = new ArrayList<>();
+		List<String> labels = new ArrayList<>();
+		Set<Long> cols = new HashSet<>();
+		for (int i = 500; i < plan.forward.size(); i += 500) {
+			TrackBlock b = plan.forward.get(i);
+			if (b.section == Section.TUNNEL) {
+				continue;
+			}
+			Direction along = along(plan.forward, i);
+			Direction side = along.getCounterClockWise().getOpposite();
+			int x = b.x + side.getStepX() * 2;
+			int z = b.z + side.getStepZ() * 2;
+			pos.add(new int[] { x, z, b.y, i, rotOf(along) });
+			labels.add(lineName + " " + i + " m");
+			cols.add(columnKey(x, z));
+		}
+		milestonePos = pos;
+		milestoneLabel = labels;
+		milestoneCols = cols;
+	}
+
+	private static int rotOf(Direction d) {
+		return switch (d) {
+			case SOUTH -> 0;
+			case WEST -> 4;
+			case NORTH -> 8;
+			default -> 12;
+		};
+	}
+
+	/** Places the milestone signs whose columns fall inside this chunk, with a small brick pedestal. */
+	private static void milestones(ServerLevel level, int cx, int cz, Sink sink) {
+		for (int i = 0; i < milestonePos.size(); i++) {
+			int[] m = milestonePos.get(i);
+			int x = m[0];
+			int z = m[1];
+			int y = m[2];
+			if (!inChunk(x, z, cx, cz) || !sink.inChunk(x, z)) {
+				continue;
+			}
+			for (int yy = y - 1; yy >= Math.max(level.getMinY(), y - 12); yy--) {
+				if (solidSupport(level, x, yy, z, sink)) {
+					break;
+				}
+				sink.set(x, yy, z, BRICKS);
+			}
+			BlockState sign = Blocks.OAK_SIGN.defaultBlockState()
+					.setValue(BlockStateProperties.ROTATION_16, m[4]);
+			sink.set(x, y, z, sign);
+			BlockEntity be = level.getBlockEntity(new BlockPos(x, y, z));
+			if (be instanceof SignBlockEntity signEntity) {
+				List<Component> front = List.of(Component.literal(milestoneLabel.get(i)),
+						Component.literal(m[3] + " m"));
+				signEntity.setText(new SignText(front, List.of(Component.literal("")), DyeColor.BLACK, false),
+						SignTextSlot.FRONT);
+				signEntity.setWaxed(true);
+			}
+		}
 	}
 
 	private static long columnKey(int x, int z) {

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.util.Set;
 
 /** A* on a 16-block grid: state = (cell, entering direction). */
 public final class AStarPlanner {
@@ -14,6 +15,15 @@ public final class AStarPlanner {
 	public static final int MAX_STATES = 500_000;
 
 	public record Result(List<Point> corners, int explored) {
+	}
+
+	/** Cost knobs for a search; different parameter sets give different candidate routes. */
+	public record Params(int turnPenalty, int waterPenalty, int heightDiffScale, int softPenalty) {
+		public static final Params STANDARD = new Params(TURN_PENALTY, 220, 4, 1500);
+		/** Fewer turns: heavy turn penalty so candidates favour long straight stretches. */
+		public static final Params STRAIGHT = new Params(900, 300, 6, 1500);
+		/** Shorter path: cheap turns and slopes, but strongly avoids water. */
+		public static final Params SHORT = new Params(120, 700, 2, 400);
 	}
 
 	private record State(int cx, int cz, int dir) {
@@ -59,6 +69,15 @@ public final class AStarPlanner {
 	/** Same as {@link #plan(int, int, int, int, ColumnSource)} but never enters a forbidden cell. */
 	public static Result plan(int startCellX, int startCellZ, int endCellX, int endCellZ, ColumnSource terrain,
 			java.util.function.BiPredicate<Integer, Integer> forbidden) {
+		return plan(startCellX, startCellZ, endCellX, endCellZ, terrain, forbidden, Set.of(), Params.STANDARD);
+	}
+
+	/**
+	 * Full search: never enters forbidden cells, charges {@code params.softPenalty} for entering soft-avoid cells,
+	 * and uses the given cost parameters. Soft cells are passable by design.
+	 */
+	public static Result plan(int startCellX, int startCellZ, int endCellX, int endCellZ, ColumnSource terrain,
+			java.util.function.BiPredicate<Integer, Integer> forbidden, java.util.Set<Long> soft, Params params) {
 		if (startCellX == endCellX && startCellZ == endCellZ) {
 			return null;
 		}
@@ -106,9 +125,12 @@ public final class AStarPlanner {
 					continue;
 				}
 				Column col = terrain.column(nx * CELL + 8, nz * CELL + 8);
-				int step = CELL + terrainPenalty(col, cur.ground);
+				int step = CELL + terrainPenalty(col, cur.ground, params);
+				if (soft.contains(RailCells.key(nx, nz))) {
+					step += params.softPenalty();
+				}
 				if (nd != curDir) {
-					step += TURN_PENALTY;
+					step += params.turnPenalty();
 				}
 				int ng = cur.g + step;
 				State ns = new State(nx, nz, nd.ordinal());
@@ -155,13 +177,20 @@ public final class AStarPlanner {
 		return (Math.abs(cx - ex) + Math.abs(cz - ez)) * CELL;
 	}
 
-	private static int terrainPenalty(Column next, int prevGround) {
+	private static int terrainPenalty(Column next, int prevGround, Params params) {
 		int penalty = 0;
 		if (next.hasWater()) {
-			penalty += 220;
+			penalty += params.waterPenalty();
 		}
-		penalty += Math.abs(next.ground() - prevGround) * 4;
+		penalty += Math.abs(next.ground() - prevGround) * params.heightDiffScale();
 		return penalty;
+	}
+
+	/** Cell key helper matching the "cx,cz" packing used elsewhere, kept local to avoid a data dependency. */
+	private static final class RailCells {
+		static long key(int cx, int cz) {
+			return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+		}
 	}
 
 	/** Cell containing a block coordinate. */

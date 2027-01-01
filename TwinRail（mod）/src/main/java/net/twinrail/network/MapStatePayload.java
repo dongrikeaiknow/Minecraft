@@ -1,10 +1,15 @@
 package net.twinrail.network;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -12,6 +17,9 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.twinrail.TwinRail;
@@ -29,11 +37,18 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		String message, boolean messageOk, boolean hasStart, int startCx, int startCz, boolean hasEnd, int endCx,
 		int endCz, int playerCx, int playerCz, int lineIndex, int lineCount, boolean hasCornerA, int cornerACx,
 		int cornerACz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz, int[] builtCx, int[] builtCz,
-		int[] switchBx, int[] switchBz) implements CustomPacketPayload {
+		int[] switchBx, int[] switchBz, int[] waypointCx, int[] waypointCz, int[] softCx, int[] softCz,
+		int[] autoCx, int[] autoCz, int[] swResX, int[] swResZ, int[] swResSide, int[] alt1X, int[] alt1Z,
+		int[] alt2X, int[] alt2Z, int[] terrainCx, int[] terrainCz, int[] terrainIdx, int[] terrainPalette)
+		implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, MapStatePayload> CODEC = StreamCodec.of(
 			(RegistryFriendlyByteBuf buf, MapStatePayload p) -> p.encode(buf), MapStatePayload::decode);
+
+	private static final int MAX_AUTO = 8000;
+	private static final int MAX_TERRAIN = 12000;
+	private static final int MAX_ALT_BLOCKS = 4000;
 
 	@Override
 	public Type<? extends CustomPacketPayload> type() {
@@ -69,6 +84,25 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		writeCells(buf, forbidCx, forbidCz);
 		writeCells(buf, builtCx, builtCz);
 		writeCells(buf, switchBx, switchBz);
+		writeCells(buf, waypointCx, waypointCz);
+		writeCells(buf, softCx, softCz);
+		writeDeltaCells(buf, autoCx, autoCz);
+		buf.writeVarInt(swResX.length);
+		for (int i = 0; i < swResX.length; i++) {
+			buf.writeInt(swResX[i]);
+			buf.writeInt(swResZ[i]);
+			buf.writeVarInt(swResSide[i] + 1);
+		}
+		writeDeltaPoints(buf, alt1X, alt1Z);
+		writeDeltaPoints(buf, alt2X, alt2Z);
+		buf.writeVarInt(terrainPalette.length);
+		for (int color : terrainPalette) {
+			buf.writeInt(color);
+		}
+		writeDeltaCells(buf, terrainCx, terrainCz);
+		for (int idx : terrainIdx) {
+			buf.writeVarInt(idx);
+		}
 	}
 
 	private static void writeCells(RegistryFriendlyByteBuf buf, int[] cx, int[] cz) {
@@ -77,6 +111,62 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 			buf.writeInt(cx[i]);
 			buf.writeInt(cz[i]);
 		}
+	}
+
+	/** Sorted-by-key cells with varint deltas; big sets (water suggestions, terrain) stay compact. */
+	private static void writeDeltaCells(RegistryFriendlyByteBuf buf, int[] cx, int[] cz) {
+		buf.writeVarInt(cx.length);
+		int prevCx = 0;
+		int prevCz = 0;
+		for (int i = 0; i < cx.length; i++) {
+			buf.writeVarInt(cx[i] - prevCx);
+			buf.writeVarInt(cz[i] - prevCz);
+			prevCx = cx[i];
+			prevCz = cz[i];
+		}
+	}
+
+	private static int[][] readDeltaCells(RegistryFriendlyByteBuf buf) {
+		int count = buf.readVarInt();
+		int[] cx = new int[count];
+		int[] cz = new int[count];
+		int prevCx = 0;
+		int prevCz = 0;
+		for (int i = 0; i < count; i++) {
+			prevCx += buf.readVarInt();
+			prevCz += buf.readVarInt();
+			cx[i] = prevCx;
+			cz[i] = prevCz;
+		}
+		return new int[][] { cx, cz };
+	}
+
+	/** Route-order points with varint deltas along the path. */
+	private static void writeDeltaPoints(RegistryFriendlyByteBuf buf, int[] x, int[] z) {
+		buf.writeVarInt(x.length);
+		int prevX = 0;
+		int prevZ = 0;
+		for (int i = 0; i < x.length; i++) {
+			buf.writeVarInt(x[i] - prevX);
+			buf.writeVarInt(z[i] - prevZ);
+			prevX = x[i];
+			prevZ = z[i];
+		}
+	}
+
+	private static int[][] readDeltaPoints(RegistryFriendlyByteBuf buf) {
+		int count = buf.readVarInt();
+		int[] x = new int[count];
+		int[] z = new int[count];
+		int prevX = 0;
+		int prevZ = 0;
+		for (int i = 0; i < count; i++) {
+			prevX += buf.readVarInt();
+			prevZ += buf.readVarInt();
+			x[i] = prevX;
+			z[i] = prevZ;
+		}
+		return new int[][] { x, z };
 	}
 
 	private static int[][] readCells(RegistryFriendlyByteBuf buf) {
@@ -115,10 +205,35 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[][] forbidden = readCells(buf);
 		int[][] built = readCells(buf);
 		int[][] switchRuns = readCells(buf);
+		int[][] waypoints = readCells(buf);
+		int[][] soft = readCells(buf);
+		int[][] autoSoft = readDeltaCells(buf);
+		int swCount = buf.readVarInt();
+		int[] swX = new int[swCount];
+		int[] swZ = new int[swCount];
+		int[] swSide = new int[swCount];
+		for (int i = 0; i < swCount; i++) {
+			swX[i] = buf.readInt();
+			swZ[i] = buf.readInt();
+			swSide[i] = buf.readVarInt() - 1;
+		}
+		int[][] alt1 = readDeltaPoints(buf);
+		int[][] alt2 = readDeltaPoints(buf);
+		int paletteSize = buf.readVarInt();
+		int[] palette = new int[paletteSize];
+		for (int i = 0; i < paletteSize; i++) {
+			palette[i] = buf.readInt();
+		}
+		int[][] terrain = readDeltaCells(buf);
+		int[] terrainIdx = new int[terrain[0].length];
+		for (int i = 0; i < terrainIdx.length; i++) {
+			terrainIdx[i] = buf.readVarInt();
+		}
 		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
 				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, lineIndex, lineCount, hasCornerA, cornerACx,
 				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1],
-				switchRuns[0], switchRuns[1]);
+				switchRuns[0], switchRuns[1], waypoints[0], waypoints[1], soft[0], soft[1], autoSoft[0], autoSoft[1],
+				swX, swZ, swSide, alt1[0], alt1[1], alt2[0], alt2[1], terrain[0], terrain[1], terrainIdx, palette);
 	}
 
 	private static String nonNull(String s) {
@@ -137,28 +252,9 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 			cx[i] = corners.get(i).x;
 			cz[i] = corners.get(i).z;
 		}
-		List<Integer> fx = new ArrayList<>();
-		List<Integer> fz = new ArrayList<>();
-		if (line.forbidden != null) {
-			for (String text : line.forbidden) {
-				int comma = text.indexOf(',');
-				if (comma <= 0) {
-					continue;
-				}
-				try {
-					fx.add(Integer.parseInt(text.substring(0, comma).trim()));
-					fz.add(Integer.parseInt(text.substring(comma + 1).trim()));
-				} catch (NumberFormatException ignored) {
-					// Skip malformed entries.
-				}
-			}
-		}
-		int[] fcx = new int[fx.size()];
-		int[] fcz = new int[fz.size()];
-		for (int i = 0; i < fx.size(); i++) {
-			fcx[i] = fx.get(i);
-			fcz[i] = fz.get(i);
-		}
+		int[][] forbidden = parseCellList(line.forbidden);
+		int[][] waypoints = parseCellList(line.waypoints);
+		int[][] soft = parseCellList(line.soft);
 		String dimension = line.dimension;
 		if (dimension.isEmpty()) {
 			dimension = player.level().dimension().identifier().toString();
@@ -166,25 +262,24 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		List<Integer> bx = new ArrayList<>();
 		List<Integer> bz = new ArrayList<>();
 		collectBuiltCells(state, dimension, bx, bz);
-		int[] bcx = new int[bx.size()];
-		int[] bcz = new int[bz.size()];
-		for (int i = 0; i < bx.size(); i++) {
-			bcx[i] = bx.get(i);
-			bcz[i] = bz.get(i);
-		}
+		int[] bcx = toArray(bx);
+		int[] bcz = toArray(bz);
 		int scx = line.hasStart ? AStarPlanner.cell(line.startX) : 0;
 		int scz = line.hasStart ? AStarPlanner.cell(line.startZ) : 0;
 		int ecx = line.hasEnd ? AStarPlanner.cell(line.endX) : 0;
 		int ecz = line.hasEnd ? AStarPlanner.cell(line.endZ) : 0;
 		int[] a = RailActions.cornerA(player);
 		boolean hasCornerA = a != null;
-		// Switch-friendly runs: straight, level, ground-level stretches of the forward line (v3 preview).
-		List<Integer> swx = new ArrayList<>();
-		List<Integer> swz = new ArrayList<>();
 		ServerLevel level = player.level();
-		if (line.corners.size() >= 2 && level.dimension().identifier().toString().equals(dimension)) {
+		boolean sameDim = level.dimension().identifier().toString().equals(dimension);
+		// Switch-friendly runs: straight, level, ground-level stretches of the forward line (v3 preview).
+		int[] sBx = new int[0];
+		int[] sBz = new int[0];
+		if (line.corners.size() >= 2 && sameDim) {
 			LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
 			if (plan != null) {
+				List<Integer> swx = new ArrayList<>();
+				List<Integer> swz = new ArrayList<>();
 				for (Point p : plan.switchRunBlocks(12)) {
 					if (swx.size() >= 4000) {
 						break;
@@ -192,20 +287,173 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 					swx.add(p.x);
 					swz.add(p.z);
 				}
+				sBx = toArray(swx);
+				sBz = toArray(swz);
 			}
 		}
-		int[] sBx = new int[swx.size()];
-		int[] sBz = new int[swz.size()];
-		for (int i = 0; i < sBx.length; i++) {
-			sBx[i] = swx.get(i);
-			sBz[i] = swz.get(i);
+		// Reserved junctions (v3): block position plus opening side.
+		int[] resX = new int[0];
+		int[] resZ = new int[0];
+		int[] resSide = new int[0];
+		if (sameDim) {
+			List<int[]> switches = RailActions.switchList(line);
+			resX = new int[switches.size()];
+			resZ = new int[switches.size()];
+			resSide = new int[switches.size()];
+			for (int i = 0; i < switches.size(); i++) {
+				resX[i] = switches.get(i)[0];
+				resZ[i] = switches.get(i)[1];
+				resSide[i] = switches.get(i)[2];
+			}
 		}
+		// Water suggestions (v4): cached scan of the route bbox.
+		int[][] auto = new int[][] { new int[0], new int[0] };
+		if (sameDim && line.corners.size() >= 2) {
+			Set<Long> autoSet = RailActions.ensureAutoSoftCache(server, level, line);
+			auto = keyedToSortedArrays(autoSet, MAX_AUTO);
+		}
+		// Alternate candidate routes (v4).
+		int[][] alt1 = new int[][] { new int[0], new int[0] };
+		int[][] alt2 = new int[][] { new int[0], new int[0] };
+		if (sameDim && line.alternates != null) {
+			if (line.alternates.size() > 0) {
+				alt1 = pointArrays(Geometry.blocks(line.alternates.get(0)), MAX_ALT_BLOCKS);
+			}
+			if (line.alternates.size() > 1) {
+				alt2 = pointArrays(Geometry.blocks(line.alternates.get(1)), MAX_ALT_BLOCKS);
+			}
+		}
+		// Satellite background (v4): map colors of already generated chunks only.
+		int[][] terrainFull = sameDim
+				? terrainColors(level, line, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()))
+				: new int[][] { new int[0], new int[0], new int[0], new int[0] };
+		int[] tPalette = terrainFull[3];
+		int[] tCx = terrainFull[0];
+		int[] tCz = terrainFull[1];
+		int[] tIdx = terrainFull[2];
 		MapStatePayload payload = new MapStatePayload(line.name, dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
 				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
-				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz, fcx, fcz,
-				bcx, bcz, sBx, sBz);
+				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz,
+				forbidden[0], forbidden[1], bcx, bcz, sBx, sBz, waypoints[0], waypoints[1], soft[0], soft[1],
+				auto[0], auto[1], resX, resZ, resSide, alt1[0], alt1[1], alt2[0], alt2[1],
+				tCx, tCz, tIdx, tPalette);
 		PacketDistributor.sendToPlayer(player, payload);
+	}
+
+	/**
+	 * Map colors for the cells around the route and the player, reading only generated chunks (no chunk
+	 * generation). Returns {cx[], cz[], paletteIndex[], paletteArgb[]}.
+	 */
+	private static int[][] terrainColors(ServerLevel level, RailStore.LineData line, int playerCx, int playerCz) {
+		int minCx = playerCx - 24;
+		int maxCx = playerCx + 24;
+		int minCz = playerCz - 24;
+		int maxCz = playerCz + 24;
+		for (Point p : line.corners) {
+			int cx = AStarPlanner.cell(p.x);
+			int cz = AStarPlanner.cell(p.z);
+			minCx = Math.min(minCx, cx - 4);
+			maxCx = Math.max(maxCx, cx + 4);
+			minCz = Math.min(minCz, cz - 4);
+			maxCz = Math.max(maxCz, cz + 4);
+		}
+		Map<Integer, Integer> palette = new LinkedHashMap<>();
+		List<Integer> cellCx = new ArrayList<>();
+		List<Integer> cellCz = new ArrayList<>();
+		List<Integer> cellIdx = new ArrayList<>();
+		int budget = MAX_TERRAIN;
+		int minY = level.getMinY();
+		for (int cx = minCx; cx <= maxCx && budget > 0; cx++) {
+			for (int cz = minCz; cz <= maxCz && budget > 0; cz++) {
+				budget--;
+				LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+				if (chunk == null) {
+					continue;
+				}
+				int x = cx * 16 + 8;
+				int z = cz * 16 + 8;
+				int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+				if (y <= minY) {
+					continue;
+				}
+				BlockPos pos = new BlockPos(x, y, z);
+				MapColor color = chunk.getBlockState(pos).getMapColor(chunk, pos);
+				int argb = color.calculateARGBColor(MapColor.Brightness.NORMAL);
+				if (argb == 0) {
+					continue;
+				}
+				Integer idx = palette.get(argb);
+				if (idx == null) {
+					idx = palette.size();
+					palette.put(argb, idx);
+				}
+				cellCx.add(cx);
+				cellCz.add(cz);
+				cellIdx.add(idx);
+			}
+		}
+		int[] paletteArr = new int[palette.size()];
+		for (Map.Entry<Integer, Integer> e : palette.entrySet()) {
+			paletteArr[e.getValue()] = e.getKey();
+		}
+		return new int[][] { toArray(cellCx), toArray(cellCz), toArray(cellIdx), paletteArr };
+	}
+
+	/** Sorted cell arrays from a key set (deltas in the encoder assume this order). */
+	private static int[][] keyedToSortedArrays(Set<Long> keys, int cap) {
+		List<Long> sorted = new ArrayList<>(keys);
+		sorted.sort(Comparator.comparingLong(k -> k));
+		if (sorted.size() > cap) {
+			sorted = sorted.subList(0, cap);
+		}
+		int[] cx = new int[sorted.size()];
+		int[] cz = new int[sorted.size()];
+		for (int i = 0; i < sorted.size(); i++) {
+			cx[i] = (int) (sorted.get(i) >> 32);
+			cz[i] = (int) (sorted.get(i) & 0xFFFFFFFFL);
+		}
+		return new int[][] { cx, cz };
+	}
+
+	private static int[][] pointArrays(List<Point> blocks, int cap) {
+		int n = Math.min(blocks.size(), cap);
+		int[] x = new int[n];
+		int[] z = new int[n];
+		for (int i = 0; i < n; i++) {
+			x[i] = blocks.get(i).x;
+			z[i] = blocks.get(i).z;
+		}
+		return new int[][] { x, z };
+	}
+
+	private static int[][] parseCellList(List<String> texts) {
+		if (texts == null) {
+			return new int[][] { new int[0], new int[0] };
+		}
+		List<Integer> cx = new ArrayList<>();
+		List<Integer> cz = new ArrayList<>();
+		for (String text : texts) {
+			int comma = text.indexOf(',');
+			if (comma <= 0) {
+				continue;
+			}
+			try {
+				cx.add(Integer.parseInt(text.substring(0, comma).trim()));
+				cz.add(Integer.parseInt(text.substring(comma + 1).trim()));
+			} catch (NumberFormatException ignored) {
+				// Skip malformed entries.
+			}
+		}
+		return new int[][] { toArray(cx), toArray(cz) };
+	}
+
+	private static int[] toArray(List<Integer> values) {
+		int[] out = new int[values.size()];
+		for (int i = 0; i < out.length; i++) {
+			out[i] = values.get(i);
+		}
+		return out;
 	}
 
 	/** All built chunk cells in this dimension: cells recorded during builds, plus finished lines from old saves. */

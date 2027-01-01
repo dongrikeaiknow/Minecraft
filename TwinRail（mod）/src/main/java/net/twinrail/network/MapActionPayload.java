@@ -29,6 +29,13 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	public static final int NEXT_LINE = 13;
 	public static final int FORBID_3X3 = 14;
 	public static final int FORBID_5X5 = 15;
+	public static final int TOGGLE_SWITCH = 16;
+	public static final int TOGGLE_WAYPOINT = 17;
+	public static final int SELECT_ROUTE = 18;
+	public static final int WATER_SOFT = 19;
+	public static final int CLEAR_WAYPOINTS = 20;
+	public static final int CLEAR_SOFT = 21;
+	public static final int TOGGLE_SOFT = 22;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -72,6 +79,13 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case NEXT_LINE -> result = RailActions.lineStep(server, 1);
 				case FORBID_3X3 -> result = RailActions.forbidAround(server, level, player, 1);
 				case FORBID_5X5 -> result = RailActions.forbidAround(server, level, player, 2);
+				case TOGGLE_SWITCH -> result = RailActions.toggleSwitch(server, level, payload.cx, payload.cz);
+				case TOGGLE_WAYPOINT -> result = RailActions.toggleWaypoint(server, level, payload.cx, payload.cz);
+				case TOGGLE_SOFT -> result = RailActions.setSoft(server, level, payload.cx, payload.cz);
+				case SELECT_ROUTE -> result = RailActions.selectRoute(server, level, payload.cx);
+				case WATER_SOFT -> result = RailActions.markWaterSoft(server, level);
+				case CLEAR_WAYPOINTS -> result = RailActions.clearWaypoints(server);
+				case CLEAR_SOFT -> result = RailActions.clearSoft(server);
 				default -> result = RailActions.Result.fail("未知操作");
 			}
 			MapStatePayload.send(player, result.message(), result.ok());

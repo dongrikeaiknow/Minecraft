@@ -1,8 +1,10 @@
 package net.twinrail.client;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -33,7 +35,10 @@ public final class RailMapScreen extends Screen {
 	private static final int MODE_END = 2;
 	private static final int MODE_FORBID = 3;
 	private static final int MODE_ERASE = 4;
-	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除" };
+	private static final int MODE_SWITCH = 5;
+	private static final int MODE_WAYPOINT = 6;
+	private static final int MODE_SOFT = 7;
+	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避" };
 	private static final int MODE_Y = 6;
 	private static final int ACTION_Y = 28;
 	private static final int EXTRA_Y = 50;
@@ -50,6 +55,13 @@ public final class RailMapScreen extends Screen {
 	private final Set<Long> forbidden = new HashSet<>();
 	private final Set<Long> built = new HashSet<>();
 	private final Set<Long> switchCells = new HashSet<>();
+	private final Set<Long> soft = new HashSet<>();
+	private final Set<Long> autoSoft = new HashSet<>();
+	private final List<int[]> waypoints = new ArrayList<>();
+	private final Map<Long, Integer> swRes = new HashMap<>();
+	private List<Point> alt1 = List.of();
+	private List<Point> alt2 = List.of();
+	private final Map<Long, Integer> terrain = new HashMap<>();
 	private List<Point> forward = List.of();
 	private List<Point> reverse = List.of();
 	private double camX;
@@ -78,6 +90,11 @@ public final class RailMapScreen extends Screen {
 	private EditBox renameBox;
 	private Button renameConfirm;
 	private Button renameCancel;
+	private boolean coordOpen;
+	private EditBox coordBox;
+	private Button coordStart;
+	private Button coordEnd;
+	private Button coordCancel;
 
 	public RailMapScreen() {
 		super(Component.literal("TwinRail 规划图"));
@@ -93,11 +110,19 @@ public final class RailMapScreen extends Screen {
 		directoryButtons.clear();
 		renameConfirm = null;
 		renameCancel = null;
+		coordOpen = false;
+		coordBox = null;
+		coordStart = null;
+		coordEnd = null;
+		coordCancel = null;
 		modeButtons[0] = addButton("平移", MODE_PAN);
 		modeButtons[1] = addButton("起点", MODE_START);
 		modeButtons[2] = addButton("终点", MODE_END);
 		modeButtons[3] = addButton("禁行", MODE_FORBID);
 		modeButtons[4] = addButton("擦除", MODE_ERASE);
+		modeButtons[5] = addButton("道岔", MODE_SWITCH);
+		modeButtons[6] = addButton("途经", MODE_WAYPOINT);
+		modeButtons[7] = addButton("软避", MODE_SOFT);
 		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
@@ -251,17 +276,34 @@ public final class RailMapScreen extends Screen {
 		if (renameOpen) {
 			closeRename(false);
 		}
+		if (coordOpen) {
+			closeCoord(false);
+		}
 		closeDirectory();
 		directoryOpen = true;
-		String[] labels = { "✏ 改名当前线路", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行", "关闭" };
+		List<Object[]> items = new ArrayList<>();
+		items.add(new Object[] { "✏ 改名当前线路", 0, 0 });
+		items.add(new Object[] { "⌨ 坐标设起终点", 1, 0 });
+		items.add(new Object[] { "以我为中心 3×3 禁行", 2, 1 });
+		items.add(new Object[] { "以我为中心 5×5 禁行", 2, 2 });
+		items.add(new Object[] { "把范围内水面标为软避让", 3, 0 });
+		items.add(new Object[] { "清空途经点", 4, 0 });
+		items.add(new Object[] { "清空软避让", 5, 0 });
+		int candidates = state == null ? 0
+				: (state.alt1X().length > 0 ? 1 : 0) + (state.alt2X().length > 0 ? 1 : 0);
+		for (int i = 0; i <= candidates; i++) {
+			items.add(new Object[] { i == 0 ? "候选 1（当前主路线）" : "候选 " + (i + 1), 6, i });
+		}
+		items.add(new Object[] { "关闭", 7, 0 });
 		int w = 200;
 		panelW = w + 24;
 		panelX = (width - panelW) / 2;
 		panelY = EXTRA_Y + 24;
 		int y = panelY + 8;
-		for (int i = 0; i < labels.length; i++) {
-			final int idx = i;
-			Button b = Button.builder(Component.literal(labels[i]), button -> onDirectoryAction(idx))
+		for (Object[] item : items) {
+			final int type = (int) item[1];
+			final int arg = (int) item[2];
+			Button b = Button.builder(Component.literal((String) item[0]), button -> onDirectoryAction(type, arg))
 					.bounds((width - w) / 2, y, w, 20).build();
 			directoryButtons.add(b);
 			addRenderableWidget(b);
@@ -270,14 +312,21 @@ public final class RailMapScreen extends Screen {
 		panelH = y - panelY + 4;
 	}
 
-	private void onDirectoryAction(int idx) {
-		switch (idx) {
+	private void onDirectoryAction(int type, int arg) {
+		switch (type) {
 			case 0 -> {
 				closeDirectory();
 				openRename();
 			}
-			case 1 -> send(MapActionPayload.FORBID_3X3, 0, 0);
-			case 2 -> send(MapActionPayload.FORBID_5X5, 0, 0);
+			case 1 -> {
+				closeDirectory();
+				openCoordInput();
+			}
+			case 2 -> send(arg == 1 ? MapActionPayload.FORBID_3X3 : MapActionPayload.FORBID_5X5, 0, 0);
+			case 3 -> send(MapActionPayload.WATER_SOFT, 0, 0);
+			case 4 -> send(MapActionPayload.CLEAR_WAYPOINTS, 0, 0);
+			case 5 -> send(MapActionPayload.CLEAR_SOFT, 0, 0);
+			case 6 -> send(MapActionPayload.SELECT_ROUTE, arg, 0);
 			default -> closeDirectory();
 		}
 	}
@@ -294,6 +343,7 @@ public final class RailMapScreen extends Screen {
 	private void openRename() {
 		closeRename(false);
 		closeDirectory();
+		closeCoord(false);
 		renameOpen = true;
 		int boxW = 200;
 		int btnW = 46;
@@ -312,6 +362,68 @@ public final class RailMapScreen extends Screen {
 		addRenderableWidget(renameCancel);
 		setFocused(renameBox);
 		renameBox.setFocused(true);
+	}
+
+	/** Opens the coordinate input row: type "x z" in block coordinates, Enter sets the start. */
+	private void openCoordInput() {
+		closeCoord(false);
+		coordOpen = true;
+		int boxW = 160;
+		int btnW = 60;
+		int total = boxW + 4 + btnW + 4 + btnW + 4 + 46;
+		int x = (width - total) / 2;
+		int y = extraBottomY + 22;
+		coordBox = new EditBox(font, x, y, boxW, 18, Component.literal("x z"));
+		coordBox.setMaxLength(32);
+		coordBox.setHint(Component.literal("例: 1024 -352"));
+		addRenderableWidget(coordBox);
+		coordStart = Button.builder(Component.literal("设起点"), b -> sendCoord(true))
+				.bounds(x + boxW + 4, y, btnW, 18).build();
+		addRenderableWidget(coordStart);
+		coordEnd = Button.builder(Component.literal("设终点"), b -> sendCoord(false))
+				.bounds(x + boxW + 8 + btnW, y, btnW, 18).build();
+		addRenderableWidget(coordEnd);
+		coordCancel = Button.builder(Component.literal("取消"), b -> closeCoord(false))
+				.bounds(x + boxW + 12 + btnW * 2, y, 46, 18).build();
+		addRenderableWidget(coordCancel);
+		setFocused(coordBox);
+		coordBox.setFocused(true);
+	}
+
+	private void sendCoord(boolean start) {
+		if (coordBox == null) {
+			return;
+		}
+		String[] parts = coordBox.getValue().trim().split("[,\\s]+");
+		if (parts.length < 2) {
+			this.message = "请输入两个数字：方块坐标 x z";
+			this.messageOk = false;
+			return;
+		}
+		try {
+			int x = Integer.parseInt(parts[0]);
+			int z = Integer.parseInt(parts[1]);
+			send(start ? MapActionPayload.SET_START : MapActionPayload.SET_END, Math.floorDiv(x, 16),
+					Math.floorDiv(z, 16));
+			closeCoord(false);
+		} catch (NumberFormatException e) {
+			this.message = "坐标没看懂：" + coordBox.getValue();
+			this.messageOk = false;
+		}
+	}
+
+	private void closeCoord(boolean apply) {
+		coordOpen = false;
+		for (GuiEventListener w : new GuiEventListener[] { coordBox, coordStart, coordEnd, coordCancel }) {
+			if (w != null) {
+				removeWidget(w);
+			}
+		}
+		coordBox = null;
+		coordStart = null;
+		coordEnd = null;
+		coordCancel = null;
+		setFocused(null);
 	}
 
 	private void closeRename(boolean save) {
@@ -361,6 +473,33 @@ public final class RailMapScreen extends Screen {
 		switchCells.clear();
 		for (int i = 0; i < payload.switchBx().length; i++) {
 			switchCells.add(cellKey(payload.switchBx()[i], payload.switchBz()[i]));
+		}
+		soft.clear();
+		for (int i = 0; i < payload.softCx().length; i++) {
+			soft.add(cellKey(payload.softCx()[i], payload.softCz()[i]));
+		}
+		autoSoft.clear();
+		for (int i = 0; i < payload.autoCx().length; i++) {
+			autoSoft.add(cellKey(payload.autoCx()[i], payload.autoCz()[i]));
+		}
+		waypoints.clear();
+		for (int i = 0; i < payload.waypointCx().length; i++) {
+			waypoints.add(new int[] { payload.waypointCx()[i], payload.waypointCz()[i] });
+		}
+		swRes.clear();
+		for (int i = 0; i < payload.swResX().length; i++) {
+			swRes.put(posKey(payload.swResX()[i], payload.swResZ()[i]), payload.swResSide()[i]);
+		}
+		alt1 = toPoints(payload.alt1X(), payload.alt1Z());
+		alt2 = toPoints(payload.alt2X(), payload.alt2Z());
+		terrain.clear();
+		int[] palette = payload.terrainPalette();
+		for (int i = 0; i < payload.terrainCx().length; i++) {
+			int idx = payload.terrainIdx()[i];
+			if (idx >= 0 && idx < palette.length) {
+				terrain.put(posKey(payload.terrainCx()[i], payload.terrainCz()[i]),
+						(palette[idx] & 0x00FFFFFF) | 0xD8000000);
+			}
 		}
 		List<Point> corners = new ArrayList<>();
 		for (int i = 0; i < payload.cornerX().length; i++) {
@@ -416,6 +555,19 @@ public final class RailMapScreen extends Screen {
 
 	private static long cellKey(int cx, int cz) {
 		return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+	}
+
+	/** Key for a block position (used for switch reservations and terrain colors). */
+	private static long posKey(int x, int z) {
+		return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
+	}
+
+	private static List<Point> toPoints(int[] x, int[] z) {
+		List<Point> out = new ArrayList<>(x.length);
+		for (int i = 0; i < x.length; i++) {
+			out.add(new Point(x[i], z[i]));
+		}
+		return out;
 	}
 
 	private int vx0() {
@@ -493,6 +645,16 @@ public final class RailMapScreen extends Screen {
 		int cz0 = (int) Math.floor((t - oy) / zoom);
 		int cz1 = (int) Math.floor((b - oy) / zoom);
 
+		// Satellite background (v4): map colors of already generated chunks, drawn under everything.
+		for (Map.Entry<Long, Integer> entry : terrain.entrySet()) {
+			long k = entry.getKey();
+			int bcx = (int) (k >> 32);
+			int bcz = (int) k;
+			if (bcx >= cx0 && bcx <= cx1 && bcz >= cz0 && bcz <= cz1) {
+				fillCell(g, bcx, bcz, entry.getValue(), 0);
+			}
+		}
+
 		// Grid lines: every cell when zoomed in, coarser lines when zoomed far out.
 		int step = zoom >= 9 ? 1 : (zoom >= 5 ? 4 : 8);
 		int gridColor = 0x28FFFFFF;
@@ -518,6 +680,22 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
+		// Soft-avoid cells (v4): yellow = player-marked, pale yellow = suggested water.
+		for (long key : soft) {
+			int scx = (int) (key >> 32);
+			int scz = (int) key;
+			if (scx >= cx0 && scx <= cx1 && scz >= cz0 && scz <= cz1) {
+				fillCell(g, scx, scz, 0x8CC8A018, 0);
+			}
+		}
+		for (long key : autoSoft) {
+			int acx = (int) (key >> 32);
+			int acz = (int) key;
+			if (acx >= cx0 && acx <= cx1 && acz >= cz0 && acz <= cz1) {
+				fillCell(g, acx, acz, 0x4CC8B030, 0);
+			}
+		}
+
 		// Built chunks: green background so constructed parts of the line stand out.
 		for (long key : built) {
 			int cx = (int) (key >> 32);
@@ -537,6 +715,27 @@ public final class RailMapScreen extends Screen {
 			}
 		}
 
+		// Waypoint cells (v4): orange frames with the passing order.
+		for (int i = 0; i < waypoints.size(); i++) {
+			int[] w = waypoints.get(i);
+			if (w[0] < cx0 || w[0] > cx1 || w[1] < cz0 || w[1] > cz1) {
+				continue;
+			}
+			int wx0 = (int) Math.floor(ox + w[0] * zoom);
+			int wy0 = (int) Math.floor(oy + w[1] * zoom);
+			int wx1 = (int) Math.ceil(ox + (w[0] + 1) * zoom);
+			int wy1 = (int) Math.ceil(oy + (w[1] + 1) * zoom);
+			frame(g, wx0, wy0, wx1, wy1, 0xFFFF9C42);
+			frame(g, wx0 + 1, wy0 + 1, wx1 - 1, wy1 - 1, 0xFFFF9C42);
+			if (zoom >= 7) {
+				g.text(font, String.valueOf(i + 1), wx0 + 3, wy0 + 2, 0xFFFFD08A);
+			}
+		}
+
+		// Alternate candidate routes (v4): dim gray and dim violet under the main lines.
+		drawAltRoute(g, alt1, 0x889AA7B4);
+		drawAltRoute(g, alt2, 0x88C084FC);
+
 		// Planned route, block by block; built blocks turn green, the rest stay blue (forward) and cyan (reverse).
 		drawRoute(g, forward, 0xFF3B82F6, 0xFF93C5FD, 0xFF22C55E, 0xFF86EFAC);
 		drawRoute(g, reverse, 0xFF22D3EE, 0xFF67E8F9, 0xFF4ADE80, 0xFFBBF7D0);
@@ -554,6 +753,24 @@ public final class RailMapScreen extends Screen {
 					continue;
 				}
 				g.fill(px, py, px + size, py + size, 0xFFA3E635);
+			}
+		}
+
+		// Reserved junctions (v3): amber block marker with a white center dot.
+		if (zoom >= 6 && !swRes.isEmpty()) {
+			double scale = zoom / 16.0;
+			int size = Math.max(2, (int) Math.ceil(scale));
+			for (Map.Entry<Long, Integer> entry : swRes.entrySet()) {
+				long k = entry.getKey();
+				int bx = (int) (k >> 32);
+				int bz = (int) k;
+				int px = (int) Math.floor(ox + bx * scale);
+				int py = (int) Math.floor(oy + bz * scale);
+				if (px < l - 1 || px > r || py < t - 1 || py > b) {
+					continue;
+				}
+				g.fill(px, py, px + size, py + size, 0xFFFFB020);
+				g.fill(px + size / 2 - 1, py + size / 2 - 1, px + size / 2 + 1, py + size / 2 + 1, 0xFFFFFFFF);
 			}
 		}
 
@@ -641,6 +858,29 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
+	/** Dim route blocks for an alternate candidate route. */
+	private void drawAltRoute(GuiGraphicsExtractor g, List<Point> blocks, int color) {
+		if (blocks.isEmpty()) {
+			return;
+		}
+		int l = vx0();
+		int t = vy0();
+		int r = vx1();
+		int b = vy1();
+		double ox = originX();
+		double oy = originY();
+		double scale = zoom / 16.0;
+		int size = Math.max(1, (int) Math.ceil(scale));
+		for (Point p : blocks) {
+			int px = (int) Math.floor(ox + p.x * scale);
+			int py = (int) Math.floor(oy + p.z * scale);
+			if (px < l - 1 || px > r || py < t - 1 || py > b) {
+				continue;
+			}
+			g.fill(px, py, px + size, py + size, color);
+		}
+	}
+
 	/** Small axis-aligned arrow whose tip sits at (tipX, tipY) pointing along (dx, dz). */
 	private void drawArrow(GuiGraphicsExtractor g, int tipX, int tipY, int dx, int dz, int color) {
 		if (dx != 0) {
@@ -673,6 +913,9 @@ public final class RailMapScreen extends Screen {
 		if (renameOpen) {
 			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, extraBottomY + 8, 0xFFFFE066);
 		}
+		if (coordOpen) {
+			g.text(font, "输入方块坐标 x z：回车或“设起点”，Esc 取消", (width - 300) / 2, extraBottomY + 8, 0xFFFFE066);
+		}
 		if (state == null) {
 			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入新名字：回车确认，Esc 取消）" : ""), 8, line1,
 					0xFFB8C4D0);
@@ -684,13 +927,36 @@ public final class RailMapScreen extends Screen {
 		if (inViewport(mx, my)) {
 			int hx = cellAtX(mx);
 			int hz = cellAtZ(my);
-			boolean bad = forbidden.contains(cellKey(hx, hz));
-			boolean done = built.contains(cellKey(hx, hz));
+			long key = cellKey(hx, hz);
+			boolean bad = forbidden.contains(key);
+			boolean done = built.contains(key);
+			boolean isSoft = soft.contains(key);
+			boolean isAuto = autoSoft.contains(key);
+			int wp = -1;
+			for (int i = 0; i < waypoints.size(); i++) {
+				if (waypoints.get(i)[0] == hx && waypoints.get(i)[1] == hz) {
+					wp = i;
+					break;
+				}
+			}
+			String sw = "";
+			for (Map.Entry<Long, Integer> entry : swRes.entrySet()) {
+				long k = entry.getKey();
+				int bx = (int) (k >> 32);
+				int bz = (int) k;
+				if ((bx >> 4) == hx && (bz >> 4) == hz) {
+					sw = " [道岔" + (entry.getValue() > 0 ? "右" : "左") + "开口]";
+					break;
+				}
+			}
 			hover = " | 悬停 格(" + hx + ", " + hz + ") 区域 x=" + hx * 16 + ".." + (hx * 16 + 15) + " z=" + hz * 16
-					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (done ? " [已建]" : "");
+					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (isSoft ? " [软避让]" : "")
+					+ (isAuto ? " [水面建议]" : "") + (done ? " [已建]" : "")
+					+ (wp >= 0 ? " [途经" + (wp + 1) + "]" : "") + sw;
 		}
 		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name() + " ["
-				+ state.status() + "] 禁行 " + forbidden.size() + " 格 已建 " + built.size() + " 格" + hover;
+				+ state.status() + "] 禁行 " + forbidden.size() + " 软避 " + soft.size() + " 途经 " + waypoints.size()
+				+ " 道岔 " + swRes.size() + " 已建 " + built.size() + " 格" + hover;
 		g.text(font, head, 8, line1, 0xFFE6EDF3);
 
 		String second;
@@ -702,7 +968,8 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键：按模式点格 / 拖刷；右键平移（禁行模式右键快擦）；滚轮缩放；[ ] 切线路；绿底=已建；亮绿=可接岔";
+			second = "左键按模式点格；右键平移（禁行/软避/途经模式右键快擦或取消）；滚轮缩放；[ ] 切线路；"
+					+ "黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -715,7 +982,7 @@ public final class RailMapScreen extends Screen {
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
-		if (renameOpen || directoryOpen) {
+		if (renameOpen || directoryOpen || coordOpen) {
 			return true;
 		}
 		double mx = event.x();
@@ -734,6 +1001,8 @@ public final class RailMapScreen extends Screen {
 		if (event.isRightMouse()) {
 			if (mode == MODE_FORBID) {
 				send(MapActionPayload.ERASE, cx, cz);
+			} else if (mode == MODE_SOFT || mode == MODE_WAYPOINT) {
+				paintCell(cx, cz); // toggle off
 			} else {
 				beginPan(mx, my);
 			}
@@ -768,6 +1037,9 @@ public final class RailMapScreen extends Screen {
 			case MODE_END -> send(MapActionPayload.SET_END, cx, cz);
 			case MODE_FORBID -> send(MapActionPayload.FORBID, cx, cz);
 			case MODE_ERASE -> send(MapActionPayload.ERASE, cx, cz);
+			case MODE_SWITCH -> send(MapActionPayload.TOGGLE_SWITCH, cx, cz);
+			case MODE_WAYPOINT -> send(MapActionPayload.TOGGLE_WAYPOINT, cx, cz);
+			case MODE_SOFT -> send(MapActionPayload.TOGGLE_SOFT, cx, cz);
 			default -> {
 			}
 		}
@@ -836,6 +1108,21 @@ public final class RailMapScreen extends Screen {
 			}
 			return true; // swallow the rest while the panel is open
 		}
+		if (coordOpen) {
+			int key = event.key();
+			if (key == 256) { // Esc: cancel
+				closeCoord(false);
+				return true;
+			}
+			if (key == 257) { // Enter: set the start point
+				sendCoord(true);
+				return true;
+			}
+			if (super.keyPressed(event)) {
+				return true;
+			}
+			return true;
+		}
 		if (renameOpen) {
 			int key = event.key();
 			if (key == 256) { // Esc: cancel, do not close the whole screen
@@ -859,7 +1146,7 @@ public final class RailMapScreen extends Screen {
 			recenterOnPlayer();
 			return true;
 		}
-		if (key >= 49 && key <= 53) { // 1..5: switch mode
+		if (key >= 49 && key <= 56) { // 1..8: switch mode
 			setMode(key - 49);
 			return true;
 		}

@@ -165,6 +165,8 @@ public final class BuildService {
 		line.status = "BUILDING";
 		RailStore.save(server, state);
 		Builder.setRailKeys(j.railKeys);
+		Builder.setupSwitches(j.plan, parseSwitches(line));
+		Builder.setupMilestones(j.plan, line.name);
 		j.boss = new ServerBossEvent(UUID.randomUUID(), Component.literal(bossTitle(j)),
 				BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
 		j.boss.setProgress(progressOf(j));
@@ -177,6 +179,24 @@ public final class BuildService {
 
 	private static String bossTitle(Job j) {
 		return "TwinRail 施工中：" + j.line.name + "（" + j.index + "/" + j.chunks.size() + " 区块）";
+	}
+
+	/** Parses the line's reserved switches into {@code [x, z, side]} triples for the builder. */
+	private static List<int[]> parseSwitches(RailStore.LineData line) {
+		List<int[]> out = new ArrayList<>();
+		for (String text : line.switches) {
+			String[] parts = text.split(",");
+			if (parts.length != 3) {
+				continue;
+			}
+			try {
+				out.add(new int[] { Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim()),
+						Integer.parseInt(parts[2].trim()) });
+			} catch (NumberFormatException ignored) {
+				// Skip malformed entries.
+			}
+		}
+		return out;
 	}
 
 	private static float progressOf(Job j) {

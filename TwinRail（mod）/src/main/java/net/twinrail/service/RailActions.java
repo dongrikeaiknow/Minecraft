@@ -96,7 +96,7 @@ public final class RailActions {
 		return Result.ok("已清空起点和终点");
 	}
 
-	/** Plans the line while avoiding the forbidden cells; the corridor check adds cells and retries. */
+	/** Plans the line (start -> waypoints -> end) avoiding forbidden cells; the corridor check adds cells and retries. */
 	public static Result plan(MinecraftServer server, ServerLevel level) {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
@@ -114,33 +114,74 @@ public final class RailActions {
 		int scz = AStarPlanner.cell(line.startZ);
 		int ecx = AStarPlanner.cell(line.endX);
 		int ecz = AStarPlanner.cell(line.endZ);
-		if (scx == ecx && scz == ecz) {
+		if (scx == ecx && scz == ecz && line.waypoints.isEmpty()) {
 			return Result.fail("起点和终点在同一个 16×16 格子里，请隔远一些");
 		}
 		Set<Long> forbidden = forbiddenCells(line);
-		if (forbidden.contains(RailStore.cellKey(scx, scz)) || forbidden.contains(RailStore.cellKey(ecx, ecz))) {
-			return Result.fail("起点或终点所在的格子被标成了禁行区，先把它擦掉");
+		Set<Long> soft = softCells(line);
+		// Anchor cells: start, ordered waypoints, end. A* runs one segment per consecutive pair.
+		List<int[]> anchors = new ArrayList<>();
+		anchors.add(new int[] { scx, scz });
+		for (String text : line.waypoints) {
+			int[] cell = parseCell(text);
+			if (cell != null) {
+				anchors.add(cell);
+			}
+		}
+		anchors.add(new int[] { ecx, ecz });
+		if (anchors.size() > 18) {
+			return Result.fail("途经点太多（最多 16 个），先清掉一些");
+		}
+		for (int[] cell : anchors) {
+			if (forbidden.contains(RailStore.cellKey(cell[0], cell[1]))) {
+				return Result.fail("起点/终点/途经点所在的格子被标成了硬禁行区，先把它擦掉");
+			}
+		}
+		for (int i = 1; i < anchors.size(); i++) {
+			if (anchors.get(i)[0] == anchors.get(i - 1)[0] && anchors.get(i)[1] == anchors.get(i - 1)[1]) {
+				return Result.fail("有相邻两个锚点在同一个格子里（起点/途经点/终点重合）");
+			}
 		}
 		McTerrain terrain = new McTerrain(level);
+		Set<Long> autoSoft = autoWaterCells(line, anchors, forbidden, soft, terrain);
+		Set<Long> softAll = new HashSet<>(soft);
+		softAll.addAll(autoSoft);
 		Set<Long> extraBlocked = new HashSet<>();
 		List<Point> corners = null;
-		AStarPlanner.Result route = null;
+		int explored = 0;
 		for (int attempt = 0; attempt < 4 && corners == null; attempt++) {
 			Set<Long> blocked = new HashSet<>(forbidden);
 			blocked.addAll(extraBlocked);
-			route = AStarPlanner.plan(scx, scz, ecx, ecz, terrain,
-					(cx, cz) -> blocked.contains(RailStore.cellKey(cx, cz)));
-			if (route == null) {
+			List<Point> joined = new ArrayList<>();
+			java.util.function.BiPredicate<Integer, Integer> isBlocked =
+					(cx, cz) -> blocked.contains(RailStore.cellKey(cx, cz));
+			boolean failed = false;
+			for (int i = 1; i < anchors.size() && !failed; i++) {
+				int[] a = anchors.get(i - 1);
+				int[] b = anchors.get(i);
+				AStarPlanner.Result seg = AStarPlanner.plan(a[0], a[1], b[0], b[1], terrain, isBlocked, softAll,
+						AStarPlanner.Params.STANDARD);
+				if (seg == null) {
+					failed = true;
+					break;
+				}
+				explored += seg.explored();
+				if (!joined.isEmpty()) {
+					joined.remove(joined.size() - 1); // segment joints overlap on one corner
+				}
+				joined.addAll(seg.corners());
+			}
+			if (failed) {
 				if (extraBlocked.isEmpty()) {
-					return Result.fail("找不到可行的线路（搜索范围太大或地形太差），试试把起终点挪一挪或放宽禁行区");
+					return Result.fail("找不到可行的线路（搜索范围太大、地形太差或途经点把路堵住了），试试挪动锚点或放宽禁行区");
 				}
 				return Result.fail("禁行区把线路挡住了，擦掉一部分禁行区再试");
 			}
-			Set<Long> touches = corridorCells(route.corners());
+			Set<Long> touches = corridorCells(joined);
 			touches.retainAll(forbidden);
 			touches.removeAll(extraBlocked);
 			if (touches.isEmpty()) {
-				corners = route.corners();
+				corners = joined;
 			} else {
 				extraBlocked.addAll(touches);
 			}
@@ -152,16 +193,149 @@ public final class RailActions {
 		if (plan == null) {
 			return Result.fail("纵断面规划失败（地形起伏过大），试试把起终点挪一挪");
 		}
+		// Alternate candidates with different cost weights (single pass each, no corridor retry).
+		List<List<Point>> alternates = new ArrayList<>();
+		for (AStarPlanner.Params params : new AStarPlanner.Params[] { AStarPlanner.Params.STRAIGHT,
+				AStarPlanner.Params.SHORT }) {
+			java.util.function.BiPredicate<Integer, Integer> isBlocked =
+					(cx, cz) -> forbidden.contains(RailStore.cellKey(cx, cz))
+							|| extraBlocked.contains(RailStore.cellKey(cx, cz));
+			List<Point> alt = segmentRoute(anchors, terrain, isBlocked, softAll, params);
+			if (alt != null && alt.size() >= 2 && !alt.equals(corners) && !containsRoute(alternates, alt)) {
+				alternates.add(alt);
+			}
+		}
+		int stale = pruneStaleSwitches(line, plan);
 		List<Point> oldCorners = line.corners == null ? List.of() : new ArrayList<>(line.corners);
 		line.corners = new ArrayList<>(corners);
+		line.alternates = alternates;
+		line.autoSoftCache = autoSoft;
 		line.summary = plan.stats.summary();
 		line.materials = plan.materials();
 		line.status = "PLANNED";
 		line.dimension = dimension;
 		RailStore.save(server, state);
 		String diff = oldCorners.size() < 2 ? "" : "；" + describeDiff(oldCorners, corners);
-		return Result.ok("规划完成：" + line.summary + "（搜索了 " + route.explored() + " 个格子；拐点 "
-				+ corners.size() + " 个）" + diff + "。" + line.materials);
+		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
+		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
+		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
+				+ corners.size() + " 个）" + diff + alt + staleNote + "。" + line.materials);
+	}
+
+	/** Runs A* over every consecutive anchor pair and joins the corner lists. */
+	private static List<Point> segmentRoute(List<int[]> anchors, McTerrain terrain,
+			java.util.function.BiPredicate<Integer, Integer> isBlocked, Set<Long> softAll, AStarPlanner.Params params) {
+		List<Point> joined = new ArrayList<>();
+		for (int i = 1; i < anchors.size(); i++) {
+			int[] a = anchors.get(i - 1);
+			int[] b = anchors.get(i);
+			AStarPlanner.Result seg = AStarPlanner.plan(a[0], a[1], b[0], b[1], terrain, isBlocked, softAll, params);
+			if (seg == null) {
+				return null;
+			}
+			if (!joined.isEmpty()) {
+				joined.remove(joined.size() - 1);
+			}
+			joined.addAll(seg.corners());
+		}
+		return joined.size() >= 2 ? joined : null;
+	}
+
+	private static boolean containsRoute(List<List<Point>> routes, List<Point> candidate) {
+		for (List<Point> route : routes) {
+			if (route.equals(candidate)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Water cells inside the anchor bounding box as "suggested soft avoid" (not persisted). Only generated-terrain
+	 * noise is queried, capped so planning stays fast.
+	 */
+	private static Set<Long> autoWaterCells(RailStore.LineData line, List<int[]> anchors, Set<Long> forbidden,
+			Set<Long> soft, McTerrain terrain) {
+		if (line.autoSoftCache != null) {
+			return line.autoSoftCache;
+		}
+		int minCx = Integer.MAX_VALUE;
+		int maxCx = Integer.MIN_VALUE;
+		int minCz = Integer.MAX_VALUE;
+		int maxCz = Integer.MIN_VALUE;
+		for (int[] cell : anchors) {
+			minCx = Math.min(minCx, cell[0]);
+			maxCx = Math.max(maxCx, cell[0]);
+			minCz = Math.min(minCz, cell[1]);
+			maxCz = Math.max(maxCz, cell[1]);
+		}
+		minCx -= AStarPlanner.MARGIN_CELLS;
+		maxCx += AStarPlanner.MARGIN_CELLS;
+		minCz -= AStarPlanner.MARGIN_CELLS;
+		maxCz += AStarPlanner.MARGIN_CELLS;
+		Set<Long> out = new HashSet<>();
+		int scanned = 0;
+		for (int cx = minCx; cx <= maxCx && scanned < 40000; cx++) {
+			for (int cz = minCz; cz <= maxCz && scanned < 40000; cz++) {
+				scanned++;
+				long key = RailStore.cellKey(cx, cz);
+				if (forbidden.contains(key) || soft.contains(key)) {
+					continue;
+				}
+				if (terrain.column(cx * 16 + 8, cz * 16 + 8).hasWater()) {
+					out.add(key);
+				}
+			}
+		}
+		return out;
+	}
+
+	/** Drops switch reservations that are no longer on the forward line; returns how many were removed. */
+	private static int pruneStaleSwitches(RailStore.LineData line, LinePlan plan) {
+		if (line.switches.isEmpty()) {
+			return 0;
+		}
+		Set<Long> forward = new HashSet<>();
+		for (LinePlan.TrackBlock b : plan.forward) {
+			forward.add(((long) b.x << 32) ^ (b.z & 0xFFFFFFFFL));
+		}
+		List<String> kept = new ArrayList<>();
+		int removed = 0;
+		for (String text : line.switches) {
+			String[] parts = text.split(",");
+			if (parts.length != 3) {
+				removed++;
+				continue;
+			}
+			try {
+				long key = ((long) Long.parseLong(parts[0].trim()) << 32) ^ (Long.parseLong(parts[1].trim())
+						& 0xFFFFFFFFL);
+				if (forward.contains(key)) {
+					kept.add(text);
+				} else {
+					removed++;
+				}
+			} catch (NumberFormatException e) {
+				removed++;
+			}
+		}
+		line.switches.clear();
+		line.switches.addAll(kept);
+		return removed;
+	}
+
+	/** Parses a "cx,cz" cell entry, or null. */
+	private static int[] parseCell(String text) {
+		int comma = text.indexOf(',');
+		if (comma <= 0) {
+			return null;
+		}
+		try {
+			return new int[] { Integer.parseInt(text.substring(0, comma).trim()),
+					Integer.parseInt(text.substring(comma + 1).trim()) };
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	/** Counts how many 16x16 cells the new route uses differently from the old one. */
@@ -397,12 +571,15 @@ public final class RailActions {
 		line.dimension = dimension;
 		String text = RailStore.cellText(cx, cz);
 		boolean present = line.forbidden.remove(text);
+		boolean softRemoved = !present && line.soft.remove(text);
 		String message;
 		if (forbid) {
 			if (!present) {
 				line.forbidden.add(text);
 			}
 			message = "已标记禁行格子 (" + cx + ", " + cz + ")";
+		} else if (softRemoved) {
+			message = "已擦除软避让格子 (" + cx + ", " + cz + ")";
 		} else {
 			if (!present) {
 				return Result.ok("格子 (" + cx + ", " + cz + ") 本来就不是禁行区");
@@ -543,6 +720,292 @@ public final class RailActions {
 		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
 		String message = erase ? "已擦除矩形禁行区：" + area : "已标记矩形禁行区：" + area;
 		return Result.ok(message + "；现有禁行 " + line.forbidden.size() + " 格" + replanHint(line));
+	}
+
+	// ---- Soft avoid cells ----
+
+	public static Set<Long> softCells(RailStore.LineData line) {
+		Set<Long> cells = new HashSet<>();
+		if (line.soft == null) {
+			return cells;
+		}
+		for (String text : line.soft) {
+			int[] cell = parseCell(text);
+			if (cell != null) {
+				cells.add(RailStore.cellKey(cell[0], cell[1]));
+			}
+		}
+		return cells;
+	}
+
+	/** Toggles one soft-avoid cell: passable but expensive for the planner. */
+	public static Result setSoft(MinecraftServer server, ServerLevel level, int cx, int cz) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再改软避让");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里标软避让");
+		}
+		line.dimension = dimension;
+		String text = RailStore.cellText(cx, cz);
+		boolean removed = line.soft.remove(text);
+		String message;
+		if (removed) {
+			message = "已取消软避让格子 (" + cx + ", " + cz + ")";
+		} else {
+			line.forbidden.remove(text); // soft wins over hard on the same cell
+			line.soft.add(text);
+			message = "已标记软避让格子 (" + cx + ", " + cz + ")（黄色，可穿但代价高）";
+		}
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		return Result.ok(message + "；现有软避让 " + line.soft.size() + " 格" + replanHint(line));
+	}
+
+	public static Result clearSoft(MinecraftServer server) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		int count = line.soft.size();
+		line.soft.clear();
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		return Result.ok(count == 0 ? "本来就没有软避让" : "已清空软避让（" + count + " 格），记得重新规划");
+	}
+
+	/** Persists the auto-detected water cells of the current route bbox as player-marked soft avoid. */
+	public static Result markWaterSoft(MinecraftServer server, ServerLevel level) {
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (line.corners.size() < 2) {
+			return Result.fail("先规划一次线路，才有范围可扫水面");
+		}
+		Set<Long> auto = ensureAutoSoftCache(server, level, line);
+		Set<Long> hard = forbiddenCells(line);
+		int added = 0;
+		for (long key : auto) {
+			if (line.soft.size() >= 5000) {
+				break;
+			}
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
+			if (hard.contains(key)) {
+				continue;
+			}
+			if (line.soft.add(RailStore.cellText(cx, cz))) {
+				added++;
+			}
+		}
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		return Result.ok(added == 0 ? "范围内没有新的水面格需要标（或已标满）"
+				: "已把范围内 " + added + " 个水面格标为软避让（共 " + line.soft.size() + " 格），记得重新规划");
+	}
+
+	/** Returns the cached water suggestions, scanning the current route bbox once when needed. */
+	public static Set<Long> ensureAutoSoftCache(MinecraftServer server, ServerLevel level, RailStore.LineData line) {
+		if (line.autoSoftCache != null) {
+			return line.autoSoftCache;
+		}
+		List<int[]> anchors = new ArrayList<>();
+		anchors.add(new int[] { AStarPlanner.cell(line.startX), AStarPlanner.cell(line.startZ) });
+		for (String text : line.waypoints) {
+			int[] cell = parseCell(text);
+			if (cell != null) {
+				anchors.add(cell);
+			}
+		}
+		anchors.add(new int[] { AStarPlanner.cell(line.endX), AStarPlanner.cell(line.endZ) });
+		Set<Long> auto = autoWaterCells(line, anchors, forbiddenCells(line), softCells(line),
+				new McTerrain(level));
+		line.autoSoftCache = auto;
+		return auto;
+	}
+
+	// ---- Waypoints ----
+
+	/** Toggles one waypoint cell the route must pass through, keeping its order of insertion. */
+	public static Result toggleWaypoint(MinecraftServer server, ServerLevel level, int cx, int cz) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再改途经点");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里标途经点");
+		}
+		line.dimension = dimension;
+		String text = RailStore.cellText(cx, cz);
+		boolean removed = line.waypoints.remove(text);
+		String message;
+		if (removed) {
+			message = "已移除途经点 (" + cx + ", " + cz + ")";
+		} else {
+			if (line.waypoints.size() >= 16) {
+				return Result.fail("途经点最多 16 个，先清掉一些");
+			}
+			line.waypoints.add(text);
+			message = "已加入途经点第 " + line.waypoints.size() + " 个：(" + cx + ", " + cz + ")";
+		}
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		return Result.ok(message + "；现有途经点 " + line.waypoints.size() + " 个" + replanHint(line));
+	}
+
+	public static Result clearWaypoints(MinecraftServer server) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		int count = line.waypoints.size();
+		line.waypoints.clear();
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		return Result.ok(count == 0 ? "本来就没有途经点" : "已清空途经点（" + count + " 个），记得重新规划");
+	}
+
+	// ---- Reserved switches (v3) ----
+
+	/**
+	 * Cycles a reserved junction at the forward-line block nearest the clicked cell:
+	 * none -> right-side opening -> left-side opening -> none.
+	 */
+	public static Result toggleSwitch(MinecraftServer server, ServerLevel level, int cx, int cz) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再管道岔预留");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (line.corners.size() < 2) {
+			return Result.fail("先规划一次线路，再选道岔位置");
+		}
+		LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+		if (plan == null) {
+			return Result.fail("按当前地形重算线路失败，请重新规划");
+		}
+		int centerX = cx * 16 + 8;
+		int centerZ = cz * 16 + 8;
+		int best = -1;
+		int bestDist = Integer.MAX_VALUE;
+		for (int i = 0; i < plan.forward.size(); i++) {
+			LinePlan.TrackBlock b = plan.forward.get(i);
+			if ((b.x >> 4) != cx || (b.z >> 4) != cz) {
+				continue;
+			}
+			int d = Math.abs(b.x - centerX) + Math.abs(b.z - centerZ);
+			if (d < bestDist) {
+				bestDist = d;
+				best = i;
+			}
+		}
+		if (best < 0) {
+			return Result.fail("这一格里没有正向线的轨道，选一个亮绿段或线路经过的格子");
+		}
+		LinePlan.TrackBlock b = plan.forward.get(best);
+		if (b.corner) {
+			return Result.fail("弯道及弯道附近不适合设道岔，选一段直线");
+		}
+		// Cycle: remove existing at this block, else add right (+1), else flip to left (-1).
+		int found = -1;
+		for (int i = 0; i < line.switches.size(); i++) {
+			int[] parts = parseSwitch(line.switches.get(i));
+			if (parts != null && parts[0] == b.x && parts[1] == b.z) {
+				found = i;
+				break;
+			}
+		}
+		String message;
+		if (found >= 0) {
+			int[] parts = parseSwitch(line.switches.get(found));
+			if (parts[2] > 0) {
+				line.switches.set(found, b.x + "," + b.z + ",-1");
+				message = "道岔预留改为左侧开口 (" + b.x + ", " + b.z + ")";
+			} else {
+				line.switches.remove(found);
+				message = "已取消道岔预留 (" + b.x + ", " + b.z + ")";
+			}
+		} else {
+			line.switches.add(b.x + "," + b.z + ",1");
+			message = "已预留道岔 (" + b.x + ", " + b.z + ")，右侧开口（远离反向线一侧）；再点一次换左侧，第三次取消";
+		}
+		RailStore.save(server, state);
+		return Result.ok(message + "；现有道岔预留 " + line.switches.size() + " 处。已铺好的部分要撤销重铺才会生效");
+	}
+
+	private static int[] parseSwitch(String text) {
+		String[] parts = text.split(",");
+		if (parts.length != 3) {
+			return null;
+		}
+		try {
+			return new int[] { Integer.parseInt(parts[0].trim()), Integer.parseInt(parts[1].trim()),
+					Integer.parseInt(parts[2].trim()) };
+		} catch (NumberFormatException e) {
+			return null;
+		}
+	}
+
+	/** Switch reservations of the active line as {@code [x, z, side]} triples. */
+	public static List<int[]> switchList(RailStore.LineData line) {
+		List<int[]> out = new ArrayList<>();
+		for (String text : line.switches) {
+			int[] parts = parseSwitch(text);
+			if (parts != null) {
+				out.add(parts);
+			}
+		}
+		return out;
+	}
+
+	// ---- Candidate routes (v4) ----
+
+	/** Makes candidate {@code idx} (0 = current, 1..n = alternates) the line's primary route. */
+	public static Result selectRoute(MinecraftServer server, ServerLevel level, int idx) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再切换备选路线");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (idx == 0) {
+			return Result.ok("当前显示的就是主路线（候选 1）");
+		}
+		if (line.alternates == null || line.alternates.size() < idx) {
+			return Result.fail("没有候选 " + idx + "：先重新规划一次，会自动给出最多 2 条备选");
+		}
+		List<List<Point>> all = new ArrayList<>();
+		all.add(line.corners);
+		all.addAll(line.alternates);
+		if (idx > all.size()) {
+			return Result.fail("没有候选 " + idx + "（共 " + all.size() + " 条候选）");
+		}
+		List<Point> chosen = all.get(idx - 1);
+		List<List<Point>> others = new ArrayList<>();
+		for (int i = 0; i < all.size(); i++) {
+			if (i != idx - 1) {
+				others.add(all.get(i));
+			}
+		}
+		LinePlan plan = LinePlan.compute(chosen, new McTerrain(level));
+		if (plan == null) {
+			return Result.fail("候选路线纵断面计算失败，换一条试试");
+		}
+		int stale = pruneStaleSwitches(line, plan);
+		line.corners = new ArrayList<>(chosen);
+		line.alternates = others.size() > 2 ? new ArrayList<>(others.subList(0, 2)) : others;
+		line.summary = plan.stats.summary();
+		line.materials = plan.materials();
+		line.status = "PLANNED";
+		line.buildIndex = 0;
+		RailStore.save(server, state);
+		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
+		return Result.ok("已切换到候选 " + idx + " 为主路线：" + line.summary + staleNote);
 	}
 
 	// ---- Multiple lines ----
