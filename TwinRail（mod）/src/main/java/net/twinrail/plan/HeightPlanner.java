@@ -182,13 +182,13 @@ public final class HeightPlanner {
 			return 40 + 2L * (clearance - CLEARANCE);
 		}
 		if (clearance >= 0) {
-			// Below the preferred height: embankment or low deck, cheaper the closer to CLEARANCE.
-			return 60 + 25L * (CLEARANCE - clearance);
+			// Embankment or ground contact is only a fallback: climbing with a ramp is cheaper than grazing a hill.
+			return 300 + 500L * (CLEARANCE - clearance);
 		}
 		int depth = -clearance;
 		if (depth <= maxTrench) {
-			return 500 + 80L * depth;
+			return 4000 + 800L * depth;
 		}
-		return 700;
+		return 5000;
 	}
 }

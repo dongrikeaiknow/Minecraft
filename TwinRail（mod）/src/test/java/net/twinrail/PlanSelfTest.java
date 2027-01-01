@@ -34,8 +34,12 @@ public final class PlanSelfTest {
 		assertTrue(plan != null, "flat plan");
 		assertTrue(plan.stats.bridge * 2 > plan.forward.size(),
 				"most of the flat line is an elevated bridge: " + plan.stats.summary());
-		assertTrue(plan.forward.getFirst().y == 64 && plan.forward.getLast().y == 64,
-				"line starts and ends on the ground");
+		int deck = 64 + HeightPlanner.CLEARANCE;
+		assertTrue(plan.forward.getFirst().y == deck && plan.forward.getLast().y == deck,
+				"line starts and ends on the viaduct, got " + plan.forward.getFirst().y + " / " + plan.forward.getLast().y);
+		assertTrue(plan.reverse.getFirst().y == deck && plan.reverse.getLast().y == deck,
+				"reverse also starts and ends on the viaduct");
+		assertTrue(plan.stats.flat == 0 && plan.stats.fill == 0, "no ground section at all: " + plan.stats.summary());
 		int maxY = 0;
 		for (LinePlan.TrackBlock b : plan.forward) {
 			maxY = Math.max(maxY, b.y);

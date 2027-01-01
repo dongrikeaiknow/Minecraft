@@ -144,8 +144,9 @@ public final class LinePlan {
 		}
 		Column first = new Column(ground[0], water[0]);
 		Column last = new Column(ground[n - 1], water[n - 1]);
-		int startY = first.hasWater() ? first.water() + 1 : first.ground();
-		int endY = last.hasWater() ? last.water() + 1 : last.ground();
+		// Both ends sit at the preferred clearance too: the line starts and ends on the viaduct, never on the ground.
+		int startY = (first.hasWater() ? first.water() : first.ground()) + HeightPlanner.CLEARANCE;
+		int endY = (last.hasWater() ? last.water() : last.ground()) + HeightPlanner.CLEARANCE;
 		int[] y = HeightPlanner.plan(ground, water, corner, startY, endY, Section.MAX_TRENCH);
 		if (y == null) {
 			return null;

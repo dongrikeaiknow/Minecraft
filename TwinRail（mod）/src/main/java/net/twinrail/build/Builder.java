@@ -202,6 +202,22 @@ public final class Builder {
 		return s.isSolid() && s.getFluidState().isEmpty();
 	}
 
+	/** Removes tall grass, flowers or snow sitting on a deck brick that was just placed. */
+	private static void clearOnTop(ServerLevel level, Sink sink, int x, int y, int z) {
+		if (!sink.inChunk(x, z)) {
+			return;
+		}
+		BlockState above = level.getBlockState(new BlockPos(x, y + 1, z));
+		if (above.isAir() || above.isSolid() || !above.getFluidState().isEmpty()) {
+			return;
+		}
+		if (above.is(BlockTags.REPLACEABLE) || above.is(BlockTags.REPLACEABLE_BY_TREES)
+				|| above.is(BlockTags.FLOWERS) || above.is(BlockTags.CROPS) || above.is(BlockTags.SAPLINGS)
+				|| above.is(BlockTags.SNOW)) {
+			sink.set(x, y + 1, z, AIR);
+		}
+	}
+
 	/** Ground-level bed: the whole 3-wide floor is stone bricks instead of grass or dirt, with props below hollows. */
 	private static void groundFloor(ServerLevel level, TrackBlock b, Direction left, int cx, int cz, Sink sink) {
 		for (int lat = -1; lat <= 1; lat++) {
@@ -211,6 +227,7 @@ public final class Builder {
 				continue;
 			}
 			sink.set(x, b.y - 1, z, BRICKS);
+			clearOnTop(level, sink, x, b.y - 1, z);
 			// Prop up a hollow under the track, at most 6 blocks.
 			for (int d = 2; d <= 7; d++) {
 				int y = b.y - d;
@@ -229,12 +246,13 @@ public final class Builder {
 			int z = b.z + left.getStepZ() * lat;
 			if (sink.inChunk(x, z)) {
 				sink.set(x, b.y - 1, z, BRICKS);
+				clearOnTop(level, sink, x, b.y - 1, z);
 			}
 		}
 		for (int lat : new int[] { -2, 2 }) {
 			int x = b.x + left.getStepX() * lat;
 			int z = b.z + left.getStepZ() * lat;
-			if (!sink.inChunk(x, z) || railKeys.contains(LinePlan.key(x, b.y, z))) {
+			if (!sink.inChunk(x, z) || hasRailColumn(x, z)) {
 				continue;
 			}
 			sink.set(x, b.y, z, FENCE);
@@ -324,7 +342,7 @@ public final class Builder {
 		for (Direction d : new Direction[] { left, right }) {
 			int x = b.x + d.getStepX();
 			int z = b.z + d.getStepZ();
-			if (!sink.inChunk(x, z) || railKeys.contains(LinePlan.key(x, b.y, z))) {
+			if (!sink.inChunk(x, z) || hasRailColumn(x, z)) {
 				continue;
 			}
 			BlockPos pos = new BlockPos(x, b.y, z);
@@ -355,7 +373,7 @@ public final class Builder {
 		for (Direction side : Direction.Plane.HORIZONTAL) {
 			int sx = x + side.getStepX();
 			int sz = z + side.getStepZ();
-			if (!sink.inChunk(sx, sz) || railKeysAt(level, railKeysStatic, sx, y, sz)) {
+			if (!sink.inChunk(sx, sz) || hasRailColumn(sx, sz)) {
 				continue;
 			}
 			BlockState beside = level.getBlockState(new BlockPos(sx, y - 2, sz));
@@ -365,15 +383,29 @@ public final class Builder {
 		}
 	}
 
-	// Set for the current build; only used to avoid sealing a neighbouring rail's torch cavity.
-	private static Set<Long> railKeysStatic = Set.of();
+	// Columns that carry a rail on either line during the current build.
+	private static Set<Long> railColsStatic = Set.of();
 
 	public static void setRailKeys(Set<Long> keys) {
-		railKeysStatic = keys;
+		Set<Long> cols = new HashSet<>();
+		for (long k : keys) {
+			cols.add(columnKey(k));
+		}
+		railColsStatic = cols;
 	}
 
-	private static boolean railKeysAt(ServerLevel level, Set<Long> keys, int x, int y, int z) {
-		return keys.contains(LinePlan.key(x, y, z));
+	private static long columnKey(int x, int z) {
+		return ((long) (x & 0x3FFFFFF) << 26) | (z & 0x3FFFFFF);
+	}
+
+	/** Column part of a {@link LinePlan#key}: drops the 12 low bits that hold y. */
+	private static long columnKey(long railKey) {
+		return railKey >>> 12;
+	}
+
+	/** True when either line has a rail anywhere in this column; keeps fences and torches off the other track. */
+	private static boolean hasRailColumn(int x, int z) {
+		return railColsStatic.contains(columnKey(x, z));
 	}
 
 	private static RailShape railShape(List<TrackBlock> track, int i) {
