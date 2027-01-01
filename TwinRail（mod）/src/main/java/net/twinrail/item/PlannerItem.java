@@ -73,8 +73,10 @@ public final class PlannerItem extends Item {
 			case "DONE":
 				return new RailActions.Result(true,
 						"这条线已经铺完了。潜行+右键清空起终点重新标；潜行+左键可撤销刚才的施工");
-			case "STOPPED", "BLOCKED":
-				return new RailActions.Result(true, "上次施工没做完：先潜行+左键撤销已铺部分，再右键重新铺");
+			case "STOPPED":
+				return RailActions.resume(server, level);
+			case "BLOCKED":
+				return new RailActions.Result(true, "上次施工被玩家方块挡住了：移开后先潜行+左键撤销，再右键重新铺");
 			default:
 				return RailActions.plan(server, level);
 		}

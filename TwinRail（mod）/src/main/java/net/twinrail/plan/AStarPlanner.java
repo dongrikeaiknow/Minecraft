@@ -53,6 +53,12 @@ public final class AStarPlanner {
 
 	/** Returns cell-center corners from the start cell to the end cell, or null if no route fits the bounds. */
 	public static Result plan(int startCellX, int startCellZ, int endCellX, int endCellZ, ColumnSource terrain) {
+		return plan(startCellX, startCellZ, endCellX, endCellZ, terrain, (cx, cz) -> false);
+	}
+
+	/** Same as {@link #plan(int, int, int, int, ColumnSource)} but never enters a forbidden cell. */
+	public static Result plan(int startCellX, int startCellZ, int endCellX, int endCellZ, ColumnSource terrain,
+			java.util.function.BiPredicate<Integer, Integer> forbidden) {
 		if (startCellX == endCellX && startCellZ == endCellZ) {
 			return null;
 		}
@@ -94,6 +100,9 @@ public final class AStarPlanner {
 				int nx = cur.cx + nd.dx;
 				int nz = cur.cz + nd.dz;
 				if (nx < minCx || nx > maxCx || nz < minCz || nz > maxCz) {
+					continue;
+				}
+				if (forbidden.test(nx, nz)) {
 					continue;
 				}
 				Column col = terrain.column(nx * CELL + 8, nz * CELL + 8);

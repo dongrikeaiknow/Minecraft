@@ -4,6 +4,7 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
@@ -13,11 +14,10 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.twinrail.service.RailActions;
 
-/** /rail commands: mark start and end, plan, build, stop, status, undo. The planner item does the same. */
+/** /rail commands: the text fallback for everything the planner and map items do. */
 public final class RailCommands {
 	private static final int MIN_COORD = -30000000;
 	private static final int MAX_COORD = 30000000;
@@ -43,10 +43,35 @@ public final class RailCommands {
 								RailActions.clearPos(context.getSource().getServer())))))
 				.then(literal("plan").executes(context -> report(context.getSource(),
 						RailActions.plan(context.getSource().getServer(), context.getSource().getLevel()))))
+				.then(literal("replan").executes(context -> report(context.getSource(),
+						RailActions.plan(context.getSource().getServer(), context.getSource().getLevel()))))
 				.then(literal("build").executes(context -> report(context.getSource(),
 						RailActions.build(context.getSource().getServer(), context.getSource().getLevel()))))
+				.then(literal("resume").executes(context -> report(context.getSource(),
+						RailActions.resume(context.getSource().getServer(), context.getSource().getLevel()))))
 				.then(literal("stop").executes(context -> report(context.getSource(),
 						RailActions.stop(context.getSource().getServer()))))
+				.then(literal("forbid")
+						.then(literal("clear").executes(context -> report(context.getSource(),
+								RailActions.clearForbidden(context.getSource().getServer())))))
+				.then(literal("line")
+						.then(literal("list").executes(context -> report(context.getSource(),
+								RailActions.lineList(context.getSource().getServer()))))
+						.then(literal("new")
+								.then(argument("name", StringArgumentType.greedyString())
+										.executes(context -> report(context.getSource(),
+												RailActions.lineNew(context.getSource().getServer(),
+														StringArgumentType.getString(context, "name"))))))
+						.then(literal("use")
+								.then(argument("number", IntegerArgument.integer(1, 999))
+										.executes(context -> report(context.getSource(),
+												RailActions.lineUse(context.getSource().getServer(),
+														IntegerArgument.getInteger(context, "number"))))))
+						.then(literal("rename")
+								.then(argument("name", StringArgumentType.greedyString())
+										.executes(context -> report(context.getSource(),
+												RailActions.lineRename(context.getSource().getServer(),
+														StringArgumentType.getString(context, "name")))))))
 				.then(literal("status").executes(context -> {
 					context.getSource().sendSuccess(() -> Component.literal(
 							RailActions.status(context.getSource().getServer())), false);

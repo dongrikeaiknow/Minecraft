@@ -235,6 +235,18 @@ public final class LinePlan {
 		return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
 	}
 
+	/** Rough material estimate for the whole double line, for the plan message and the map screen. */
+	public String materials() {
+		int powered = Math.max(0, stats.length - stats.curves) * 2;
+		int plain = stats.curves * 2;
+		int torches = Math.max(0, stats.length - stats.curves + stats.bridge / 8 + stats.tunnel / 8) * 2;
+		int fences = stats.bridge * 2;
+		int lanterns = stats.bridge / 5;
+		int bricks = stats.bridge * 8 + stats.tunnel * 9 + stats.trench * 8 + (stats.flat + stats.fill) * 3;
+		return "材料估算：动力轨 " + powered + "，普通轨 " + plain + "，红石火把 " + torches + "，云杉栅栏 " + fences
+				+ "，铜灯笼 " + lanterns + "，石砖约 " + bricks;
+	}
+
 	/** Set of all rail block keys on both tracks. */
 	public Set<Long> railKeys() {
 		Set<Long> keys = new HashSet<>();

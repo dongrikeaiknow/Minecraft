@@ -34,8 +34,14 @@ public final class RailStore {
 		public int endX;
 		public int endZ;
 		public List<Point> corners = new ArrayList<>();
+		/** Forbidden 16x16 cells, stored as "cx,cz" in the line's dimension. */
+		public List<String> forbidden = new ArrayList<>();
 		public String status = "IDLE";
 		public String summary = "";
+		/** Rough material list of the planned line, shown on the map and in /rail plan. */
+		public String materials = "";
+		/** Chunks already finished by the last build; used by resume after a stop. */
+		public int buildIndex;
 
 		public boolean readyToPlan() {
 			return hasStart && hasEnd;
@@ -53,6 +59,14 @@ public final class RailStore {
 			}
 			return lines.get(active);
 		}
+	}
+
+	public static long cellKey(int cx, int cz) {
+		return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+	}
+
+	public static String cellText(int cx, int cz) {
+		return cx + "," + cz;
 	}
 
 	public static Path dir(MinecraftServer server) {
@@ -86,6 +100,9 @@ public final class RailStore {
 			for (LineData line : state.lines) {
 				if (line.corners == null) {
 					line.corners = new ArrayList<>();
+				}
+				if (line.forbidden == null) {
+					line.forbidden = new ArrayList<>();
 				}
 			}
 			return state;

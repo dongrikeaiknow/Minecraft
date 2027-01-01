@@ -91,8 +91,44 @@ public final class BuildService {
 			return "已经在施工了（/rail status 查看进度，/rail stop 停止）";
 		}
 		Job j = new Job(server, level, state, line, plan);
+		if (!collectChunks(j)) {
+			return "线路上没有可放置的方块";
+		}
+		j.snapshot.line = line.name;
+		j.snapshot.dimension = level.dimension().identifier().toString();
+		Snapshot.archiveExisting(server);
+		line.buildIndex = 0;
+		return begin(server, level, state, line, j, 0);
+	}
+
+	/** Continues a stopped build from the last finished chunk, reusing the existing backup. */
+	public static String resume(MinecraftServer server, ServerLevel level, RailStore.State state,
+			RailStore.LineData line, LinePlan plan) {
+		if (job != null) {
+			return "已经在施工了（/rail status 查看进度，/rail stop 停止）";
+		}
+		Snapshot snapshot = Snapshot.load(server);
+		if (snapshot == null || snapshot.size() == 0) {
+			return "找不到上次施工的备份，无法续建；请 /rail undo 或重新 /rail build";
+		}
+		String dimension = level.dimension().identifier().toString();
+		if (!snapshot.dimension.isEmpty() && !snapshot.dimension.equals(dimension)) {
+			return "备份在另一个维度，无法续建";
+		}
+		Job j = new Job(server, level, state, line, plan);
+		j.snapshot.line = snapshot.line;
+		j.snapshot.dimension = snapshot.dimension;
+		j.snapshot.copyFrom(snapshot);
+		if (!collectChunks(j)) {
+			return "线路上没有可放置的方块";
+		}
+		int from = Math.max(0, Math.min(line.buildIndex, j.chunks.size()));
+		return begin(server, level, state, line, j, from);
+	}
+
+	private static boolean collectChunks(Job j) {
 		Set<Long> seen = new HashSet<>();
-		for (List<LinePlan.TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+		for (List<LinePlan.TrackBlock> track : List.of(j.plan.forward, j.plan.reverse)) {
 			for (LinePlan.TrackBlock b : track) {
 				int cx = b.x >> 4;
 				int cz = b.z >> 4;
@@ -102,13 +138,13 @@ public final class BuildService {
 				}
 			}
 		}
-		if (j.chunks.isEmpty()) {
-			return "线路上没有可放置的方块";
-		}
+		return !j.chunks.isEmpty();
+	}
+
+	private static String begin(MinecraftServer server, ServerLevel level, RailStore.State state,
+			RailStore.LineData line, Job j, int startIndex) {
+		j.index = startIndex;
 		j.lastProgressTick = server.getTickCount();
-		j.snapshot.line = line.name;
-		j.snapshot.dimension = level.dimension().identifier().toString();
-		Snapshot.archiveExisting(server);
 		line.status = "BUILDING";
 		RailStore.save(server, state);
 		Builder.setRailKeys(j.railKeys);
@@ -154,10 +190,11 @@ public final class BuildService {
 		job = null;
 		j.snapshot.save(server);
 		j.line.status = "STOPPED";
+		j.line.buildIndex = j.index;
 		RailStore.save(server, j.state);
 		if (reason != null) {
-			broadcast(server, "TwinRail 已停止施工（" + reason + "）：完成 " + j.index + "/" + j.chunks.size()
-					+ " 区块，改动 " + j.changed + " 格；/rail undo 可撤销已施工部分");
+			broadcast(server, "TwinRail 已暂停施工（" + reason + "）：完成 " + j.index + "/" + j.chunks.size()
+					+ " 区块，改动 " + j.changed + " 格；/rail resume 继续，/rail undo 可撤销已施工部分");
 		}
 		return true;
 	}
@@ -170,6 +207,7 @@ public final class BuildService {
 		job = null;
 		j.snapshot.save(server);
 		j.line.status = "DONE";
+		j.line.buildIndex = 0;
 		RailStore.save(server, j.state);
 		broadcast(server, "TwinRail 施工完成：" + j.line.name + "，" + j.plan.stats.summary() + "；改动 " + j.changed
 				+ " 格，备份已保存，/rail undo 可整体撤销");
@@ -179,6 +217,7 @@ public final class BuildService {
 		job = null;
 		j.snapshot.save(server);
 		j.line.status = "BLOCKED";
+		j.line.buildIndex = j.index;
 		RailStore.save(server, j.state);
 		broadcast(server, "TwinRail 施工暂停：在 (" + p.pos.getX() + ", " + p.pos.getY() + ", " + p.pos.getZ()
 				+ ") 遇到受保护的方块 " + p.state.getBlock().getName().getString() + "。已施工部分保留，/rail undo 可撤销；"

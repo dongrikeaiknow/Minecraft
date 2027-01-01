@@ -63,6 +63,13 @@ public final class Snapshot {
 		return entries.size();
 	}
 
+	/** Adds all entries of another snapshot without overwriting entries already recorded here. */
+	public void copyFrom(Snapshot other) {
+		for (Map.Entry<Long, Entry> e : other.entries.entrySet()) {
+			entries.putIfAbsent(e.getKey(), e.getValue());
+		}
+	}
+
 	public boolean contains(BlockPos pos) {
 		return entries.containsKey(pos.asLong());
 	}

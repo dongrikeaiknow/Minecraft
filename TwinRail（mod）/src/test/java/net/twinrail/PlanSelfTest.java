@@ -2,6 +2,7 @@ package net.twinrail;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Column;
@@ -17,6 +18,7 @@ public final class PlanSelfTest {
 		flatTerrain();
 		hillAndWater();
 		pairedHeights();
+		forbiddenDetour();
 		rampRules();
 		System.out.println("PlanSelfTest OK");
 	}
@@ -139,6 +141,29 @@ public final class PlanSelfTest {
 		}
 		System.out.println("paired: " + plan.stats.summary() + " forward=" + plan.forward.size() + " reverse="
 				+ plan.reverse.size());
+	}
+
+	private static void forbiddenDetour() {
+		// A single forbidden cell sits right on the straight line; the route must go around it and never enter it.
+		ColumnSource terrain = (x, z) -> new Column(64, Column.DRY);
+		Set<Long> forbidden = Set.of(((long) 5 << 32) ^ 0L);
+		AStarPlanner.Result route = AStarPlanner.plan(0, 0, 10, 0, terrain,
+				(cx, cz) -> forbidden.contains(((long) cx << 32) ^ (cz & 0xFFFFFFFFL)));
+		assertTrue(route != null, "route around a forbidden cell");
+		int visits = 0;
+		for (Point p : Geometry.blocks(route.corners())) {
+			int cx = AStarPlanner.cell(p.x);
+			int cz = AStarPlanner.cell(p.z);
+			assertTrue(!(cx == 5 && cz == 0), "route avoids the forbidden cell at " + p);
+			if (cx == 5) {
+				visits++;
+			}
+		}
+		assertTrue(visits > 0, "route passes next to the forbidden cell");
+		// With the whole middle column forbidden there is no path inside the search bounds.
+		AStarPlanner.Result blocked = AStarPlanner.plan(0, 0, 10, 0, terrain, (cx, cz) -> cx == 5);
+		assertTrue(blocked == null, "a full forbidden column blocks the route");
+		System.out.println("forbidden: detour corners=" + route.corners().size());
 	}
 
 	private static void rampRules() {

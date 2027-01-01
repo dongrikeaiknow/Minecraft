@@ -1,0 +1,72 @@
+package net.twinrail.network;
+
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.twinrail.plan.AStarPlanner;
+import net.twinrail.service.RailActions;
+
+/** One button or map click from the map screen to the server. */
+public record MapActionPayload(int action, int cx, int cz) implements CustomPacketPayload {
+	public static final int SET_START = 0;
+	public static final int SET_END = 1;
+	public static final int FORBID = 2;
+	public static final int ERASE = 3;
+	public static final int PLAN = 4;
+	public static final int BUILD = 5;
+	public static final int PAUSE = 6;
+	public static final int RESUME = 7;
+	public static final int CLEAR_FORBID = 8;
+	public static final int CLEAR_POS = 9;
+	public static final int UNDO = 10;
+	public static final int REFRESH = 11;
+
+	public static final Type<MapActionPayload> TYPE = new Type<>(
+			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
+	public static final StreamCodec<RegistryFriendlyByteBuf, MapActionPayload> CODEC = StreamCodec.of(
+			(RegistryFriendlyByteBuf buf, MapActionPayload p) -> {
+				buf.writeVarInt(p.action);
+				buf.writeInt(p.cx);
+				buf.writeInt(p.cz);
+			},
+			buf -> new MapActionPayload(buf.readVarInt(), buf.readInt(), buf.readInt()));
+
+	@Override
+	public Type<? extends CustomPacketPayload> type() {
+		return TYPE;
+	}
+
+	public static void handle(MapActionPayload payload, IPayloadContext context) {
+		context.enqueueWork(() -> {
+			if (!(context.player() instanceof ServerPlayer player)) {
+				return;
+			}
+			ServerLevel level = player.level();
+			MinecraftServer server = level.getServer();
+			RailActions.Result result;
+			switch (payload.action) {
+				case SET_START -> result = RailActions.setPos(server, level, true,
+						AStarPlanner.center(payload.cx), AStarPlanner.center(payload.cz));
+				case SET_END -> result = RailActions.setPos(server, level, false,
+						AStarPlanner.center(payload.cx), AStarPlanner.center(payload.cz));
+				case FORBID -> result = RailActions.setForbidden(server, level, payload.cx, payload.cz, true);
+				case ERASE -> result = RailActions.setForbidden(server, level, payload.cx, payload.cz, false);
+				case PLAN -> result = RailActions.plan(server, level);
+				case BUILD -> result = RailActions.build(server, level);
+				case PAUSE -> result = RailActions.stop(server);
+				case RESUME -> result = RailActions.resume(server, level);
+				case CLEAR_FORBID -> result = RailActions.clearForbidden(server);
+				case CLEAR_POS -> result = RailActions.clearPos(server);
+				case UNDO -> result = RailActions.undo(server, level);
+				case REFRESH -> result = new RailActions.Result(true, "");
+				default -> result = RailActions.Result.fail("未知操作");
+			}
+			MapStatePayload.send(player, result.message(), result.ok());
+		});
+	}
+}
