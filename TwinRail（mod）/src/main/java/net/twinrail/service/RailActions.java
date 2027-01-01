@@ -187,7 +187,11 @@ public final class RailActions {
 		if (corners == null) {
 			return Result.fail("线路总是贴着禁行区（走廊校验未通过），把禁行区往旁边挪一格再试");
 		}
-		LinePlan plan = LinePlan.compute(corners, terrain);
+		// When the start sits exactly on another line's tail, the two are really one line: plan the new tail
+		// segment and merge it onto that line's route instead of leaving two separate lines.
+		RailStore.LineData parent = findTailLine(state, line, dimension);
+		List<Point> route = parent == null ? new ArrayList<>(corners) : joinRoute(parent.corners, corners);
+		LinePlan plan = LinePlan.compute(route, terrain);
 		if (plan == null) {
 			return Result.fail("纵断面规划失败（地形起伏过大），试试把起终点挪一挪");
 		}
@@ -199,9 +203,16 @@ public final class RailActions {
 					(cx, cz) -> forbidden.contains(RailStore.cellKey(cx, cz))
 							|| extraBlocked.contains(RailStore.cellKey(cx, cz));
 			List<Point> alt = segmentRoute(anchors, terrain, isBlocked, softAll, params);
-			if (alt != null && alt.size() >= 2 && !alt.equals(corners) && !containsRoute(alternates, alt)) {
-				alternates.add(alt);
+			if (alt == null || alt.size() < 2) {
+				continue;
 			}
+			List<Point> full = parent == null ? alt : joinRoute(parent.corners, alt);
+			if (!full.equals(route) && !containsRoute(alternates, full)) {
+				alternates.add(full);
+			}
+		}
+		if (parent != null) {
+			return mergeIntoParent(server, state, parent, line, route, plan, alternates);
 		}
 		int stale = pruneStaleSwitches(line, plan);
 		List<Point> oldCorners = line.corners == null ? List.of() : new ArrayList<>(line.corners);
@@ -217,7 +228,109 @@ public final class RailActions {
 		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
-				+ corners.size() + " 个）" + diff + alt + staleNote + "。" + line.materials);
+				+ corners.size() + " 个）" + diff + alt + staleNote + "。" + line.materials
+				+ adjacentTailHint(state, line, dimension));
+	}
+
+	/** Another planned line whose tail (last route point) is exactly this line's start point, or null. */
+	private static RailStore.LineData findTailLine(RailStore.State state, RailStore.LineData line, String dimension) {
+		for (RailStore.LineData other : state.lines) {
+			if (other == line || other.corners == null || other.corners.size() < 2) {
+				continue;
+			}
+			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
+				continue;
+			}
+			Point tail = other.corners.get(other.corners.size() - 1);
+			if (tail.x == line.startX && tail.z == line.startZ) {
+				return other;
+			}
+		}
+		return null;
+	}
+
+	/** Hint shown after a normal plan when the start cell touches another line's tail cell. */
+	private static String adjacentTailHint(RailStore.State state, RailStore.LineData line, String dimension) {
+		int scx = AStarPlanner.cell(line.startX);
+		int scz = AStarPlanner.cell(line.startZ);
+		for (RailStore.LineData other : state.lines) {
+			if (other == line || other.corners == null || other.corners.size() < 2) {
+				continue;
+			}
+			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
+				continue;
+			}
+			Point tail = other.corners.get(other.corners.size() - 1);
+			if (Math.abs(AStarPlanner.cell(tail.x) - scx) <= 1 && Math.abs(AStarPlanner.cell(tail.z) - scz) <= 1) {
+				return "；提示：起点紧挨着「" + other.name + "」的终点，想接成一条线的话把起点标在它终点那一格再规划";
+			}
+		}
+		return "";
+	}
+
+	/** Prefix route followed by a continuation whose first point is the prefix's tail point. */
+	private static List<Point> joinRoute(List<Point> prefix, List<Point> tail) {
+		List<Point> out = new ArrayList<>(prefix);
+		for (int i = 0; i < tail.size(); i++) {
+			Point p = tail.get(i);
+			if (i == 0 && !out.isEmpty() && out.get(out.size() - 1).equals(p)) {
+				continue;
+			}
+			out.add(p);
+		}
+		return out;
+	}
+
+	/** Extends the parent line by the new tail segment and drops the child line from the list. */
+	private static Result mergeIntoParent(MinecraftServer server, RailStore.State state, RailStore.LineData parent,
+			RailStore.LineData child, List<Point> route, LinePlan plan, List<List<Point>> alternates) {
+		parent.corners = new ArrayList<>(route);
+		parent.hasStart = true;
+		parent.hasEnd = true;
+		parent.endX = child.endX;
+		parent.endZ = child.endZ;
+		parent.dimension = child.dimension;
+		parent.waypoints.addAll(child.waypoints);
+		for (String cell : child.forbidden) {
+			if (!parent.forbidden.contains(cell)) {
+				parent.forbidden.add(cell);
+			}
+		}
+		for (String cell : child.soft) {
+			if (!parent.soft.contains(cell)) {
+				parent.soft.add(cell);
+			}
+		}
+		for (String sw : child.switches) {
+			if (!parent.switches.contains(sw)) {
+				parent.switches.add(sw);
+			}
+		}
+		for (String chunk : child.built) {
+			if (!parent.built.contains(chunk)) {
+				parent.built.add(chunk);
+			}
+		}
+		parent.alternates = alternates;
+		parent.autoSoftCache = null;
+		int stale = pruneStaleSwitches(parent, plan);
+		parent.summary = plan.stats.summary();
+		parent.materials = plan.materials();
+		parent.status = "PLANNED";
+		parent.buildIndex = 0;
+		int parentIndex = state.lines.indexOf(parent);
+		int childIndex = state.lines.indexOf(child);
+		state.lines.remove(childIndex);
+		if (parentIndex > childIndex) {
+			parentIndex--;
+		}
+		state.active = Math.max(0, parentIndex);
+		RailStore.save(server, state);
+		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
+		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
+		return Result.ok("接上了：起点正好接在「" + parent.name + "」的尾部，已合并成一条线（「" + child.name
+				+ "」并入「" + parent.name + "」）。规划完成：" + parent.summary + "（拐点 " + route.size()
+				+ " 个）" + alt + staleNote + "。" + parent.materials);
 	}
 
 	/** Runs A* over every consecutive anchor pair and joins the corner lists. */

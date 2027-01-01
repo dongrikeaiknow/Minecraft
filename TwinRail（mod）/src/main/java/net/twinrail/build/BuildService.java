@@ -32,6 +32,11 @@ public final class BuildService {
 			Blocks.REDSTONE_LAMP, Blocks.REPEATER, Blocks.COMPARATOR, Blocks.LEVER, Blocks.OBSERVER, Blocks.PISTON,
 			Blocks.STICKY_PISTON, Blocks.DISPENSER, Blocks.DROPPER, Blocks.NOTE_BLOCK, Blocks.JUKEBOX, Blocks.TNT);
 
+	/** Blocks this mod itself places: inside a chunk the line already built they may be replaced when re-laying. */
+	private static final Set<Block> OWN_MATERIALS = Set.of(Blocks.STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS,
+			Blocks.MOSSY_STONE_BRICKS, Blocks.RAIL, Blocks.POWERED_RAIL, Blocks.REDSTONE_TORCH, Blocks.SPRUCE_FENCE,
+			Blocks.OAK_SIGN, Blocks.COPPER_LANTERN.weathering().unaffected());
+
 	private static Job job;
 
 	private BuildService() {
@@ -44,6 +49,8 @@ public final class BuildService {
 		final RailStore.LineData line;
 		final LinePlan plan;
 		final Set<Long> railKeys;
+		/** Chunks ("cx,cz" packed) the line had already built before this job: our own blocks may be re-laid there. */
+		final Set<Long> owned = new HashSet<>();
 		final Snapshot snapshot = new Snapshot();
 		final List<int[]> chunks = new ArrayList<>();
 		ServerBossEvent boss;
@@ -58,6 +65,25 @@ public final class BuildService {
 			this.line = line;
 			this.plan = plan;
 			this.railKeys = plan.railKeys();
+			if (line.built != null) {
+				for (String text : line.built) {
+					int comma = text.indexOf(',');
+					if (comma <= 0) {
+						continue;
+					}
+					try {
+						owned.add(RailStore.cellKey(Integer.parseInt(text.substring(0, comma).trim()),
+								Integer.parseInt(text.substring(comma + 1).trim())));
+					} catch (NumberFormatException ignored) {
+						// Skip malformed entries.
+					}
+				}
+			}
+		}
+
+		/** True when the old block is this mod's own track structure inside a chunk the line already built. */
+		boolean owns(int x, int y, int z, BlockState old) {
+			return owned.contains(RailStore.cellKey(x >> 4, z >> 4)) && OWN_MATERIALS.contains(old.getBlock());
 		}
 	}
 
@@ -362,10 +388,10 @@ public final class BuildService {
 			if (old == state) {
 				return;
 			}
-			if (old.hasBlockEntity() || old.is(BlockTags.DOORS) || old.is(BlockTags.BEDS) || old.is(BlockTags.BANNERS)
+			if ((old.hasBlockEntity() || old.is(BlockTags.DOORS) || old.is(BlockTags.BEDS) || old.is(BlockTags.BANNERS)
 					|| old.is(BlockTags.STANDING_SIGNS) || old.is(BlockTags.WALL_SIGNS)
 					|| old.is(BlockTags.CEILING_HANGING_SIGNS) || old.is(BlockTags.RAILS)
-					|| PROTECTED.contains(old.getBlock())) {
+					|| PROTECTED.contains(old.getBlock())) && !job.owns(x, y, z, old)) {
 				throw new Protected(pos, old);
 			}
 			job.snapshot.record(pos, old);
