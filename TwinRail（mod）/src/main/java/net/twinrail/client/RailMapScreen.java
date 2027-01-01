@@ -39,14 +39,13 @@ public final class RailMapScreen extends Screen {
 	private static final int MODE_WAYPOINT = 6;
 	private static final int MODE_SOFT = 7;
 	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避" };
-	private static final int MODE_Y = 6;
-	private static final int ACTION_Y = 28;
-	private static final int EXTRA_Y = 50;
-	private static final int TOP = 76;
+	private static final int ROW1_Y = 6;
+	private static final int ROW2_Y = 28;
+	private static final int TOP = 54;
 	/** Actual top of the map area; moves down when the second button row wraps. */
 	private int mapTop = TOP;
 	/** Bottom edge of the last extra button row; the rename input goes below it. */
-	private int extraBottomY = EXTRA_Y + 20;
+	private int extraBottomY = ROW2_Y + 20;
 	private static final int BOTTOM_MARGIN = 34;
 	private static final double MIN_ZOOM = 4;
 	private static final double MAX_ZOOM = 28;
@@ -79,10 +78,11 @@ public final class RailMapScreen extends Screen {
 	private double lastMouseX;
 	private double lastMouseY;
 	private long lastPaintCell = Long.MIN_VALUE;
-	private final Button[] modeButtons = new Button[MODE_LABELS.length];
 	private boolean renameOpen;
 	private boolean directoryOpen;
 	private final List<Button> directoryButtons = new ArrayList<>();
+	/** Section captions inside the directory panel ("工具", "线路", "更多") with their y positions. */
+	private final List<Object[]> sectionTitles = new ArrayList<>();
 	private int panelX;
 	private int panelY;
 	private int panelW;
@@ -115,18 +115,8 @@ public final class RailMapScreen extends Screen {
 		coordStart = null;
 		coordEnd = null;
 		coordCancel = null;
-		modeButtons[0] = addButton("平移", MODE_PAN);
-		modeButtons[1] = addButton("起点", MODE_START);
-		modeButtons[2] = addButton("终点", MODE_END);
-		modeButtons[3] = addButton("禁行", MODE_FORBID);
-		modeButtons[4] = addButton("擦除", MODE_ERASE);
-		modeButtons[5] = addButton("道岔", MODE_SWITCH);
-		modeButtons[6] = addButton("途经", MODE_WAYPOINT);
-		modeButtons[7] = addButton("软避", MODE_SOFT);
-		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
-		updateModeButtons();
 		if (state != null && !centered) {
 			recenterOnPlayer();
 		}
@@ -144,41 +134,11 @@ public final class RailMapScreen extends Screen {
 		return false;
 	}
 
-	private Button addButton(String label, int mode) {
-		Button b = Button.builder(Component.literal(label), button -> setMode(mode))
-				.bounds(0, MODE_Y, 50, 20).build();
-		addRenderableWidget(b);
-		return b;
-	}
-
 	private void setMode(int newMode) {
 		mode = newMode;
-		updateModeButtons();
 	}
 
-	private void updateModeButtons() {
-		for (int i = 0; i < modeButtons.length; i++) {
-			if (modeButtons[i] != null) {
-				modeButtons[i].setMessage(Component.literal((mode == i ? "▶ " : "") + MODE_LABELS[i]));
-			}
-		}
-	}
-
-	private void layoutModeButtons() {
-		int gap = 3;
-		int count = modeButtons.length;
-		int bw = Math.min(80, (width - 16 - gap * (count - 1)) / count);
-		int total = bw * count + gap * (count - 1);
-		int x = (width - total) / 2;
-		for (Button b : modeButtons) {
-			if (b != null) {
-				b.setX(x);
-				b.setWidth(bw);
-				x += bw + gap;
-			}
-		}
-	}
-
+	/** First button row: plan, build, pause, undo and the clear helpers. */
 	private void layoutActionButtons() {
 		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "清空禁行", "清空起终点", "回到我", "刷新" };
 		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO,
@@ -191,14 +151,13 @@ public final class RailMapScreen extends Screen {
 		for (int i = 0; i < count; i++) {
 			final int action = actions[i];
 			Button b = Button.builder(Component.literal(labels[i]), button -> onAction(action))
-					.bounds(x, ACTION_Y, bw, 20).build();
+					.bounds(x, ROW1_Y, bw, 20).build();
 			addRenderableWidget(b);
 			x += bw + gap;
 		}
 	}
 
-	/** Second action row: switch lines and mark a 3x3 / 5x5 square of forbidden cells around the player. */
-	/** Lays out the second button row; wraps onto further rows when the window is too narrow. */
+	/** Second action row: switch lines and open the directory (which holds every tool and the line list). */
 	private void layoutExtraButtons() {
 		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录" };
 		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4 };
@@ -206,7 +165,7 @@ public final class RailMapScreen extends Screen {
 		int gap = 4;
 		int maxX = width - 8;
 		int rowStart = 0;
-		int y = EXTRA_Y;
+		int y = ROW2_Y;
 		int rows = 0;
 		while (rowStart < labels.length) {
 			int end = rowStart;
@@ -271,7 +230,8 @@ public final class RailMapScreen extends Screen {
 		ClientPacketDistributor.sendToServer(new MapActionPayload(action, cx, cz));
 	}
 
-	/** Opens the directory panel: rename and the rarer forbid helpers live here, common buttons stay outside. */
+	/** Opens the directory panel: every tool button, the line list and the rarer helpers live here,
+	 * so nothing has to be remembered by number and the screen above the map stays short. */
 	private void openDirectory() {
 		if (renameOpen) {
 			closeRename(false);
@@ -281,35 +241,98 @@ public final class RailMapScreen extends Screen {
 		}
 		closeDirectory();
 		directoryOpen = true;
-		List<Object[]> items = new ArrayList<>();
-		items.add(new Object[] { "✏ 改名当前线路", 0, 0 });
-		items.add(new Object[] { "⌨ 坐标设起终点", 1, 0 });
-		items.add(new Object[] { "以我为中心 3×3 禁行", 2, 1 });
-		items.add(new Object[] { "以我为中心 5×5 禁行", 2, 2 });
-		items.add(new Object[] { "把范围内水面标为软避让", 3, 0 });
-		items.add(new Object[] { "清空途经点", 4, 0 });
-		items.add(new Object[] { "清空软避让", 5, 0 });
+		int w = 220;
+		int gap = 3;
+		int contentX = (width - w) / 2;
+		panelW = w + 24;
+		panelX = contentX - 12;
+		panelY = extraBottomY + 6;
+		int y = panelY + 6;
+		// Tools: all eight modes as clickable buttons (two rows of four), no numbers to remember.
+		sectionTitles.add(new Object[] { "工具（当前：" + MODE_LABELS[mode] + "）", y });
+		y += 14;
+		int mbW = (w - gap * 3) / 4;
+		for (int row = 0; row < 2; row++) {
+			int x = contentX;
+			for (int col = 0; col < 4; col++) {
+				int m = row * 4 + col;
+				Button b = Button.builder(Component.literal((mode == m ? "▶ " : "") + MODE_LABELS[m]),
+						button -> onDirectoryAction(9, m)).bounds(x, y, mbW, 18).build();
+				directoryButtons.add(b);
+				addRenderableWidget(b);
+				x += mbW + gap;
+			}
+			y += 20;
+		}
+		// Lines: one button per line; clicking one makes it the line that plan/build edit.
+		y += 2;
+		sectionTitles.add(new Object[] { "线路（点一条，修的就是它）", y });
+		y += 14;
+		String[] names = state == null ? new String[0] : state.lineNames();
+		for (int i = 0; i < names.length; i++) {
+			String nm = names[i].length() > 14 ? names[i].substring(0, 13) + "…" : names[i];
+			final int idx = i;
+			Button b = Button.builder(Component.literal((i == state.lineIndex() ? "▶ " : "") + (i + 1) + ". " + nm),
+					button -> onDirectoryAction(8, idx)).bounds(contentX, y, w, 18).build();
+			directoryButtons.add(b);
+			addRenderableWidget(b);
+			y += 20;
+		}
+		// Rare helpers, kept from the old directory.
+		y += 2;
+		sectionTitles.add(new Object[] { "更多", y });
+		y += 14;
+		int halfW = (w - gap) / 2;
+		Button b3 = Button.builder(Component.literal("以我为中心 3×3 禁行"), button -> onDirectoryAction(2, 1))
+				.bounds(contentX, y, halfW, 18).build();
+		directoryButtons.add(b3);
+		addRenderableWidget(b3);
+		Button b5 = Button.builder(Component.literal("5×5 禁行"), button -> onDirectoryAction(2, 2))
+				.bounds(contentX + halfW + gap, y, halfW, 18).build();
+		directoryButtons.add(b5);
+		addRenderableWidget(b5);
+		y += 20;
+		String[][] moreItems = { { "✏ 改名当前线路", "0", "0" }, { "⌨ 坐标设起终点", "1", "0" },
+				{ "把范围内水面标为软避让", "3", "0" }, { "清空途经点", "4", "0" }, { "清空软避让", "5", "0" } };
+		for (String[] item : moreItems) {
+			final int type = Integer.parseInt(item[1]);
+			final int arg = Integer.parseInt(item[2]);
+			Button b = Button.builder(Component.literal(item[0]), button -> onDirectoryAction(type, arg))
+					.bounds(contentX, y, w, 18).build();
+			directoryButtons.add(b);
+			addRenderableWidget(b);
+			y += 20;
+		}
 		int candidates = state == null ? 0
 				: (state.alt1X().length > 0 ? 1 : 0) + (state.alt2X().length > 0 ? 1 : 0);
 		for (int i = 0; i <= candidates; i++) {
-			items.add(new Object[] { i == 0 ? "候选 1（当前主路线）" : "候选 " + (i + 1), 6, i });
-		}
-		items.add(new Object[] { "关闭", 7, 0 });
-		int w = 200;
-		panelW = w + 24;
-		panelX = (width - panelW) / 2;
-		panelY = EXTRA_Y + 24;
-		int y = panelY + 8;
-		for (Object[] item : items) {
-			final int type = (int) item[1];
-			final int arg = (int) item[2];
-			Button b = Button.builder(Component.literal((String) item[0]), button -> onDirectoryAction(type, arg))
-					.bounds((width - w) / 2, y, w, 20).build();
+			final int arg = i;
+			Button b = Button.builder(Component.literal(i == 0 ? "候选 1（当前主路线）" : "候选 " + (i + 1)),
+					button -> onDirectoryAction(6, arg)).bounds(contentX, y, w, 18).build();
 			directoryButtons.add(b);
 			addRenderableWidget(b);
-			y += 22;
+			y += 20;
 		}
-		panelH = y - panelY + 4;
+		Button close = Button.builder(Component.literal("关闭"), button -> closeDirectory())
+				.bounds(contentX, y, w, 18).build();
+		directoryButtons.add(close);
+		addRenderableWidget(close);
+		y += 20;
+		panelH = y - panelY + 6;
+		// Keep the panel on screen: shift it and its content up when it would run past the bottom.
+		if (panelY + panelH > height - 4) {
+			int shift = panelY + panelH - (height - 4);
+			int target = Math.max(2, panelY - shift);
+			shift = panelY - target;
+			panelY = target;
+			for (Button b : directoryButtons) {
+				b.setY(b.getY() - shift);
+			}
+			for (int i = 0; i < sectionTitles.size(); i++) {
+				Object[] t = sectionTitles.get(i);
+				t[1] = (int) t[1] - shift;
+			}
+		}
 	}
 
 	private void onDirectoryAction(int type, int arg) {
@@ -327,6 +350,16 @@ public final class RailMapScreen extends Screen {
 			case 4 -> send(MapActionPayload.CLEAR_WAYPOINTS, 0, 0);
 			case 5 -> send(MapActionPayload.CLEAR_SOFT, 0, 0);
 			case 6 -> send(MapActionPayload.SELECT_ROUTE, arg, 0);
+			case 8 -> {
+				closeDirectory();
+				send(MapActionPayload.SELECT_LINE, arg, 0);
+			}
+			case 9 -> {
+				setMode(arg);
+				closeDirectory();
+				this.message = "工具：" + MODE_LABELS[arg] + "（用左键在地图上点格子）";
+				this.messageOk = true;
+			}
 			default -> closeDirectory();
 		}
 	}
@@ -337,6 +370,7 @@ public final class RailMapScreen extends Screen {
 			removeWidget(b);
 		}
 		directoryButtons.clear();
+		sectionTitles.clear();
 	}
 
 	/** Opens the rename input row: an edit box plus confirm and cancel buttons. */
@@ -909,6 +943,9 @@ public final class RailMapScreen extends Screen {
 			g.fill(panelX, panelY + panelH - 1, panelX + panelW, panelY + panelH, 0xFF4A5A6A);
 			g.fill(panelX, panelY, panelX + 1, panelY + panelH, 0xFF4A5A6A);
 			g.fill(panelX + panelW - 1, panelY, panelX + panelW, panelY + panelH, 0xFF4A5A6A);
+			for (Object[] t : sectionTitles) {
+				g.text(font, (String) t[0], panelX + 12, (int) t[1] + 5, 0xFFFFE066);
+			}
 		}
 		if (renameOpen) {
 			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, extraBottomY + 8, 0xFFFFE066);
@@ -954,8 +991,9 @@ public final class RailMapScreen extends Screen {
 					+ (isAuto ? " [水面建议]" : "") + (done ? " [已建]" : "")
 					+ (wp >= 0 ? " [途经" + (wp + 1) + "]" : "") + sw;
 		}
-		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name() + " ["
-				+ state.status() + "] 禁行 " + forbidden.size() + " 软避 " + soft.size() + " 途经 " + waypoints.size()
+		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name()
+				+ "（修这条） 工具:" + MODE_LABELS[mode] + " [" + state.status() + "] 禁行 " + forbidden.size()
+				+ " 软避 " + soft.size() + " 途经 " + waypoints.size()
 				+ " 道岔 " + swRes.size() + " 已建 " + built.size() + " 格" + hover;
 		g.text(font, head, 8, line1, 0xFFE6EDF3);
 
@@ -968,7 +1006,8 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格；右键平移（禁行/软避/途经模式右键快擦或取消）；滚轮缩放；[ ] 切线路；"
+			second = "左键按模式点格；右键平移（禁行/软避/途经模式右键快擦或取消）；滚轮缩放；"
+					+ "◀▶/[ ] 切线路，目录里有全部工具和线路；"
 					+ "黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选";
 			color = 0xFF8A9BAC;
 		}

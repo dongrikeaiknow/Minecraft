@@ -39,7 +39,8 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int cornerACz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz, int[] builtCx, int[] builtCz,
 		int[] switchBx, int[] switchBz, int[] waypointCx, int[] waypointCz, int[] softCx, int[] softCz,
 		int[] autoCx, int[] autoCz, int[] swResX, int[] swResZ, int[] swResSide, int[] alt1X, int[] alt1Z,
-		int[] alt2X, int[] alt2Z, int[] terrainCx, int[] terrainCz, int[] terrainIdx, int[] terrainPalette)
+		int[] alt2X, int[] alt2Z, int[] terrainCx, int[] terrainCz, int[] terrainIdx, int[] terrainPalette,
+		String[] lineNames)
 		implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
@@ -102,6 +103,10 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		writeDeltaCells(buf, terrainCx, terrainCz);
 		for (int idx : terrainIdx) {
 			buf.writeVarInt(idx);
+		}
+		buf.writeVarInt(lineNames.length);
+		for (String lineName : lineNames) {
+			buf.writeUtf(lineName);
 		}
 	}
 
@@ -229,11 +234,17 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		for (int i = 0; i < terrainIdx.length; i++) {
 			terrainIdx[i] = buf.readVarInt();
 		}
+		int nameCount = buf.readVarInt();
+		String[] lineNames = new String[nameCount];
+		for (int i = 0; i < nameCount; i++) {
+			lineNames[i] = buf.readUtf();
+		}
 		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
 				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, lineIndex, lineCount, hasCornerA, cornerACx,
 				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1],
 				switchRuns[0], switchRuns[1], waypoints[0], waypoints[1], soft[0], soft[1], autoSoft[0], autoSoft[1],
-				swX, swZ, swSide, alt1[0], alt1[1], alt2[0], alt2[1], terrain[0], terrain[1], terrainIdx, palette);
+				swX, swZ, swSide, alt1[0], alt1[1], alt2[0], alt2[1], terrain[0], terrain[1], terrainIdx, palette,
+				lineNames);
 	}
 
 	private static String nonNull(String s) {
@@ -331,13 +342,17 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[] tCx = terrainFull[0];
 		int[] tCz = terrainFull[1];
 		int[] tIdx = terrainFull[2];
+		String[] lineNames = new String[state.lines.size()];
+		for (int i = 0; i < lineNames.length; i++) {
+			lineNames[i] = state.lines.get(i).name;
+		}
 		MapStatePayload payload = new MapStatePayload(line.name, dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
 				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
 				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz,
 				forbidden[0], forbidden[1], bcx, bcz, sBx, sBz, waypoints[0], waypoints[1], soft[0], soft[1],
 				auto[0], auto[1], resX, resZ, resSide, alt1[0], alt1[1], alt2[0], alt2[1],
-				tCx, tCz, tIdx, tPalette);
+				tCx, tCz, tIdx, tPalette, lineNames);
 		PacketDistributor.sendToPlayer(player, payload);
 	}
 

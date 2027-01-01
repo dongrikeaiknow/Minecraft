@@ -1053,6 +1053,20 @@ public final class RailActions {
 		return Result.ok("已切换到线路：" + state.activeLine().name);
 	}
 
+	/** Switches to the line at the given index (0-based); the map directory calls this with the clicked row. */
+	public static Result selectLine(MinecraftServer server, int index) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工");
+		}
+		RailStore.State state = TwinRail.state(server);
+		if (index < 0 || index >= state.lines.size()) {
+			return Result.fail("没有这条线路");
+		}
+		state.active = index;
+		RailStore.save(server, state);
+		return Result.ok("已切换到线路：" + state.activeLine().name + "（之后施工修的就是这条）");
+	}
+
 	/** Switches to the previous (-1) or next (+1) line, wrapping around. */
 	public static Result lineStep(MinecraftServer server, int delta) {
 		if (BuildService.isRunning()) {
