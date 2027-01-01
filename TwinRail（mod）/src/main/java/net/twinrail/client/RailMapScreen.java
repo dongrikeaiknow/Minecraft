@@ -9,7 +9,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -70,6 +69,12 @@ public final class RailMapScreen extends Screen {
 	private long lastPaintCell = Long.MIN_VALUE;
 	private final Button[] modeButtons = new Button[MODE_LABELS.length];
 	private boolean renameOpen;
+	private boolean directoryOpen;
+	private final List<Button> directoryButtons = new ArrayList<>();
+	private int panelX;
+	private int panelY;
+	private int panelW;
+	private int panelH;
 	private EditBox renameBox;
 	private Button renameConfirm;
 	private Button renameCancel;
@@ -84,6 +89,8 @@ public final class RailMapScreen extends Screen {
 		clearWidgets();
 		renameOpen = false;
 		renameBox = null;
+		directoryOpen = false;
+		directoryButtons.clear();
 		renameConfirm = null;
 		renameCancel = null;
 		modeButtons[0] = addButton("平移", MODE_PAN);
@@ -168,10 +175,9 @@ public final class RailMapScreen extends Screen {
 	/** Second action row: switch lines and mark a 3x3 / 5x5 square of forbidden cells around the player. */
 	/** Lays out the second button row; wraps onto further rows when the window is too narrow. */
 	private void layoutExtraButtons() {
-		String[] labels = { "◀ 上一条线", "下一条线 ▶", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行", "改名" };
-		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, MapActionPayload.FORBID_3X3,
-				MapActionPayload.FORBID_5X5, -3 };
-		int[] widths = { 96, 96, 150, 150, 60 };
+		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录" };
+		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4 };
+		int[] widths = { 96, 96, 60 };
 		int gap = 4;
 		int maxX = width - 8;
 		int rowStart = 0;
@@ -213,6 +219,14 @@ public final class RailMapScreen extends Screen {
 			openRename();
 			return;
 		}
+		if (action == -4) {
+			if (directoryOpen) {
+				closeDirectory();
+			} else {
+				openDirectory();
+			}
+			return;
+		}
 		if (action == -1) {
 			String status = state == null ? "" : state.status();
 			if ("BUILDING".equals(status)) {
@@ -232,9 +246,54 @@ public final class RailMapScreen extends Screen {
 		ClientPacketDistributor.sendToServer(new MapActionPayload(action, cx, cz));
 	}
 
+	/** Opens the directory panel: rename and the rarer forbid helpers live here, common buttons stay outside. */
+	private void openDirectory() {
+		if (renameOpen) {
+			closeRename(false);
+		}
+		closeDirectory();
+		directoryOpen = true;
+		String[] labels = { "✏ 改名当前线路", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行", "关闭" };
+		int w = 200;
+		panelW = w + 24;
+		panelX = (width - panelW) / 2;
+		panelY = EXTRA_Y + 24;
+		int y = panelY + 8;
+		for (int i = 0; i < labels.length; i++) {
+			final int idx = i;
+			Button b = Button.builder(Component.literal(labels[i]), button -> onDirectoryAction(idx))
+					.bounds((width - w) / 2, y, w, 20).build();
+			directoryButtons.add(b);
+			addRenderableWidget(b);
+			y += 22;
+		}
+		panelH = y - panelY + 4;
+	}
+
+	private void onDirectoryAction(int idx) {
+		switch (idx) {
+			case 0 -> {
+				closeDirectory();
+				openRename();
+			}
+			case 1 -> send(MapActionPayload.FORBID_3X3, 0, 0);
+			case 2 -> send(MapActionPayload.FORBID_5X5, 0, 0);
+			default -> closeDirectory();
+		}
+	}
+
+	private void closeDirectory() {
+		directoryOpen = false;
+		for (Button b : directoryButtons) {
+			removeWidget(b);
+		}
+		directoryButtons.clear();
+	}
+
 	/** Opens the rename input row: an edit box plus confirm and cancel buttons. */
 	private void openRename() {
 		closeRename(false);
+		closeDirectory();
 		renameOpen = true;
 		int boxW = 200;
 		int btnW = 46;
@@ -604,6 +663,13 @@ public final class RailMapScreen extends Screen {
 	private void drawTexts(GuiGraphicsExtractor g) {
 		int line1 = vy1() + 4;
 		int line2 = vy1() + 16;
+		if (directoryOpen) {
+			g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xE8101820);
+			g.fill(panelX, panelY, panelX + panelW, panelY + 1, 0xFF4A5A6A);
+			g.fill(panelX, panelY + panelH - 1, panelX + panelW, panelY + panelH, 0xFF4A5A6A);
+			g.fill(panelX, panelY, panelX + 1, panelY + panelH, 0xFF4A5A6A);
+			g.fill(panelX + panelW - 1, panelY, panelX + panelW, panelY + panelH, 0xFF4A5A6A);
+		}
 		if (renameOpen) {
 			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, extraBottomY + 8, 0xFFFFE066);
 		}
@@ -649,7 +715,7 @@ public final class RailMapScreen extends Screen {
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
-		if (renameOpen) {
+		if (renameOpen || directoryOpen) {
 			return true;
 		}
 		double mx = event.x();
@@ -763,6 +829,13 @@ public final class RailMapScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (directoryOpen) {
+			if (event.key() == 256) { // Esc closes the panel
+				closeDirectory();
+				return true;
+			}
+			return true; // swallow the rest while the panel is open
+		}
 		if (renameOpen) {
 			int key = event.key();
 			if (key == 256) { // Esc: cancel, do not close the whole screen
