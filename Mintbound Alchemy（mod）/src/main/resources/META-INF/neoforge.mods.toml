@@ -1,0 +1,28 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+
+[[mods]]
+modId="mintbound"
+version="0.0.1"
+displayName="Mintbound Alchemy"
+displayTest="IGNORE_ALL_VERSION"
+authors="Mintbound Alchemy"
+description='''
+Not everything is equivalent: a mint-and-alchemy exchange system where copper, iron and diamond are minted into coins,
+with fixed exchange rates, buy/sell spread, conversion loss and unlock gates.
+'''
+
+[[dependencies.mintbound]]
+modId="neoforge"
+type="required"
+versionRange="[26.4.0.34-beta,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mintbound]]
+modId="minecraft"
+type="required"
+versionRange="[26.4,26.5)"
+ordering="NONE"
+side="BOTH"
