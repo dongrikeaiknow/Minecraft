@@ -39,6 +39,10 @@ public final class RailMapScreen extends Screen {
 	private static final int ACTION_Y = 28;
 	private static final int EXTRA_Y = 50;
 	private static final int TOP = 76;
+	/** Actual top of the map area; moves down when the second button row wraps. */
+	private int mapTop = TOP;
+	/** Bottom edge of the last extra button row; the rename input goes below it. */
+	private int extraBottomY = EXTRA_Y + 20;
 	private static final int BOTTOM_MARGIN = 34;
 	private static final double MIN_ZOOM = 4;
 	private static final double MAX_ZOOM = 28;
@@ -162,25 +166,42 @@ public final class RailMapScreen extends Screen {
 	}
 
 	/** Second action row: switch lines and mark a 3x3 / 5x5 square of forbidden cells around the player. */
+	/** Lays out the second button row; wraps onto further rows when the window is too narrow. */
 	private void layoutExtraButtons() {
 		String[] labels = { "◀ 上一条线", "下一条线 ▶", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行", "改名" };
 		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, MapActionPayload.FORBID_3X3,
 				MapActionPayload.FORBID_5X5, -3 };
 		int[] widths = { 96, 96, 150, 150, 60 };
 		int gap = 4;
-		int total = 0;
-		for (int w : widths) {
-			total += w;
+		int maxX = width - 8;
+		int rowStart = 0;
+		int y = EXTRA_Y;
+		int rows = 0;
+		while (rowStart < labels.length) {
+			int end = rowStart;
+			int rowW = 0;
+			while (end < labels.length) {
+				int w = widths[end] + (end > rowStart ? gap : 0);
+				if (end > rowStart && rowW + w > maxX) {
+					break;
+				}
+				rowW += w;
+				end++;
+			}
+			int x = (width - rowW) / 2;
+			for (int k = rowStart; k < end; k++) {
+				final int action = actions[k];
+				Button b = Button.builder(Component.literal(labels[k]), button -> send(action, 0, 0))
+						.bounds(x, y, widths[k], 20).build();
+				addRenderableWidget(b);
+				x += widths[k] + gap;
+			}
+			rowStart = end;
+			y += 22;
+			rows++;
 		}
-		total += gap * (widths.length - 1);
-		int x = (width - total) / 2;
-		for (int i = 0; i < labels.length; i++) {
-			final int action = actions[i];
-			Button b = Button.builder(Component.literal(labels[i]), button -> send(action, 0, 0))
-					.bounds(x, EXTRA_Y, widths[i], 20).build();
-			addRenderableWidget(b);
-			x += widths[i] + gap;
-		}
+		extraBottomY = y - 22 + 20;
+		mapTop = TOP + (rows - 1) * 22;
 	}
 
 	private void onAction(int action) {
@@ -219,7 +240,7 @@ public final class RailMapScreen extends Screen {
 		int btnW = 46;
 		int total = boxW + 4 + btnW + 4 + btnW;
 		int x = (width - total) / 2;
-		int y = EXTRA_Y + 26;
+		int y = extraBottomY + 22;
 		renameBox = new EditBox(font, x, y, boxW, 18, Component.literal("线路名字"));
 		renameBox.setMaxLength(24);
 		renameBox.setValue(state != null ? state.name() : "");
@@ -343,7 +364,7 @@ public final class RailMapScreen extends Screen {
 	}
 
 	private int vy0() {
-		return TOP;
+		return mapTop;
 	}
 
 	private int vx1() {
@@ -584,7 +605,7 @@ public final class RailMapScreen extends Screen {
 		int line1 = vy1() + 4;
 		int line2 = vy1() + 16;
 		if (renameOpen) {
-			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, EXTRA_Y + 14, 0xFFFFE066);
+			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, extraBottomY + 8, 0xFFFFE066);
 		}
 		if (state == null) {
 			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入新名字：回车确认，Esc 取消）" : ""), 8, line1,
