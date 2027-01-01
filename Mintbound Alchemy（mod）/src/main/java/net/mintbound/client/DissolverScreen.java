@@ -60,7 +60,6 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 
 		List<ItemStack> stacks = menu.inputStacks();
 		Economy.Preview preview = Economy.previewDissolve(stacks, true, DissolverScreen::sellMilli);
-		boolean can = preview.count() > 0;
 		if (preview.count() > 0) {
 			if (preview.copper() >= 1) {
 				String line = "合计可回收 " + preview.copper() + " 铜锭";
@@ -71,8 +70,12 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 			} else {
 				g.text(font, "合计不足 1 铜锭，多放几格", 8, 81, Ui.BAD, false);
 			}
-		} else if (preview.skipped() > 0) {
-			g.text(font, "物品不可回收（附魔/受损/无定价）", 8, 81, Ui.BAD, false);
+		} else if (preview.badEnchanted() > 0) {
+			g.text(font, "有附魔的物品不能回收（附魔书/附魔工具都不收）", 8, 81, Ui.BAD, false);
+		} else if (preview.badDamaged() > 0) {
+			g.text(font, "耐久未满的物品不能回收（要全新耐久）", 8, 81, Ui.BAD, false);
+		} else if (preview.badNoPrice() > 0) {
+			g.text(font, "没有合成配方的物品不回收（药水/经验瓶等）", 8, 81, Ui.BAD, false);
 		} else {
 			g.text(font, "把物品放进 3×3 格子，可整批回收", 8, 81, Ui.INK_MUTED, false);
 		}
@@ -80,8 +83,8 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 
 		boolean hover1 = Ui.inside(mx, my, BTN1_X, BTN_Y, BTN_W, BTN_H);
 		boolean hover2 = Ui.inside(mx, my, BTN2_X, BTN_Y, BTN_W, BTN_H);
-		Ui.button(g, font, BTN1_X, BTN_Y, BTN_W, BTN_H, "溶解 1 个", hover1 && can, can);
-		Ui.button(g, font, BTN2_X, BTN_Y, BTN_W, BTN_H, "全部回收", hover2 && can, can);
+		Ui.button(g, font, BTN1_X, BTN_Y, BTN_W, BTN_H, "溶解 1 个", hover1, true);
+		Ui.button(g, font, BTN2_X, BTN_Y, BTN_W, BTN_H, "全部回收", hover2, true);
 	}
 
 	@Override
@@ -89,16 +92,13 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 		if (event.isLeftMouse()) {
 			double x = event.x();
 			double y = event.y();
+			// 不做客户端预判：一律发包，由服务端给出明确的成功/拒收原因，避免点了没反应
 			if (Ui.inside(x, y, leftPos + BTN1_X, topPos + BTN_Y, BTN_W, BTN_H)) {
-				if (Economy.previewDissolve(menu.inputStacks(), false, DissolverScreen::sellMilli).count() > 0) {
-					send(false);
-				}
+				send(false);
 				return true;
 			}
 			if (Ui.inside(x, y, leftPos + BTN2_X, topPos + BTN_Y, BTN_W, BTN_H)) {
-				if (Economy.previewDissolve(menu.inputStacks(), true, DissolverScreen::sellMilli).count() > 0) {
-					send(true);
-				}
+				send(true);
 				return true;
 			}
 		}

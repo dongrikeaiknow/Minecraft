@@ -724,8 +724,12 @@ public final class Economy {
 
 	// ---------- 溶解与购买 ----------
 
-	/** 溶解结算预览（客户端界面展示用）。 */
-	public record Preview(int copper, long lostMilli, long lostUnits, int count, int skipped) {
+	/** 溶解结算预览（客户端界面展示用）：按原因分列拒收数，好让界面说清为什么不能收。 */
+	public record Preview(int copper, long lostMilli, long lostUnits, int count,
+			int badEnchanted, int badDamaged, int badNoPrice) {
+		public int skipped() {
+			return badEnchanted + badDamaged + badNoPrice;
+		}
 	}
 
 	private record Plan(ItemStack stack, int count, boolean equiv) {
@@ -788,7 +792,7 @@ public final class Economy {
 			java.util.function.ToIntFunction<String> sellOf) {
 		Tally t = planDissolve(stacks, all, sellOf);
 		return new Preview(tallyCopper(t), t.totalMilli % MILLI, t.totalUnits % 9, t.count,
-				t.badEnchanted + t.badDamaged + t.badNoPrice);
+				t.badEnchanted, t.badDamaged, t.badNoPrice);
 	}
 
 	/**
