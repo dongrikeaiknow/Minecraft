@@ -376,6 +376,11 @@ public final class Builder {
 		return i == start || (i - start) % 8 == 0;
 	}
 
+	/**
+	 * A torch on a bridge or in a tunnel may only stand in the strip between the two tracks, where it powers
+	 * both rails at once. The outer edge is never used: every torch is kept one cell away from the other
+	 * line's rail (two cells from this rail), otherwise it is skipped.
+	 */
 	private static void placeSideTorch(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b,
 			Set<Long> railKeys, int cx, int cz, Sink sink) {
 		Direction left = along(track, i).getCounterClockWise();
@@ -383,6 +388,10 @@ public final class Builder {
 		for (Direction d : new Direction[] { left, right }) {
 			int x = b.x + d.getStepX();
 			int z = b.z + d.getStepZ();
+			// Only the middle strip: the cell just past the candidate must carry the other track's rail.
+			if (!hasRailColumn(b.x + d.getStepX() * 2, b.z + d.getStepZ() * 2)) {
+				continue;
+			}
 			if (!sink.inChunk(x, z) || hasRailColumn(x, z)) {
 				continue;
 			}
