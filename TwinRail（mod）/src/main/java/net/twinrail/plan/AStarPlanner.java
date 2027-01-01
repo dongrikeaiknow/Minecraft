@@ -17,13 +17,16 @@ public final class AStarPlanner {
 	public record Result(List<Point> corners, int explored) {
 	}
 
-	/** Cost knobs for a search; different parameter sets give different candidate routes. */
+	/**
+	 * Cost knobs for a search; different parameter sets give different candidate routes. One cell of land
+	 * costs {@code CELL} (16); a water cell costs {@code CELL + waterPenalty}: 48 = 3x land by default.
+	 */
 	public record Params(int turnPenalty, int waterPenalty, int heightDiffScale, int softPenalty) {
-		public static final Params STANDARD = new Params(TURN_PENALTY, 220, 4, 1500);
+		public static final Params STANDARD = new Params(TURN_PENALTY, 32, 4, 1500);
 		/** Fewer turns: heavy turn penalty so candidates favour long straight stretches. */
-		public static final Params STRAIGHT = new Params(900, 300, 6, 1500);
-		/** Shorter path: cheap turns and slopes, but strongly avoids water. */
-		public static final Params SHORT = new Params(120, 700, 2, 400);
+		public static final Params STRAIGHT = new Params(900, 40, 6, 1500);
+		/** Shorter path: cheap turns and slopes, slightly lighter water weight. */
+		public static final Params SHORT = new Params(120, 24, 2, 400);
 	}
 
 	private record State(int cx, int cz, int dir) {

@@ -62,6 +62,15 @@ public final class Builder {
 				}
 			}
 		}
+		// Pass 1.5: drop old side torches on bridges/tunnels (earlier versions put them on the outer edge,
+		// and old median torches sat on a different rhythm); Pass 3 places the current ones.
+		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (TrackBlock b : track) {
+				if (b.section == Section.BRIDGE || b.section == Section.TUNNEL) {
+					clearSideTorches(level, b, cx, cz, sink);
+				}
+			}
+		}
 		// Pass 2: foundations, cuts, bridges and tunnel lining.
 		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
 			for (int i = 0; i < track.size(); i++) {
@@ -132,6 +141,20 @@ public final class Builder {
 			return Direction.WEST;
 		}
 		return dz > 0 ? Direction.SOUTH : Direction.NORTH;
+	}
+
+	/** Removes redstone torches standing right beside a bridge/tunnel rail (old outer-edge or stale ones). */
+	private static void clearSideTorches(ServerLevel level, TrackBlock b, int cx, int cz, Sink sink) {
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			int x = b.x + d.getStepX();
+			int z = b.z + d.getStepZ();
+			if (!inChunk(x, z, cx, cz) || hasRailColumn(x, z)) {
+				continue;
+			}
+			if (level.getBlockState(new BlockPos(x, b.y, z)).is(Blocks.REDSTONE_TORCH)) {
+				sink.set(x, b.y, z, AIR);
+			}
+		}
 	}
 
 	private static void clearColumn(Sink sink, int x, int z, int y0, int y1) {
@@ -357,50 +380,41 @@ public final class Builder {
 					.setValue(BlockStateProperties.POWERED, true));
 		}
 		if (b.section == Section.BRIDGE || b.section == Section.TUNNEL) {
-			if (needsSideTorch(track, i)) {
-				placeSideTorch(level, track, i, b, railKeys, cx, cz, sink);
-			}
+			placeMedianTorch(level, track, i, b, cx, cz, sink);
 		} else {
 			placeHiddenTorch(level, b, cx, cz, sink);
 		}
 	}
 
-	private static boolean needsSideTorch(List<TrackBlock> track, int i) {
-		if (track.get(i).corner) {
-			return false;
-		}
-		int start = i;
-		while (start > 0 && !track.get(start - 1).corner) {
-			start--;
-		}
-		return i == start || (i - start) % 8 == 0;
-	}
-
 	/**
 	 * A torch on a bridge or in a tunnel may only stand in the strip between the two tracks, where it powers
-	 * both rails at once. The outer edge is never used: every torch is kept one cell away from the other
-	 * line's rail (two cells from this rail), otherwise it is skipped.
+	 * both rails at once. Positions follow the world coordinate (every 8 blocks along the track) so both
+	 * lines pick the same cells instead of alternating; the outer edge is never used, the cell just past the
+	 * candidate must carry the other track's rail.
 	 */
-	private static void placeSideTorch(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b,
-			Set<Long> railKeys, int cx, int cz, Sink sink) {
-		Direction left = along(track, i).getCounterClockWise();
-		Direction right = left.getOpposite();
-		for (Direction d : new Direction[] { left, right }) {
+	private static void placeMedianTorch(ServerLevel level, List<TrackBlock> track, int i, TrackBlock b,
+			int cx, int cz, Sink sink) {
+		Direction along = along(track, i);
+		Direction left = along.getCounterClockWise();
+		for (Direction d : new Direction[] { left, left.getOpposite() }) {
 			int x = b.x + d.getStepX();
 			int z = b.z + d.getStepZ();
-			// Only the middle strip: the cell just past the candidate must carry the other track's rail.
 			if (!hasRailColumn(b.x + d.getStepX() * 2, b.z + d.getStepZ() * 2)) {
 				continue;
 			}
+			int phase = along.getAxis() == Direction.Axis.X ? x : z;
+			if (Math.floorMod(phase, 8) != 0) {
+				return;
+			}
 			if (!sink.inChunk(x, z) || hasRailColumn(x, z)) {
-				continue;
+				return;
 			}
 			BlockPos pos = new BlockPos(x, b.y, z);
 			if (!level.getBlockState(pos).isAir()) {
-				continue;
+				return;
 			}
 			if (!solidSupport(level, x, b.y - 1, z, sink)) {
-				continue;
+				return;
 			}
 			sink.set(x, b.y, z, TORCH);
 			return;

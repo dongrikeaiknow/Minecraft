@@ -142,8 +142,9 @@ public final class RailActions {
 		}
 		McTerrain terrain = new McTerrain(level);
 		Set<Long> autoSoft = autoWaterCells(line, anchors, forbidden, soft, terrain);
+		// Water is priced by AStarPlanner's water penalty (~3x land), not as a soft-avoid cell: the automatic
+		// water scan stays only as a map hint. Player-marked soft cells keep their heavy penalty.
 		Set<Long> softAll = new HashSet<>(soft);
-		softAll.addAll(autoSoft);
 		Set<Long> extraBlocked = new HashSet<>();
 		List<Point> corners = null;
 		int explored = 0;
