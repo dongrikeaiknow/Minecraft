@@ -2,14 +2,11 @@ package net.twinrail.network;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -17,14 +14,12 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.material.MapColor;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.twinrail.TwinRail;
 import net.twinrail.client.ClientHooks;
 import net.twinrail.data.RailStore;
+import net.twinrail.data.TerrainStore;
 import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Geometry;
 import net.twinrail.plan.McTerrain;
@@ -49,7 +44,7 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 			(RegistryFriendlyByteBuf buf, MapStatePayload p) -> p.encode(buf), MapStatePayload::decode);
 
 	private static final int MAX_AUTO = 8000;
-	private static final int MAX_TERRAIN = 12000;
+	private static final int MAX_TERRAIN = 20000;
 	private static final int MAX_ALT_BLOCKS = 4000;
 
 	@Override
@@ -394,10 +389,23 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 				System.err.println("[twinrail] 备选路线展开失败，忽略备选显示: " + e);
 			}
 		}
-		// Satellite background (v4): map colors of already generated chunks only.
-		int[][] terrainFull = sameDim
-				? terrainColors(level, line, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()))
-				: new int[][] { new int[0], new int[0], new int[0], new int[0] };
+		// Satellite background (v4): map colors of all explored chunks (persistent cache, see TerrainStore).
+		int[][] terrainFull;
+		if (sameDim) {
+			TerrainStore.ensureBackfill(server, level);
+			List<Point> focusCorners = line.corners == null ? List.of() : line.corners;
+			int[] focusCx = new int[focusCorners.size() + 1];
+			int[] focusCz = new int[focusCorners.size() + 1];
+			focusCx[0] = AStarPlanner.cell(player.getBlockX());
+			focusCz[0] = AStarPlanner.cell(player.getBlockZ());
+			for (int i = 0; i < focusCorners.size(); i++) {
+				focusCx[i + 1] = AStarPlanner.cell(focusCorners.get(i).x);
+				focusCz[i + 1] = AStarPlanner.cell(focusCorners.get(i).z);
+			}
+			terrainFull = TerrainStore.paletteFor(dimension, MAX_TERRAIN, focusCx, focusCz);
+		} else {
+			terrainFull = new int[][] { new int[0], new int[0], new int[0], new int[0] };
+		}
 		int[] tPalette = terrainFull[3];
 		int[] tCx = terrainFull[0];
 		int[] tCz = terrainFull[1];
@@ -448,63 +456,13 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		PacketDistributor.sendToPlayer(player, payload);
 	}
 
-	/**
-	 * Map colors for the cells around the route and the player, reading only generated chunks (no chunk
-	 * generation). Returns {cx[], cz[], paletteIndex[], paletteArgb[]}.
-	 */
-	private static int[][] terrainColors(ServerLevel level, RailStore.LineData line, int playerCx, int playerCz) {
-		int minCx = playerCx - 24;
-		int maxCx = playerCx + 24;
-		int minCz = playerCz - 24;
-		int maxCz = playerCz + 24;
-		for (Point p : line.corners) {
-			int cx = AStarPlanner.cell(p.x);
-			int cz = AStarPlanner.cell(p.z);
-			minCx = Math.min(minCx, cx - 4);
-			maxCx = Math.max(maxCx, cx + 4);
-			minCz = Math.min(minCz, cz - 4);
-			maxCz = Math.max(maxCz, cz + 4);
-		}
-		Map<Integer, Integer> palette = new LinkedHashMap<>();
-		List<Integer> cellCx = new ArrayList<>();
-		List<Integer> cellCz = new ArrayList<>();
-		List<Integer> cellIdx = new ArrayList<>();
-		int budget = MAX_TERRAIN;
-		int minY = level.getMinY();
-		for (int cx = minCx; cx <= maxCx && budget > 0; cx++) {
-			for (int cz = minCz; cz <= maxCz && budget > 0; cz++) {
-				budget--;
-				LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
-				if (chunk == null) {
-					continue;
-				}
-				int x = cx * 16 + 8;
-				int z = cz * 16 + 8;
-				int y = chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-				if (y <= minY) {
-					continue;
-				}
-				BlockPos pos = new BlockPos(x, y, z);
-				MapColor color = chunk.getBlockState(pos).getMapColor(chunk, pos);
-				int argb = color.calculateARGBColor(MapColor.Brightness.NORMAL);
-				if (argb == 0) {
-					continue;
-				}
-				Integer idx = palette.get(argb);
-				if (idx == null) {
-					idx = palette.size();
-					palette.put(argb, idx);
-				}
-				cellCx.add(cx);
-				cellCz.add(cz);
-				cellIdx.add(idx);
+	/** Sends the updated map state to everyone in the dimension (e.g. after the terrain cache finished loading). */
+	public static void terrainUpdated(MinecraftServer server, String dimension) {
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			if (player.level().dimension().identifier().toString().equals(dimension)) {
+				send(player, "", true);
 			}
 		}
-		int[] paletteArr = new int[palette.size()];
-		for (Map.Entry<Integer, Integer> e : palette.entrySet()) {
-			paletteArr[e.getValue()] = e.getKey();
-		}
-		return new int[][] { toArray(cellCx), toArray(cellCz), toArray(cellIdx), paletteArr };
 	}
 
 	/** Sorted cell arrays from a key set (deltas in the encoder assume this order). */

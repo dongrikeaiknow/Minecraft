@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -18,6 +19,7 @@ import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -28,6 +30,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.twinrail.build.BuildService;
 import net.twinrail.command.RailCommands;
 import net.twinrail.data.RailStore;
+import net.twinrail.data.TerrainStore;
 import net.twinrail.item.PlannerItem;
 import net.twinrail.item.RailMapItem;
 import net.twinrail.network.LineRenamePayload;
@@ -67,6 +70,7 @@ public final class TwinRail {
 		bus.addListener(RegisterCommandsEvent.class, event -> RailCommands.register(event.getDispatcher()));
 		bus.addListener(ServerAboutToStartEvent.class, event -> {
 			state = RailStore.load(event.getServer());
+			TerrainStore.load(event.getServer());
 			// Lines drawn in pieces that touch end-to-end are one line: chain them when the world loads.
 			if (RailActions.autoChain(state) > 0) {
 				RailStore.save(event.getServer(), state);
@@ -79,8 +83,19 @@ public final class TwinRail {
 			if (state != null) {
 				RailStore.save(event.getServer(), state);
 			}
+			TerrainStore.save(event.getServer());
 		});
-		bus.addListener(ServerTickEvent.Post.class, event -> BuildService.tick(event.getServer()));
+		bus.addListener(ServerTickEvent.Post.class, event -> {
+			BuildService.tick(event.getServer());
+			TerrainStore.tick(event.getServer());
+		});
+		// Remember the surface color of every chunk the player explores (satellite map background).
+		bus.addListener(ChunkEvent.Load.class, event -> {
+			if (event.getLevel() instanceof ServerLevel level) {
+				LevelChunk chunk = event.getChunk();
+				TerrainStore.onChunkLoad(level, chunk);
+			}
+		});
 		bus.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
 			if (event.getEntity() instanceof ServerPlayer serverPlayer) {
 				// Sync forbidden cells so the world overlay shows them right after joining.

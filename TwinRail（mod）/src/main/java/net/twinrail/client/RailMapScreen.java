@@ -49,7 +49,7 @@ public final class RailMapScreen extends Screen {
 	/** Bottom edge of the last extra button row; the rename input goes below it. */
 	private int extraBottomY = ROW3_Y + 20;
 	private static final int BOTTOM_MARGIN = 34;
-	private static final double MIN_ZOOM = 4;
+	private static final double MIN_ZOOM = 1;
 	private static final double MAX_ZOOM = 28;
 	/** Colors for other lines on the map (by global line index), chosen to not clash with blue/cyan/green. */
 	private static final int[] LINE_COLORS = { 0xFFF97316, 0xFFC026D3, 0xFFEC4899, 0xFF94A3B8, 0xFFA16207,
@@ -834,7 +834,7 @@ public final class RailMapScreen extends Screen {
 		}
 
 		// Grid lines: every cell when zoomed in, coarser lines when zoomed far out.
-		int step = zoom >= 9 ? 1 : (zoom >= 5 ? 4 : 8);
+		int step = zoom >= 9 ? 1 : (zoom >= 5 ? 4 : (zoom >= 2 ? 8 : 16));
 		int gridColor = 0x28FFFFFF;
 		for (int cx = Math.floorDiv(cx0, step) * step; cx <= cx1; cx += step) {
 			int px = (int) Math.floor(ox + cx * zoom);
