@@ -67,15 +67,16 @@ public final class RailActions {
 			line.endZ = sz;
 			line.hasEnd = true;
 		}
+		boolean hadOld = line.corners != null && line.corners.size() >= 2;
 		line.dimension = dimension;
-		line.corners = new ArrayList<>();
-		line.summary = "";
-		line.materials = "";
+		// Keep corners/summary/materials so the old line stays drawn until the next plan overwrites them.
+		line.alternates = new ArrayList<>();
 		line.buildIndex = 0;
 		line.status = "IDLE";
 		RailStore.save(server, state);
 		String what = start ? "起点" : "终点";
-		return Result.ok("已设定" + what + "：(" + sx + ", " + sz + ")（落在 " + cx + "," + cz + " 号 16×16 格子的中心）");
+		return Result.ok("已设定" + what + "：(" + sx + ", " + sz + ")（落在 " + cx + "," + cz + " 号 16×16 格子的中心）"
+				+ (hadOld ? "；旧线路仍显示，重新规划后更新" : ""));
 	}
 
 	public static Result clearPos(MinecraftServer server) {
@@ -970,6 +971,9 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
+		if ("IDLE".equals(line.status)) {
+			return Result.fail("起终点或禁行区改过了，先重新规划再选备选路线");
+		}
 		if (idx == 0) {
 			return Result.ok("当前显示的就是主路线（候选 1）");
 		}
