@@ -34,6 +34,19 @@ public final class Geometry {
 		return out;
 	}
 
+	/** True when the route visits a block twice: a 180-degree fold retracing itself, or a path crossing itself. */
+	public static boolean selfOverlaps(List<Point> corners) {
+		List<Point> path = blocks(corners);
+		java.util.Set<Long> seen = new java.util.HashSet<>();
+		for (Point p : path) {
+			long key = ((long) p.x << 32) ^ (p.z & 0xFFFFFFFFL);
+			if (!seen.add(key)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Turns a block-by-block path into corner points (straight runs collapse to their ends). */
 	public static List<Point> cornersFromBlocks(List<Point> blocks) {
 		List<Point> out = new ArrayList<>();
@@ -96,6 +109,19 @@ public final class Geometry {
 			GridDir n1 = d1.left();
 			GridDir n2 = d2.left();
 			if (d1 == d2) {
+				continue;
+			}
+			if (d1.dx == -d2.dx && d1.dz == -d2.dz) {
+				// 180-degree turn: both offset segments sit on opposite sides of the same line; bridge straight
+				// across so the offset polyline stays axis-aligned instead of jumping diagonally.
+				Point before = new Point(p.x + n1.dx * offset, p.z + n1.dz * offset);
+				Point after = new Point(p.x + n2.dx * offset, p.z + n2.dz * offset);
+				if (!out.getLast().equals(before)) {
+					out.add(before);
+				}
+				if (!out.getLast().equals(after)) {
+					out.add(after);
+				}
 				continue;
 			}
 			// Line A + t*d1 and line B + u*d2; with perpendicular cardinal directions, t = (B-A).d1.

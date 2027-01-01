@@ -175,6 +175,10 @@ public final class RailActions {
 				}
 				return Result.fail("禁行区把线路挡住了，擦掉一部分禁行区再试");
 			}
+			if (Geometry.selfOverlaps(joined)) {
+				return Result.fail("线路会原路折返或与自己重叠（常见原因：起点和终点标在同一格，或途经点让线路折了回去），"
+						+ "双线没法这样修；把起点、终点或途经点挪开一格再规划");
+			}
 			Set<Long> touches = corridorCells(joined);
 			touches.retainAll(forbidden);
 			touches.removeAll(extraBlocked);
@@ -215,6 +219,15 @@ public final class RailActions {
 				route = joined;
 			}
 		}
+		boolean refusedLink = false;
+		if ((linkBefore != null || linkAfter != null) && Geometry.selfOverlaps(route)) {
+			// Joining would make the line run back over itself (e.g. the other line doubles back along this
+			// one): keep the lines apart instead of producing an untrackable doubled route.
+			linkBefore = null;
+			linkAfter = null;
+			route = new ArrayList<>(corners);
+			refusedLink = true;
+		}
 		final RailStore.LineData before = linkBefore;
 		final RailStore.LineData after = linkAfter;
 		LinePlan plan = LinePlan.compute(route, terrain);
@@ -246,6 +259,9 @@ public final class RailActions {
 				}
 				alt = joined;
 			}
+			if (Geometry.selfOverlaps(alt)) {
+				continue;
+			}
 			if (!alt.equals(route) && !containsRoute(alternates, alt)) {
 				alternates.add(alt);
 			}
@@ -274,8 +290,9 @@ public final class RailActions {
 		String diff = oldCorners.size() < 2 ? "" : "；" + describeDiff(oldCorners, corners);
 		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
+		String linkNote = refusedLink ? "；端点虽然接着别的线，但接上会折返重叠，所以保持为两条线" : "";
 		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
-				+ corners.size() + " 个）" + diff + alt + staleNote + "。" + line.materials
+				+ corners.size() + " 个）" + diff + alt + staleNote + linkNote + "。" + line.materials
 				+ adjacentTailHint(state, line, dimension));
 	}
 
@@ -511,7 +528,7 @@ public final class RailActions {
 						continue;
 					}
 					List<Point> route = concatRoutes(a.corners, b.corners);
-					if (route == null) {
+					if (route == null || Geometry.selfOverlaps(route)) {
 						continue;
 					}
 					String dim = a.dimension == null || a.dimension.isEmpty() ? b.dimension : a.dimension;
@@ -1326,7 +1343,9 @@ public final class RailActions {
 			if (hard.contains(key)) {
 				continue;
 			}
-			if (line.soft.add(RailStore.cellText(cx, cz))) {
+			String text = RailStore.cellText(cx, cz);
+			if (!line.soft.contains(text)) {
+				line.soft.add(text);
 				added++;
 			}
 		}

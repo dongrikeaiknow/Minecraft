@@ -270,6 +270,13 @@ public final class PlanSelfTest {
 		st5.lines.add(line("1 号线", new Point(8, 8), new Point(40, 8)));
 		st5.lines.add(line("2 号线", new Point(40, 8), new Point(8, 8)));
 		assertTrue(RailActions.autoChain(st5) == 0 && st5.lines.size() == 2, "both ends shared: no merge");
+		// Out-and-back (U-turn) route: flagged as self-overlapping, and its offset stays axis-aligned.
+		List<Point> uturn = List.of(new Point(8, 8), new Point(8, 40), new Point(8, 8));
+		assertTrue(Geometry.selfOverlaps(uturn), "out-and-back route detected as self overlap");
+		assertTrue(!Geometry.selfOverlaps(path), "normal route is not self overlapping");
+		List<Point> uturnLeft = Geometry.offsetLeft(uturn, 2);
+		assertTrue(uturnLeft.size() >= 2 && !Geometry.blocks(uturnLeft).isEmpty(),
+				"offset of a U-turn stays orthogonal: " + uturnLeft);
 		System.out.println("chain/split ok");
 	}
 

@@ -99,7 +99,10 @@ public final class RailStore {
 
 		public LineData activeLine() {
 			while (lines.size() <= active) {
-				lines.add(new LineData());
+				LineData fresh = new LineData();
+				// Never leave a line without its default code (shows as "1 号线", "2 号线", ...).
+				fresh.code = nextCode(this);
+				lines.add(fresh);
 			}
 			return lines.get(active);
 		}
@@ -234,11 +237,39 @@ public final class RailStore {
 						}
 					}
 				}
+				if (line.code.isBlank()) {
+					line.code = nextCode(state); // safety net: every line always carries a default number
+				}
 				line.name = null;
+				dedupe(line.forbidden);
+				dedupe(line.soft);
+				dedupe(line.waypoints);
+				dedupe(line.switches);
+				dedupe(line.built);
 			}
 			return state;
 		} catch (Exception e) {
+			System.err.println("[twinrail] 读取 state.json 失败，本次状态按空存档处理（旧文件未被改动）: " + e);
+			e.printStackTrace();
 			return new State();
+		}
+	}
+
+	/** Removes duplicate entries in place, keeping the first occurrence. */
+	private static void dedupe(List<String> list) {
+		if (list.size() < 2) {
+			return;
+		}
+		java.util.Set<String> seen = new java.util.HashSet<>();
+		List<String> out = new ArrayList<>(list.size());
+		for (String s : list) {
+			if (seen.add(s)) {
+				out.add(s);
+			}
+		}
+		if (out.size() != list.size()) {
+			list.clear();
+			list.addAll(out);
 		}
 	}
 

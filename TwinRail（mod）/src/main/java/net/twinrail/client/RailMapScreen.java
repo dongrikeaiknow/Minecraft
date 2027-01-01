@@ -967,8 +967,92 @@ public final class RailMapScreen extends Screen {
 			frame(g, x0, y0, x1, y1, 0xCCFFFFFF);
 		}
 
+		// Line name labels (active line and other lines), drawn on top so each route is identifiable.
+		drawLineLabels(g);
+
 		// Viewport frame.
 		frame(g, l, t, r, b, 0xFF5A6B7C);
+	}
+
+	/** Line name labels drawn on the map: one chip per line (active plus every other drawn line). */
+	private void drawLineLabels(GuiGraphicsExtractor g) {
+		List<int[]> placed = new ArrayList<>();
+		if (state != null && forward.size() >= 2) {
+			drawLineChip(g, state.name(), forward, 0xFF3B82F6, placed);
+		}
+		for (int i = 0; i < otherFwd.size(); i++) {
+			if (otherFwd.get(i).size() < 2) {
+				continue;
+			}
+			int idx = otherIdxList.get(i);
+			String name = state != null && idx >= 0 && idx < state.lineNames().length ? state.lineNames()[idx] : "";
+			if (name.isEmpty()) {
+				continue;
+			}
+			drawLineChip(g, name, otherFwd.get(i), LINE_COLORS[Math.floorMod(idx, LINE_COLORS.length)], placed);
+		}
+	}
+
+	/**
+	 * Draws a small name chip near the middle of a line's visible stretch, nudging it until it covers neither
+	 * another chip nor leaves the viewport.
+	 */
+	private void drawLineChip(GuiGraphicsExtractor g, String name, List<Point> blocks, int color,
+			List<int[]> placed) {
+		if (name == null || name.isEmpty() || blocks.isEmpty()) {
+			return;
+		}
+		double scale = zoom / 16.0;
+		int pad = 6;
+		int chipW = font.width(name) + pad + 4;
+		int chipH = 11;
+		int l = vx0();
+		int t = vy0();
+		int r = vx1();
+		int b = vy1();
+		double[] fractions = { 0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9 };
+		int[] dyShifts = { -chipH / 2, -chipH / 2 - 13, -chipH / 2 + 13 };
+		int fallbackX = -1;
+		int fallbackY = -1;
+		for (double f : fractions) {
+			Point p = blocks.get(Math.min(blocks.size() - 1, (int) (blocks.size() * f)));
+			int px = (int) Math.round(originX() + (p.x + 0.5) * scale);
+			int py = (int) Math.round(originY() + (p.z + 0.5) * scale);
+			if (px < l || px > r || py < t || py > b) {
+				continue;
+			}
+			for (int dy : dyShifts) {
+				int x = Math.max(l + 2, Math.min(r - chipW - 2, px - chipW / 2));
+				int y = Math.max(t + 2, Math.min(b - chipH - 2, py + dy));
+				if (fallbackX < 0) {
+					fallbackX = x;
+					fallbackY = y;
+				}
+				boolean hits = false;
+				for (int[] q : placed) {
+					if (x < q[0] + q[2] + 2 && x + chipW + 2 > q[0] && y < q[1] + q[3] + 2 && y + chipH + 2 > q[1]) {
+						hits = true;
+						break;
+					}
+				}
+				if (!hits) {
+					placed.add(new int[] { x, y, chipW, chipH });
+					paintLineChip(g, name, x, y, chipW, chipH, color);
+					return;
+				}
+			}
+		}
+		if (fallbackX >= 0) {
+			placed.add(new int[] { fallbackX, fallbackY, chipW, chipH });
+			paintLineChip(g, name, fallbackX, fallbackY, chipW, chipH, color);
+		}
+	}
+
+	private void paintLineChip(GuiGraphicsExtractor g, String name, int x, int y, int w, int h, int color) {
+		g.fill(x, y, x + w, y + h, 0xE6121A24);
+		g.fill(x, y, x + 3, y + h, color);
+		frame(g, x, y, x + w, y + h, color);
+		g.text(font, name, x + 6, y + 1, 0xFFF1F5F9);
 	}
 
 	private void drawCellMarker(GuiGraphicsExtractor g, int cx, int cz, int border, int fill) {
