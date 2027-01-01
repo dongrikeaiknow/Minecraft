@@ -1,0 +1,204 @@
+package net.twinrail;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import net.twinrail.plan.AStarPlanner;
+import net.twinrail.plan.Column;
+import net.twinrail.plan.ColumnSource;
+import net.twinrail.plan.Geometry;
+import net.twinrail.plan.HeightPlanner;
+import net.twinrail.plan.LinePlan;
+import net.twinrail.plan.Point;
+
+/** Plain-Java checks for the pure planning code; no Minecraft needed. */
+public final class PlanSelfTest {
+	public static void main(String[] args) {
+		flatTerrain();
+		hillAndWater();
+		pairedHeights();
+		forbiddenDetour();
+		rampRules();
+		System.out.println("PlanSelfTest OK");
+	}
+
+	private static void flatTerrain() {
+		ColumnSource flat = (x, z) -> new Column(64, Column.DRY);
+		AStarPlanner.Result r = AStarPlanner.plan(0, 0, 8, 0, flat);
+		assertTrue(r != null, "flat route found");
+		assertTrue(r.corners().size() == 2, "straight route has 2 corners: " + r.corners());
+		List<Point> blocks = Geometry.blocks(r.corners());
+		assertTrue(blocks.size() == 129, "129 blocks for 8 cells inclusive, got " + blocks.size());
+		List<Point> revCorners = Geometry.offsetLeft(r.corners(), 2);
+		assertTrue(revCorners.size() == 2, "reverse corners " + revCorners);
+		assertTrue(revCorners.getFirst().z() == blocks.getFirst().z() - 2, "left of east is north (z-2): " + revCorners);
+		LinePlan plan = LinePlan.compute(r.corners(), flat);
+		assertTrue(plan != null, "flat plan");
+		assertTrue(plan.stats.bridge * 2 > plan.forward.size(),
+				"most of the flat line is an elevated bridge: " + plan.stats.summary());
+		int deck = 64 + HeightPlanner.CLEARANCE;
+		assertTrue(plan.forward.getFirst().y == deck && plan.forward.getLast().y == deck,
+				"line starts and ends on the viaduct, got " + plan.forward.getFirst().y + " / " + plan.forward.getLast().y);
+		assertTrue(plan.reverse.getFirst().y == deck && plan.reverse.getLast().y == deck,
+				"reverse also starts and ends on the viaduct");
+		assertTrue(plan.stats.flat == 0 && plan.stats.fill == 0, "no ground section at all: " + plan.stats.summary());
+		int maxY = 0;
+		for (LinePlan.TrackBlock b : plan.forward) {
+			maxY = Math.max(maxY, b.y);
+		}
+		assertTrue(maxY == 64 + HeightPlanner.CLEARANCE, "deck sits CLEARANCE above flat ground, got " + maxY);
+		for (LinePlan.TrackBlock b : plan.reverse) {
+			assertTrue(b.y <= 64 + HeightPlanner.CLEARANCE, "reverse never above the deck height");
+		}
+		System.out.println("flat: " + plan.stats.summary() + " revStart=" + plan.reverse.getFirst().x + "," + plan.reverse.getFirst().z);
+	}
+
+	private static void hillAndWater() {
+		ColumnSource terrain = (x, z) -> {
+			if (x >= 40 && x <= 56) {
+				return new Column(72, Column.DRY); // small hill
+			}
+			if (x >= 100 && x <= 120) {
+				return new Column(56, 62); // water
+			}
+			return new Column(64, Column.DRY);
+		};
+		AStarPlanner.Result r = AStarPlanner.plan(0, 0, 10, 0, terrain);
+		assertTrue(r != null, "terrain route found");
+		LinePlan plan = LinePlan.compute(r.corners(), terrain);
+		assertTrue(plan != null, "terrain plan");
+		System.out.println("terrain: " + plan.stats.summary());
+		// water columns must never have rail at or below water surface (62)
+		for (LinePlan.TrackBlock b : plan.forward) {
+			Column c = terrain.column(b.x, b.z);
+			if (c.hasWater()) {
+				assertTrue(b.y > c.water(), "rail above water at x=" + b.x + " y=" + b.y);
+				assertTrue(b.section == net.twinrail.plan.Section.BRIDGE || b.section == net.twinrail.plan.Section.TUNNEL,
+						"water is bridge/tunnel");
+			}
+		}
+		// no ramp at corners
+		for (int i = 1; i < plan.forward.size(); i++) {
+			LinePlan.TrackBlock a = plan.forward.get(i - 1);
+			LinePlan.TrackBlock b = plan.forward.get(i);
+			assertTrue(Math.abs(b.y - a.y) <= 1, "height step <= 1 at " + i);
+			if (b.y != a.y) {
+				assertTrue(!a.nearCorner && !b.nearCorner, "ramp near corner at " + i);
+			}
+		}
+		for (int i = 0; i < plan.forward.size(); i++) {
+			assertTrue(plan.reverse.get(i).y == plan.forward.get(i).y,
+					"both tracks share one height at index " + i + ": " + plan.forward.get(i).y + " vs "
+							+ plan.reverse.get(i).y);
+		}
+		// reverse differs by offset 2
+		List<Point> f = Geometry.blocks(plan.forwardCorners);
+		List<Point> rev = Geometry.blocks(plan.reverseCorners);
+		assertTrue(rev.size() == f.size(), "same length on straight route, f=" + f.size() + " rev=" + rev.size());
+		for (int i = 0; i < f.size(); i++) {
+			assertTrue(rev.get(i).z == f.get(i).z - 2, "reverse offset -2 in z at " + i);
+		}
+	}
+
+	private static void pairedHeights() {
+		// L-shaped route; a raised strip sits only under the forward line (z >= 7), the reverse line (z = 6)
+		// runs on lower ground. Both lines must still share one profile.
+		ColumnSource terrain = (x, z) -> {
+			if (x >= 32 && x <= 44 && z >= 7 && z <= 10) {
+				return new Column(69, Column.DRY);
+			}
+			return new Column(64, Column.DRY);
+		};
+		List<Point> corners = List.of(new Point(8, 8), new Point(48, 8), new Point(48, 24));
+		LinePlan plan = LinePlan.compute(corners, terrain);
+		assertTrue(plan != null, "L route plan");
+		int lifted = 0;
+		for (LinePlan.TrackBlock b : plan.forward) {
+			if (b.x >= 32 && b.x <= 44) {
+				assertTrue(b.y >= 69, "forward never cuts into the raised strip at x=" + b.x + " y=" + b.y);
+				if (b.y >= 69 + HeightPlanner.CLEARANCE) {
+					lifted++;
+				}
+			}
+			assertTrue(b.y >= b.groundY, "forward never below ground at " + b.x + "," + b.z + " y=" + b.y);
+		}
+		assertTrue(lifted > 0, "forward climbs over the raised strip");
+		for (LinePlan.TrackBlock r : plan.reverse) {
+			int best = Integer.MAX_VALUE;
+			int fy = Integer.MIN_VALUE;
+			for (LinePlan.TrackBlock fb : plan.forward) {
+				int d = Math.abs(fb.x - r.x) + Math.abs(fb.z - r.z);
+				if (d < best) {
+					best = d;
+					fy = fb.y;
+				}
+			}
+			assertTrue(best <= 4, "reverse block has a forward partner nearby at " + r.x + "," + r.z + " d=" + best);
+			assertTrue(r.y == fy, "reverse matches its forward partner height at " + r.x + "," + r.z + " r=" + r.y
+					+ " f=" + fy);
+			assertTrue(r.y >= r.groundY, "reverse never below ground at " + r.x + "," + r.z + " y=" + r.y);
+		}
+		System.out.println("paired: " + plan.stats.summary() + " forward=" + plan.forward.size() + " reverse="
+				+ plan.reverse.size());
+	}
+
+	private static void forbiddenDetour() {
+		// A single forbidden cell sits right on the straight line; the route must go around it and never enter it.
+		ColumnSource terrain = (x, z) -> new Column(64, Column.DRY);
+		Set<Long> forbidden = Set.of(((long) 5 << 32) ^ 0L);
+		AStarPlanner.Result route = AStarPlanner.plan(0, 0, 10, 0, terrain,
+				(cx, cz) -> forbidden.contains(((long) cx << 32) ^ (cz & 0xFFFFFFFFL)));
+		assertTrue(route != null, "route around a forbidden cell");
+		int visits = 0;
+		for (Point p : Geometry.blocks(route.corners())) {
+			int cx = AStarPlanner.cell(p.x);
+			int cz = AStarPlanner.cell(p.z);
+			assertTrue(!(cx == 5 && cz == 0), "route avoids the forbidden cell at " + p);
+			if (cx == 5) {
+				visits++;
+			}
+		}
+		assertTrue(visits > 0, "route passes next to the forbidden cell");
+		// With the whole middle column forbidden there is no path inside the search bounds.
+		AStarPlanner.Result blocked = AStarPlanner.plan(0, 0, 10, 0, terrain, (cx, cz) -> cx == 5);
+		assertTrue(blocked == null, "a full forbidden column blocks the route");
+		System.out.println("forbidden: detour corners=" + route.corners().size());
+	}
+
+	private static void rampRules() {
+		// gentle slope: ground rises 1 block every 2 blocks over 20 blocks, then flat
+		int n = 60;
+		int[] g = new int[n];
+		int[] w = new int[n];
+		boolean[] c = new boolean[n];
+		for (int i = 0; i < n; i++) {
+			g[i] = 64 + Math.max(0, Math.min(10, (i - 15)));
+			w[i] = Column.DRY;
+		}
+		int[] y = HeightPlanner.plan(g, w, c, g[0], g[n - 1], 5);
+		assertTrue(y != null, "ramp plan");
+		int ramps = 0;
+		int run = 0;
+		for (int i = 1; i < n; i++) {
+			int d = y[i] - y[i - 1];
+			assertTrue(Math.abs(d) <= 1, "step <=1");
+			if (d != 0) {
+				run++;
+				ramps++;
+				assertTrue(run <= HeightPlanner.MAX_RAMP, "ramp <=8");
+			} else {
+				run = 0;
+			}
+		}
+		assertTrue(ramps > 0, "climbed the slope");
+		assertTrue(y[0] == g[0] && y[n - 1] == g[n - 1], "ends on ground");
+		System.out.println("ramps: track from y=" + y[0] + " to " + y[n - 1] + " ramps=" + ramps);
+	}
+
+	private static void assertTrue(boolean cond, String msg) {
+		if (!cond) {
+			throw new AssertionError(msg);
+		}
+	}
+}

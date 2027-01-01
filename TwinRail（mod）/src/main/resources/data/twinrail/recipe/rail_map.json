@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "P": "minecraft:paper",
+    "M": "minecraft:map"
+  },
+  "pattern": [
+    " P ",
+    "PMP",
+    " P "
+  ],
+  "result": {
+    "id": "twinrail:rail_map"
+  }
+}

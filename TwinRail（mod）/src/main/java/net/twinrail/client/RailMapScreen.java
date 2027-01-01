@@ -1,0 +1,1163 @@
+package net.twinrail.client;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.twinrail.network.LineRenamePayload;
+import net.twinrail.network.MapActionPayload;
+import net.twinrail.network.MapStatePayload;
+import net.twinrail.plan.Geometry;
+import net.twinrail.plan.LinePlan;
+import net.twinrail.plan.Point;
+
+/**
+ * Full-screen planning map: 16x16 grid, pan and zoom, click to set start/end/forbidden cells, and buttons for
+ * plan, build, pause/resume, undo. The server keeps the state; this screen just renders the last snapshot.
+ */
+public final class RailMapScreen extends Screen {
+	public static RailMapScreen current;
+
+	private static final int MODE_PAN = 0;
+	private static final int MODE_START = 1;
+	private static final int MODE_END = 2;
+	private static final int MODE_FORBID = 3;
+	private static final int MODE_ERASE = 4;
+	private static final int MODE_SWITCH = 5;
+	private static final int MODE_WAYPOINT = 6;
+	private static final int MODE_SOFT = 7;
+	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避" };
+	private static final int MODE_Y = 6;
+	private static final int ACTION_Y = 28;
+	private static final int EXTRA_Y = 50;
+	private static final int TOP = 76;
+	/** Actual top of the map area; moves down when the second button row wraps. */
+	private int mapTop = TOP;
+	/** Bottom edge of the last extra button row; the rename input goes below it. */
+	private int extraBottomY = EXTRA_Y + 20;
+	private static final int BOTTOM_MARGIN = 34;
+	private static final double MIN_ZOOM = 4;
+	private static final double MAX_ZOOM = 28;
+
+	private MapStatePayload state;
+	private final Set<Long> forbidden = new HashSet<>();
+	private final Set<Long> built = new HashSet<>();
+	private final Set<Long> switchCells = new HashSet<>();
+	private final Set<Long> soft = new HashSet<>();
+	private final Set<Long> autoSoft = new HashSet<>();
+	private final List<int[]> waypoints = new ArrayList<>();
+	private final Map<Long, Integer> swRes = new HashMap<>();
+	private List<Point> alt1 = List.of();
+	private List<Point> alt2 = List.of();
+	private final Map<Long, Integer> terrain = new HashMap<>();
+	private List<Point> forward = List.of();
+	private List<Point> reverse = List.of();
+	private double camX;
+	private double camZ;
+	private double zoom = 8;
+	private boolean centered;
+	private boolean framed;
+	private int shownLine = -1;
+	private int mode = MODE_START;
+	private String message = "";
+	private boolean messageOk = true;
+
+	private boolean dragging;
+	private boolean panning;
+	private double lastMouseX;
+	private double lastMouseY;
+	private long lastPaintCell = Long.MIN_VALUE;
+	private final Button[] modeButtons = new Button[MODE_LABELS.length];
+	private boolean renameOpen;
+	private boolean directoryOpen;
+	private final List<Button> directoryButtons = new ArrayList<>();
+	private int panelX;
+	private int panelY;
+	private int panelW;
+	private int panelH;
+	private EditBox renameBox;
+	private Button renameConfirm;
+	private Button renameCancel;
+	private boolean coordOpen;
+	private EditBox coordBox;
+	private Button coordStart;
+	private Button coordEnd;
+	private Button coordCancel;
+
+	public RailMapScreen() {
+		super(Component.literal("TwinRail 规划图"));
+	}
+
+	@Override
+	protected void init() {
+		current = this;
+		clearWidgets();
+		renameOpen = false;
+		renameBox = null;
+		directoryOpen = false;
+		directoryButtons.clear();
+		renameConfirm = null;
+		renameCancel = null;
+		coordOpen = false;
+		coordBox = null;
+		coordStart = null;
+		coordEnd = null;
+		coordCancel = null;
+		modeButtons[0] = addButton("平移", MODE_PAN);
+		modeButtons[1] = addButton("起点", MODE_START);
+		modeButtons[2] = addButton("终点", MODE_END);
+		modeButtons[3] = addButton("禁行", MODE_FORBID);
+		modeButtons[4] = addButton("擦除", MODE_ERASE);
+		modeButtons[5] = addButton("道岔", MODE_SWITCH);
+		modeButtons[6] = addButton("途经", MODE_WAYPOINT);
+		modeButtons[7] = addButton("软避", MODE_SOFT);
+		layoutModeButtons();
+		layoutActionButtons();
+		layoutExtraButtons();
+		updateModeButtons();
+		if (state != null && !centered) {
+			recenterOnPlayer();
+		}
+	}
+
+	@Override
+	public void removed() {
+		if (current == this) {
+			current = null;
+		}
+	}
+
+	@Override
+	public boolean isPauseScreen() {
+		return false;
+	}
+
+	private Button addButton(String label, int mode) {
+		Button b = Button.builder(Component.literal(label), button -> setMode(mode))
+				.bounds(0, MODE_Y, 50, 20).build();
+		addRenderableWidget(b);
+		return b;
+	}
+
+	private void setMode(int newMode) {
+		mode = newMode;
+		updateModeButtons();
+	}
+
+	private void updateModeButtons() {
+		for (int i = 0; i < modeButtons.length; i++) {
+			if (modeButtons[i] != null) {
+				modeButtons[i].setMessage(Component.literal((mode == i ? "▶ " : "") + MODE_LABELS[i]));
+			}
+		}
+	}
+
+	private void layoutModeButtons() {
+		int gap = 3;
+		int count = modeButtons.length;
+		int bw = Math.min(80, (width - 16 - gap * (count - 1)) / count);
+		int total = bw * count + gap * (count - 1);
+		int x = (width - total) / 2;
+		for (Button b : modeButtons) {
+			if (b != null) {
+				b.setX(x);
+				b.setWidth(bw);
+				x += bw + gap;
+			}
+		}
+	}
+
+	private void layoutActionButtons() {
+		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "清空禁行", "清空起终点", "回到我", "刷新" };
+		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO,
+				MapActionPayload.CLEAR_FORBID, MapActionPayload.CLEAR_POS, -2, MapActionPayload.REFRESH };
+		int gap = 3;
+		int count = labels.length;
+		int bw = Math.min(90, (width - 16 - gap * (count - 1)) / count);
+		int total = bw * count + gap * (count - 1);
+		int x = (width - total) / 2;
+		for (int i = 0; i < count; i++) {
+			final int action = actions[i];
+			Button b = Button.builder(Component.literal(labels[i]), button -> onAction(action))
+					.bounds(x, ACTION_Y, bw, 20).build();
+			addRenderableWidget(b);
+			x += bw + gap;
+		}
+	}
+
+	/** Second action row: switch lines and mark a 3x3 / 5x5 square of forbidden cells around the player. */
+	/** Lays out the second button row; wraps onto further rows when the window is too narrow. */
+	private void layoutExtraButtons() {
+		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录" };
+		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4 };
+		int[] widths = { 96, 96, 60 };
+		int gap = 4;
+		int maxX = width - 8;
+		int rowStart = 0;
+		int y = EXTRA_Y;
+		int rows = 0;
+		while (rowStart < labels.length) {
+			int end = rowStart;
+			int rowW = 0;
+			while (end < labels.length) {
+				int w = widths[end] + (end > rowStart ? gap : 0);
+				if (end > rowStart && rowW + w > maxX) {
+					break;
+				}
+				rowW += w;
+				end++;
+			}
+			int x = (width - rowW) / 2;
+			for (int k = rowStart; k < end; k++) {
+				final int action = actions[k];
+				Button b = Button.builder(Component.literal(labels[k]), button -> onAction(action))
+						.bounds(x, y, widths[k], 20).build();
+				addRenderableWidget(b);
+				x += widths[k] + gap;
+			}
+			rowStart = end;
+			y += 22;
+			rows++;
+		}
+		extraBottomY = y - 22 + 20;
+		mapTop = TOP + (rows - 1) * 22;
+	}
+
+	private void onAction(int action) {
+		if (action == -2) {
+			recenterOnPlayer();
+			return;
+		}
+		if (action == -3) {
+			openRename();
+			return;
+		}
+		if (action == -4) {
+			if (directoryOpen) {
+				closeDirectory();
+			} else {
+				openDirectory();
+			}
+			return;
+		}
+		if (action == -1) {
+			String status = state == null ? "" : state.status();
+			if ("BUILDING".equals(status)) {
+				send(MapActionPayload.PAUSE, 0, 0);
+			} else if ("STOPPED".equals(status)) {
+				send(MapActionPayload.RESUME, 0, 0);
+			} else {
+				this.message = "现在没有可暂停或继续的施工";
+				this.messageOk = false;
+			}
+			return;
+		}
+		send(action, 0, 0);
+	}
+
+	private void send(int action, int cx, int cz) {
+		ClientPacketDistributor.sendToServer(new MapActionPayload(action, cx, cz));
+	}
+
+	/** Opens the directory panel: rename and the rarer forbid helpers live here, common buttons stay outside. */
+	private void openDirectory() {
+		if (renameOpen) {
+			closeRename(false);
+		}
+		if (coordOpen) {
+			closeCoord(false);
+		}
+		closeDirectory();
+		directoryOpen = true;
+		List<Object[]> items = new ArrayList<>();
+		items.add(new Object[] { "✏ 改名当前线路", 0, 0 });
+		items.add(new Object[] { "⌨ 坐标设起终点", 1, 0 });
+		items.add(new Object[] { "以我为中心 3×3 禁行", 2, 1 });
+		items.add(new Object[] { "以我为中心 5×5 禁行", 2, 2 });
+		items.add(new Object[] { "把范围内水面标为软避让", 3, 0 });
+		items.add(new Object[] { "清空途经点", 4, 0 });
+		items.add(new Object[] { "清空软避让", 5, 0 });
+		int candidates = state == null ? 0
+				: (state.alt1X().length > 0 ? 1 : 0) + (state.alt2X().length > 0 ? 1 : 0);
+		for (int i = 0; i <= candidates; i++) {
+			items.add(new Object[] { i == 0 ? "候选 1（当前主路线）" : "候选 " + (i + 1), 6, i });
+		}
+		items.add(new Object[] { "关闭", 7, 0 });
+		int w = 200;
+		panelW = w + 24;
+		panelX = (width - panelW) / 2;
+		panelY = EXTRA_Y + 24;
+		int y = panelY + 8;
+		for (Object[] item : items) {
+			final int type = (int) item[1];
+			final int arg = (int) item[2];
+			Button b = Button.builder(Component.literal((String) item[0]), button -> onDirectoryAction(type, arg))
+					.bounds((width - w) / 2, y, w, 20).build();
+			directoryButtons.add(b);
+			addRenderableWidget(b);
+			y += 22;
+		}
+		panelH = y - panelY + 4;
+	}
+
+	private void onDirectoryAction(int type, int arg) {
+		switch (type) {
+			case 0 -> {
+				closeDirectory();
+				openRename();
+			}
+			case 1 -> {
+				closeDirectory();
+				openCoordInput();
+			}
+			case 2 -> send(arg == 1 ? MapActionPayload.FORBID_3X3 : MapActionPayload.FORBID_5X5, 0, 0);
+			case 3 -> send(MapActionPayload.WATER_SOFT, 0, 0);
+			case 4 -> send(MapActionPayload.CLEAR_WAYPOINTS, 0, 0);
+			case 5 -> send(MapActionPayload.CLEAR_SOFT, 0, 0);
+			case 6 -> send(MapActionPayload.SELECT_ROUTE, arg, 0);
+			default -> closeDirectory();
+		}
+	}
+
+	private void closeDirectory() {
+		directoryOpen = false;
+		for (Button b : directoryButtons) {
+			removeWidget(b);
+		}
+		directoryButtons.clear();
+	}
+
+	/** Opens the rename input row: an edit box plus confirm and cancel buttons. */
+	private void openRename() {
+		closeRename(false);
+		closeDirectory();
+		closeCoord(false);
+		renameOpen = true;
+		int boxW = 200;
+		int btnW = 46;
+		int total = boxW + 4 + btnW + 4 + btnW;
+		int x = (width - total) / 2;
+		int y = extraBottomY + 22;
+		renameBox = new EditBox(font, x, y, boxW, 18, Component.literal("线路名字"));
+		renameBox.setMaxLength(24);
+		renameBox.setValue(state != null ? state.name() : "");
+		addRenderableWidget(renameBox);
+		renameConfirm = Button.builder(Component.literal("确认"), b -> closeRename(true))
+				.bounds(x + boxW + 4, y, btnW, 18).build();
+		addRenderableWidget(renameConfirm);
+		renameCancel = Button.builder(Component.literal("取消"), b -> closeRename(false))
+				.bounds(x + boxW + 8 + btnW, y, btnW, 18).build();
+		addRenderableWidget(renameCancel);
+		setFocused(renameBox);
+		renameBox.setFocused(true);
+	}
+
+	/** Opens the coordinate input row: type "x z" in block coordinates, Enter sets the start. */
+	private void openCoordInput() {
+		closeCoord(false);
+		coordOpen = true;
+		int boxW = 160;
+		int btnW = 60;
+		int total = boxW + 4 + btnW + 4 + btnW + 4 + 46;
+		int x = (width - total) / 2;
+		int y = extraBottomY + 22;
+		coordBox = new EditBox(font, x, y, boxW, 18, Component.literal("x z"));
+		coordBox.setMaxLength(32);
+		coordBox.setHint(Component.literal("例: 1024 -352"));
+		addRenderableWidget(coordBox);
+		coordStart = Button.builder(Component.literal("设起点"), b -> sendCoord(true))
+				.bounds(x + boxW + 4, y, btnW, 18).build();
+		addRenderableWidget(coordStart);
+		coordEnd = Button.builder(Component.literal("设终点"), b -> sendCoord(false))
+				.bounds(x + boxW + 8 + btnW, y, btnW, 18).build();
+		addRenderableWidget(coordEnd);
+		coordCancel = Button.builder(Component.literal("取消"), b -> closeCoord(false))
+				.bounds(x + boxW + 12 + btnW * 2, y, 46, 18).build();
+		addRenderableWidget(coordCancel);
+		setFocused(coordBox);
+		coordBox.setFocused(true);
+	}
+
+	private void sendCoord(boolean start) {
+		if (coordBox == null) {
+			return;
+		}
+		String[] parts = coordBox.getValue().trim().split("[,\\s]+");
+		if (parts.length < 2) {
+			this.message = "请输入两个数字：方块坐标 x z";
+			this.messageOk = false;
+			return;
+		}
+		try {
+			int x = Integer.parseInt(parts[0]);
+			int z = Integer.parseInt(parts[1]);
+			send(start ? MapActionPayload.SET_START : MapActionPayload.SET_END, Math.floorDiv(x, 16),
+					Math.floorDiv(z, 16));
+			closeCoord(false);
+		} catch (NumberFormatException e) {
+			this.message = "坐标没看懂：" + coordBox.getValue();
+			this.messageOk = false;
+		}
+	}
+
+	private void closeCoord(boolean apply) {
+		coordOpen = false;
+		for (GuiEventListener w : new GuiEventListener[] { coordBox, coordStart, coordEnd, coordCancel }) {
+			if (w != null) {
+				removeWidget(w);
+			}
+		}
+		coordBox = null;
+		coordStart = null;
+		coordEnd = null;
+		coordCancel = null;
+		setFocused(null);
+	}
+
+	private void closeRename(boolean save) {
+		renameOpen = false;
+		if (save && renameBox != null) {
+			String name = renameBox.getValue().trim();
+			if (!name.isEmpty()) {
+				ClientPacketDistributor.sendToServer(new LineRenamePayload(name));
+			}
+		}
+		for (GuiEventListener w : new GuiEventListener[] { renameBox, renameConfirm, renameCancel }) {
+			if (w != null) {
+				removeWidget(w);
+			}
+		}
+		renameBox = null;
+		renameConfirm = null;
+		renameCancel = null;
+		setFocused(null);
+	}
+
+	private void recenterOnPlayer() {
+		if (state == null) {
+			return;
+		}
+		camX = state.playerCx() + 0.5;
+		camZ = state.playerCz() + 0.5;
+		centered = true;
+	}
+
+	public void applyState(MapStatePayload payload) {
+		boolean lineChanged = shownLine >= 0 && shownLine != payload.lineIndex();
+		shownLine = payload.lineIndex();
+		this.state = payload;
+		if (payload.message() != null && !payload.message().isEmpty()) {
+			this.message = payload.message();
+			this.messageOk = payload.messageOk();
+		}
+		forbidden.clear();
+		for (int i = 0; i < payload.forbidCx().length; i++) {
+			forbidden.add(cellKey(payload.forbidCx()[i], payload.forbidCz()[i]));
+		}
+		built.clear();
+		for (int i = 0; i < payload.builtCx().length; i++) {
+			built.add(cellKey(payload.builtCx()[i], payload.builtCz()[i]));
+		}
+		switchCells.clear();
+		for (int i = 0; i < payload.switchBx().length; i++) {
+			switchCells.add(cellKey(payload.switchBx()[i], payload.switchBz()[i]));
+		}
+		soft.clear();
+		for (int i = 0; i < payload.softCx().length; i++) {
+			soft.add(cellKey(payload.softCx()[i], payload.softCz()[i]));
+		}
+		autoSoft.clear();
+		for (int i = 0; i < payload.autoCx().length; i++) {
+			autoSoft.add(cellKey(payload.autoCx()[i], payload.autoCz()[i]));
+		}
+		waypoints.clear();
+		for (int i = 0; i < payload.waypointCx().length; i++) {
+			waypoints.add(new int[] { payload.waypointCx()[i], payload.waypointCz()[i] });
+		}
+		swRes.clear();
+		for (int i = 0; i < payload.swResX().length; i++) {
+			swRes.put(posKey(payload.swResX()[i], payload.swResZ()[i]), payload.swResSide()[i]);
+		}
+		alt1 = toPoints(payload.alt1X(), payload.alt1Z());
+		alt2 = toPoints(payload.alt2X(), payload.alt2Z());
+		terrain.clear();
+		int[] palette = payload.terrainPalette();
+		for (int i = 0; i < payload.terrainCx().length; i++) {
+			int idx = payload.terrainIdx()[i];
+			if (idx >= 0 && idx < palette.length) {
+				terrain.put(posKey(payload.terrainCx()[i], payload.terrainCz()[i]),
+						(palette[idx] & 0x00FFFFFF) | 0xD8000000);
+			}
+		}
+		List<Point> corners = new ArrayList<>();
+		for (int i = 0; i < payload.cornerX().length; i++) {
+			corners.add(new Point(payload.cornerX()[i], payload.cornerZ()[i]));
+		}
+		if (corners.size() >= 2) {
+			forward = Geometry.blocks(corners);
+			List<Point> left = Geometry.offsetLeft(corners, LinePlan.TRACK_GAP);
+			reverse = left.size() >= 2 ? Geometry.blocks(left) : List.of();
+		} else {
+			forward = List.of();
+			reverse = List.of();
+		}
+		if (!framed || lineChanged) {
+			framed = true;
+			if (forward.isEmpty() && reverse.isEmpty()) {
+				recenterOnPlayer();
+			} else {
+				frameRoute();
+			}
+		}
+	}
+
+	/** Fits the planned route of the active line into the viewport (used when the map is opened). */
+	private void frameRoute() {
+		int minCx = Integer.MAX_VALUE;
+		int maxCx = Integer.MIN_VALUE;
+		int minCz = Integer.MAX_VALUE;
+		int maxCz = Integer.MIN_VALUE;
+		for (List<Point> blocks : List.of(forward, reverse)) {
+			for (Point p : blocks) {
+				int cx = Math.floorDiv(p.x, 16);
+				int cz = Math.floorDiv(p.z, 16);
+				minCx = Math.min(minCx, cx);
+				maxCx = Math.max(maxCx, cx);
+				minCz = Math.min(minCz, cz);
+				maxCz = Math.max(maxCz, cz);
+			}
+		}
+		if (minCx > maxCx) {
+			recenterOnPlayer();
+			return;
+		}
+		double w = maxCx - minCx + 1;
+		double h = maxCz - minCz + 1;
+		double vw = Math.max(1, vx1() - vx0() - 24);
+		double vh = Math.max(1, vy1() - vy0() - 24);
+		zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(vw / w, vh / h)));
+		camX = (minCx + maxCx + 1) / 2.0;
+		camZ = (minCz + maxCz + 1) / 2.0;
+		centered = true;
+	}
+
+	private static long cellKey(int cx, int cz) {
+		return ((long) cx << 32) ^ (cz & 0xFFFFFFFFL);
+	}
+
+	/** Key for a block position (used for switch reservations and terrain colors). */
+	private static long posKey(int x, int z) {
+		return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
+	}
+
+	private static List<Point> toPoints(int[] x, int[] z) {
+		List<Point> out = new ArrayList<>(x.length);
+		for (int i = 0; i < x.length; i++) {
+			out.add(new Point(x[i], z[i]));
+		}
+		return out;
+	}
+
+	private int vx0() {
+		return 6;
+	}
+
+	private int vy0() {
+		return mapTop;
+	}
+
+	private int vx1() {
+		return width - 6;
+	}
+
+	private int vy1() {
+		return height - BOTTOM_MARGIN;
+	}
+
+	private double originX() {
+		return (vx0() + vx1()) / 2.0 - camX * zoom;
+	}
+
+	private double originY() {
+		return (vy0() + vy1()) / 2.0 - camZ * zoom;
+	}
+
+	private boolean inViewport(double mx, double my) {
+		return mx >= vx0() && mx < vx1() && my >= vy0() && my < vy1();
+	}
+
+	private int cellAtX(double mx) {
+		return (int) Math.floor((mx - originX()) / zoom);
+	}
+
+	private int cellAtZ(double my) {
+		return (int) Math.floor((my - originY()) / zoom);
+	}
+
+	private void fillCell(GuiGraphicsExtractor g, int cx, int cz, int color, int inset) {
+		int x0 = (int) Math.floor(originX() + cx * zoom) + inset;
+		int y0 = (int) Math.floor(originY() + cz * zoom) + inset;
+		int x1 = (int) Math.ceil(originX() + (cx + 1) * zoom) - inset;
+		int y1 = (int) Math.ceil(originY() + (cz + 1) * zoom) - inset;
+		if (x1 > x0 && y1 > y0) {
+			g.fill(x0, y0, x1, y1, color);
+		}
+	}
+
+	private void frame(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int color) {
+		g.fill(x0, y0, x1, y0 + 1, color);
+		g.fill(x0, y1 - 1, x1, y1, color);
+		g.fill(x0, y0, x0 + 1, y1, color);
+		g.fill(x1 - 1, y0, x1, y1, color);
+	}
+
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor g) {
+		g.fill(0, 0, width, height, 0xD012161C);
+		drawMap(g);
+		drawTexts(g);
+		// Widgets (buttons) draw on top of the map.
+		super.extractRenderState(g);
+	}
+
+	private void drawMap(GuiGraphicsExtractor g) {
+		int l = vx0();
+		int t = vy0();
+		int r = vx1();
+		int b = vy1();
+		g.fill(l, t, r, b, 0xFF1C232C);
+		double ox = originX();
+		double oy = originY();
+		int cx0 = (int) Math.floor((l - ox) / zoom);
+		int cx1 = (int) Math.floor((r - ox) / zoom);
+		int cz0 = (int) Math.floor((t - oy) / zoom);
+		int cz1 = (int) Math.floor((b - oy) / zoom);
+
+		// Satellite background (v4): map colors of already generated chunks, drawn under everything.
+		for (Map.Entry<Long, Integer> entry : terrain.entrySet()) {
+			long k = entry.getKey();
+			int bcx = (int) (k >> 32);
+			int bcz = (int) k;
+			if (bcx >= cx0 && bcx <= cx1 && bcz >= cz0 && bcz <= cz1) {
+				fillCell(g, bcx, bcz, entry.getValue(), 0);
+			}
+		}
+
+		// Grid lines: every cell when zoomed in, coarser lines when zoomed far out.
+		int step = zoom >= 9 ? 1 : (zoom >= 5 ? 4 : 8);
+		int gridColor = 0x28FFFFFF;
+		for (int cx = Math.floorDiv(cx0, step) * step; cx <= cx1; cx += step) {
+			int px = (int) Math.floor(ox + cx * zoom);
+			if (px > l && px < r) {
+				g.fill(px, t, px + 1, b, gridColor);
+			}
+		}
+		for (int cz = Math.floorDiv(cz0, step) * step; cz <= cz1; cz += step) {
+			int py = (int) Math.floor(oy + cz * zoom);
+			if (py > t && py < b) {
+				g.fill(l, py, r, py + 1, gridColor);
+			}
+		}
+
+		// Forbidden cells.
+		for (long key : forbidden) {
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
+			if (cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1) {
+				fillCell(g, cx, cz, 0x99B03030, 0);
+			}
+		}
+
+		// Soft-avoid cells (v4): yellow = player-marked, pale yellow = suggested water.
+		for (long key : soft) {
+			int scx = (int) (key >> 32);
+			int scz = (int) key;
+			if (scx >= cx0 && scx <= cx1 && scz >= cz0 && scz <= cz1) {
+				fillCell(g, scx, scz, 0x8CC8A018, 0);
+			}
+		}
+		for (long key : autoSoft) {
+			int acx = (int) (key >> 32);
+			int acz = (int) key;
+			if (acx >= cx0 && acx <= cx1 && acz >= cz0 && acz <= cz1) {
+				fillCell(g, acx, acz, 0x4CC8B030, 0);
+			}
+		}
+
+		// Built chunks: green background so constructed parts of the line stand out.
+		for (long key : built) {
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
+			if (cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1) {
+				fillCell(g, cx, cz, 0x5534D399, 0);
+			}
+		}
+
+		// Start and end cells.
+		if (state != null) {
+			if (state.hasStart()) {
+				drawCellMarker(g, state.startCx(), state.startCz(), 0xFF2FBF5A, 0x552FBF5A);
+			}
+			if (state.hasEnd()) {
+				drawCellMarker(g, state.endCx(), state.endCz(), 0xFFD64545, 0x55D64545);
+			}
+		}
+
+		// Waypoint cells (v4): orange frames with the passing order.
+		for (int i = 0; i < waypoints.size(); i++) {
+			int[] w = waypoints.get(i);
+			if (w[0] < cx0 || w[0] > cx1 || w[1] < cz0 || w[1] > cz1) {
+				continue;
+			}
+			int wx0 = (int) Math.floor(ox + w[0] * zoom);
+			int wy0 = (int) Math.floor(oy + w[1] * zoom);
+			int wx1 = (int) Math.ceil(ox + (w[0] + 1) * zoom);
+			int wy1 = (int) Math.ceil(oy + (w[1] + 1) * zoom);
+			frame(g, wx0, wy0, wx1, wy1, 0xFFFF9C42);
+			frame(g, wx0 + 1, wy0 + 1, wx1 - 1, wy1 - 1, 0xFFFF9C42);
+			if (zoom >= 7) {
+				g.text(font, String.valueOf(i + 1), wx0 + 3, wy0 + 2, 0xFFFFD08A);
+			}
+		}
+
+		// Alternate candidate routes (v4): dim gray and dim violet under the main lines.
+		drawAltRoute(g, alt1, 0x889AA7B4);
+		drawAltRoute(g, alt2, 0x88C084FC);
+
+		// Planned route, block by block; built blocks turn green, the rest stay blue (forward) and cyan (reverse).
+		drawRoute(g, forward, 0xFF3B82F6, 0xFF93C5FD, 0xFF22C55E, 0xFF86EFAC);
+		drawRoute(g, reverse, 0xFF22D3EE, 0xFF67E8F9, 0xFF4ADE80, 0xFFBBF7D0);
+
+		// Switch-friendly straight flat runs: bright lime squares along the forward route.
+		if (zoom >= 6 && !switchCells.isEmpty()) {
+			double scale = zoom / 16.0;
+			int size = Math.max(2, (int) Math.ceil(scale));
+			for (long key : switchCells) {
+				int bx = (int) (key >> 32);
+				int bz = (int) key;
+				int px = (int) Math.floor(ox + bx * scale);
+				int py = (int) Math.floor(oy + bz * scale);
+				if (px < l - 1 || px > r || py < t - 1 || py > b) {
+					continue;
+				}
+				g.fill(px, py, px + size, py + size, 0xFFA3E635);
+			}
+		}
+
+		// Reserved junctions (v3): amber block marker with a white center dot.
+		if (zoom >= 6 && !swRes.isEmpty()) {
+			double scale = zoom / 16.0;
+			int size = Math.max(2, (int) Math.ceil(scale));
+			for (Map.Entry<Long, Integer> entry : swRes.entrySet()) {
+				long k = entry.getKey();
+				int bx = (int) (k >> 32);
+				int bz = (int) k;
+				int px = (int) Math.floor(ox + bx * scale);
+				int py = (int) Math.floor(oy + bz * scale);
+				if (px < l - 1 || px > r || py < t - 1 || py > b) {
+					continue;
+				}
+				g.fill(px, py, px + size, py + size, 0xFFFFB020);
+				g.fill(px + size / 2 - 1, py + size / 2 - 1, px + size / 2 + 1, py + size / 2 + 1, 0xFFFFFFFF);
+			}
+		}
+
+		// Direction arrows along the forward route (start -> end), one every 64 blocks.
+		if (zoom >= 6 && forward.size() >= 2) {
+			double scale = zoom / 16.0;
+			for (int i = 32; i < forward.size() - 1; i += 64) {
+				Point p = forward.get(i);
+				Point q = forward.get(i + 1);
+				int dx = Integer.compare(q.x, p.x);
+				int dz = Integer.compare(q.z, p.z);
+				if (dx == 0 && dz == 0) {
+					continue;
+				}
+				int px = (int) Math.round(ox + p.x * scale);
+				int py = (int) Math.round(oy + p.z * scale);
+				if (px < l + 8 || px > r - 8 || py < t + 8 || py > b - 8) {
+					continue;
+				}
+				drawArrow(g, px, py, dx, dz, 0xFFEAF2FA);
+			}
+		}
+
+		// Player cell marker: yellow frame.
+		if (state != null) {
+			int px0 = (int) Math.floor(ox + state.playerCx() * zoom);
+			int py0 = (int) Math.floor(oy + state.playerCz() * zoom);
+			int px1 = (int) Math.ceil(ox + (state.playerCx() + 1) * zoom);
+			int py1 = (int) Math.ceil(oy + (state.playerCz() + 1) * zoom);
+			frame(g, px0, py0, px1, py1, 0xFFFFE066);
+		}
+
+		// Hover cell highlight.
+		int mx = g.mouseX();
+		int my = g.mouseY();
+		if (inViewport(mx, my)) {
+			int hx = cellAtX(mx);
+			int hz = cellAtZ(my);
+			fillCell(g, hx, hz, 0x30FFFFFF, 0);
+			int x0 = (int) Math.floor(ox + hx * zoom);
+			int y0 = (int) Math.floor(oy + hz * zoom);
+			int x1 = (int) Math.ceil(ox + (hx + 1) * zoom);
+			int y1 = (int) Math.ceil(oy + (hz + 1) * zoom);
+			frame(g, x0, y0, x1, y1, 0xCCFFFFFF);
+		}
+
+		// Viewport frame.
+		frame(g, l, t, r, b, 0xFF5A6B7C);
+	}
+
+	private void drawCellMarker(GuiGraphicsExtractor g, int cx, int cz, int border, int fill) {
+		fillCell(g, cx, cz, fill, 0);
+		int x0 = (int) Math.floor(originX() + cx * zoom);
+		int y0 = (int) Math.floor(originY() + cz * zoom);
+		int x1 = (int) Math.ceil(originX() + (cx + 1) * zoom);
+		int y1 = (int) Math.ceil(originY() + (cz + 1) * zoom);
+		frame(g, x0, y0, x1, y1, border);
+		frame(g, x0 + 1, y0 + 1, x1 - 1, y1 - 1, border);
+	}
+
+	private void drawRoute(GuiGraphicsExtractor g, List<Point> blocks, int colorDark, int colorLight, int builtDark,
+			int builtLight) {
+		if (blocks.isEmpty()) {
+			return;
+		}
+		int l = vx0();
+		int t = vy0();
+		int r = vx1();
+		int b = vy1();
+		double ox = originX();
+		double oy = originY();
+		double scale = zoom / 16.0;
+		int size = Math.max(1, (int) Math.ceil(scale));
+		for (int i = 0; i < blocks.size(); i++) {
+			Point p = blocks.get(i);
+			int px = (int) Math.floor(ox + p.x * scale);
+			int py = (int) Math.floor(oy + p.z * scale);
+			if (px < l - 1 || px > r || py < t - 1 || py > b) {
+				continue;
+			}
+			boolean isBuilt = built.contains(cellKey(p.x >> 4, p.z >> 4));
+			int color = i == 0 || i == blocks.size() - 1 ? (isBuilt ? builtLight : colorLight)
+					: (isBuilt ? builtDark : colorDark);
+			g.fill(px, py, px + size, py + size, color);
+		}
+	}
+
+	/** Dim route blocks for an alternate candidate route. */
+	private void drawAltRoute(GuiGraphicsExtractor g, List<Point> blocks, int color) {
+		if (blocks.isEmpty()) {
+			return;
+		}
+		int l = vx0();
+		int t = vy0();
+		int r = vx1();
+		int b = vy1();
+		double ox = originX();
+		double oy = originY();
+		double scale = zoom / 16.0;
+		int size = Math.max(1, (int) Math.ceil(scale));
+		for (Point p : blocks) {
+			int px = (int) Math.floor(ox + p.x * scale);
+			int py = (int) Math.floor(oy + p.z * scale);
+			if (px < l - 1 || px > r || py < t - 1 || py > b) {
+				continue;
+			}
+			g.fill(px, py, px + size, py + size, color);
+		}
+	}
+
+	/** Small axis-aligned arrow whose tip sits at (tipX, tipY) pointing along (dx, dz). */
+	private void drawArrow(GuiGraphicsExtractor g, int tipX, int tipY, int dx, int dz, int color) {
+		if (dx != 0) {
+			int x0 = Math.min(tipX - dx * 7, tipX - dx);
+			int x1 = Math.max(tipX - dx * 7, tipX - dx) + 1;
+			g.fill(x0, tipY, x1, tipY + 1, color);
+			for (int k = 0; k <= 2; k++) {
+				g.fill(tipX - dx * k, tipY - k, tipX - dx * k + 1, tipY + k + 1, color);
+			}
+		} else {
+			int y0 = Math.min(tipY - dz * 7, tipY - dz);
+			int y1 = Math.max(tipY - dz * 7, tipY - dz) + 1;
+			g.fill(tipX, y0, tipX + 1, y1, color);
+			for (int k = 0; k <= 2; k++) {
+				g.fill(tipX - k, tipY - dz * k, tipX + k + 1, tipY - dz * k + 1, color);
+			}
+		}
+	}
+
+	private void drawTexts(GuiGraphicsExtractor g) {
+		int line1 = vy1() + 4;
+		int line2 = vy1() + 16;
+		if (directoryOpen) {
+			g.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xE8101820);
+			g.fill(panelX, panelY, panelX + panelW, panelY + 1, 0xFF4A5A6A);
+			g.fill(panelX, panelY + panelH - 1, panelX + panelW, panelY + panelH, 0xFF4A5A6A);
+			g.fill(panelX, panelY, panelX + 1, panelY + panelH, 0xFF4A5A6A);
+			g.fill(panelX + panelW - 1, panelY, panelX + panelW, panelY + panelH, 0xFF4A5A6A);
+		}
+		if (renameOpen) {
+			g.text(font, "输入新名字：回车确认，Esc 取消", (width - 260) / 2, extraBottomY + 8, 0xFFFFE066);
+		}
+		if (coordOpen) {
+			g.text(font, "输入方块坐标 x z：回车或“设起点”，Esc 取消", (width - 300) / 2, extraBottomY + 8, 0xFFFFE066);
+		}
+		if (state == null) {
+			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入新名字：回车确认，Esc 取消）" : ""), 8, line1,
+					0xFFB8C4D0);
+			return;
+		}
+		int mx = g.mouseX();
+		int my = g.mouseY();
+		String hover = "";
+		if (inViewport(mx, my)) {
+			int hx = cellAtX(mx);
+			int hz = cellAtZ(my);
+			long key = cellKey(hx, hz);
+			boolean bad = forbidden.contains(key);
+			boolean done = built.contains(key);
+			boolean isSoft = soft.contains(key);
+			boolean isAuto = autoSoft.contains(key);
+			int wp = -1;
+			for (int i = 0; i < waypoints.size(); i++) {
+				if (waypoints.get(i)[0] == hx && waypoints.get(i)[1] == hz) {
+					wp = i;
+					break;
+				}
+			}
+			String sw = "";
+			for (Map.Entry<Long, Integer> entry : swRes.entrySet()) {
+				long k = entry.getKey();
+				int bx = (int) (k >> 32);
+				int bz = (int) k;
+				if ((bx >> 4) == hx && (bz >> 4) == hz) {
+					sw = " [道岔" + (entry.getValue() > 0 ? "右" : "左") + "开口]";
+					break;
+				}
+			}
+			hover = " | 悬停 格(" + hx + ", " + hz + ") 区域 x=" + hx * 16 + ".." + (hx * 16 + 15) + " z=" + hz * 16
+					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (isSoft ? " [软避让]" : "")
+					+ (isAuto ? " [水面建议]" : "") + (done ? " [已建]" : "")
+					+ (wp >= 0 ? " [途经" + (wp + 1) + "]" : "") + sw;
+		}
+		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name() + " ["
+				+ state.status() + "] 禁行 " + forbidden.size() + " 软避 " + soft.size() + " 途经 " + waypoints.size()
+				+ " 道岔 " + swRes.size() + " 已建 " + built.size() + " 格" + hover;
+		g.text(font, head, 8, line1, 0xFFE6EDF3);
+
+		String second;
+		int color;
+		if (!message.isEmpty()) {
+			second = message;
+			color = messageOk ? 0xFF8BE28B : 0xFFFF8B8B;
+		} else if (!state.summary().isEmpty()) {
+			second = state.summary();
+			color = 0xFFB8C4D0;
+		} else {
+			second = "左键按模式点格；右键平移（禁行/软避/途经模式右键快擦或取消）；滚轮缩放；[ ] 切线路；"
+					+ "黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选";
+			color = 0xFF8A9BAC;
+		}
+		g.text(font, second, 8, line2, color);
+	}
+
+	// ---- Input ----
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+		if (super.mouseClicked(event, doubleClick)) {
+			return true;
+		}
+		if (renameOpen || directoryOpen || coordOpen) {
+			return true;
+		}
+		double mx = event.x();
+		double my = event.y();
+		if (!inViewport(mx, my)) {
+			return false;
+		}
+		int cx = cellAtX(mx);
+		int cz = cellAtZ(my);
+		// 26.4 numbers mouse buttons 1=left, 2=middle, 3=right; use the named helpers instead of raw ids.
+		if (event.isMiddleMouse()) {
+			// Middle click always pans.
+			beginPan(mx, my);
+			return true;
+		}
+		if (event.isRightMouse()) {
+			if (mode == MODE_FORBID) {
+				send(MapActionPayload.ERASE, cx, cz);
+			} else if (mode == MODE_SOFT || mode == MODE_WAYPOINT) {
+				paintCell(cx, cz); // toggle off
+			} else {
+				beginPan(mx, my);
+			}
+			return true;
+		}
+		if (event.isLeftMouse()) {
+			if (mode == MODE_PAN) {
+				beginPan(mx, my);
+				return true;
+			}
+			paintCell(cx, cz);
+			dragging = true;
+			panning = false;
+			lastPaintCell = cellKey(cx, cz);
+			lastMouseX = mx;
+			lastMouseY = my;
+			return true;
+		}
+		return false;
+	}
+
+	private void beginPan(double mx, double my) {
+		dragging = true;
+		panning = true;
+		lastMouseX = mx;
+		lastMouseY = my;
+	}
+
+	private void paintCell(int cx, int cz) {
+		switch (mode) {
+			case MODE_START -> send(MapActionPayload.SET_START, cx, cz);
+			case MODE_END -> send(MapActionPayload.SET_END, cx, cz);
+			case MODE_FORBID -> send(MapActionPayload.FORBID, cx, cz);
+			case MODE_ERASE -> send(MapActionPayload.ERASE, cx, cz);
+			case MODE_SWITCH -> send(MapActionPayload.TOGGLE_SWITCH, cx, cz);
+			case MODE_WAYPOINT -> send(MapActionPayload.TOGGLE_WAYPOINT, cx, cz);
+			case MODE_SOFT -> send(MapActionPayload.TOGGLE_SOFT, cx, cz);
+			default -> {
+			}
+		}
+	}
+
+	@Override
+	public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+		if (super.mouseDragged(event, dragX, dragY)) {
+			return true;
+		}
+		if (!dragging) {
+			return false;
+		}
+		double mx = event.x();
+		double my = event.y();
+		if (panning) {
+			camX -= (mx - lastMouseX) / zoom;
+			camZ -= (my - lastMouseY) / zoom;
+			lastMouseX = mx;
+			lastMouseY = my;
+			return true;
+		}
+		if ((mode == MODE_FORBID || mode == MODE_ERASE) && inViewport(mx, my)) {
+			int cx = cellAtX(mx);
+			int cz = cellAtZ(my);
+			long key = cellKey(cx, cz);
+			if (key != lastPaintCell) {
+				lastPaintCell = key;
+				send(mode == MODE_FORBID ? MapActionPayload.FORBID : MapActionPayload.ERASE, cx, cz);
+			}
+			return true;
+		}
+		return false;
+	}
+
+	@Override
+	public boolean mouseReleased(MouseButtonEvent event) {
+		dragging = false;
+		panning = false;
+		return super.mouseReleased(event);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)) {
+			return true;
+		}
+		if (!inViewport(mouseX, mouseY) || scrollY == 0) {
+			return false;
+		}
+		double wx = camX + (mouseX - (vx0() + vx1()) / 2.0) / zoom;
+		double wz = camZ + (mouseY - (vy0() + vy1()) / 2.0) / zoom;
+		double factor = scrollY > 0 ? 1.2 : 1 / 1.2;
+		zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor));
+		camX = wx - (mouseX - (vx0() + vx1()) / 2.0) / zoom;
+		camZ = wz - (mouseY - (vy0() + vy1()) / 2.0) / zoom;
+		return true;
+	}
+
+	@Override
+	public boolean keyPressed(KeyEvent event) {
+		if (directoryOpen) {
+			if (event.key() == 256) { // Esc closes the panel
+				closeDirectory();
+				return true;
+			}
+			return true; // swallow the rest while the panel is open
+		}
+		if (coordOpen) {
+			int key = event.key();
+			if (key == 256) { // Esc: cancel
+				closeCoord(false);
+				return true;
+			}
+			if (key == 257) { // Enter: set the start point
+				sendCoord(true);
+				return true;
+			}
+			if (super.keyPressed(event)) {
+				return true;
+			}
+			return true;
+		}
+		if (renameOpen) {
+			int key = event.key();
+			if (key == 256) { // Esc: cancel, do not close the whole screen
+				closeRename(false);
+				return true;
+			}
+			if (key == 257) { // Enter: confirm
+				closeRename(true);
+				return true;
+			}
+			if (super.keyPressed(event)) {
+				return true;
+			}
+			return true;
+		}
+		if (super.keyPressed(event)) {
+			return true;
+		}
+		int key = event.key();
+		if (key == 82) { // R: recenter on the player
+			recenterOnPlayer();
+			return true;
+		}
+		if (key >= 49 && key <= 56) { // 1..8: switch mode
+			setMode(key - 49);
+			return true;
+		}
+		if (key == 91) { // [ : previous line
+			send(MapActionPayload.PREV_LINE, 0, 0);
+			return true;
+		}
+		if (key == 93) { // ] : next line
+			send(MapActionPayload.NEXT_LINE, 0, 0);
+			return true;
+		}
+		return false;
+	}
+}
