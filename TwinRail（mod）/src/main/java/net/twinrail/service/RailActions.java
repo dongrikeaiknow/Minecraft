@@ -86,14 +86,11 @@ public final class RailActions {
 		RailStore.LineData line = state.activeLine();
 		line.hasStart = false;
 		line.hasEnd = false;
-		line.corners = new ArrayList<>();
-		line.summary = "";
-		line.materials = "";
+		// Keep corners/summary so the drawn line stays on the map; replanning overwrites them anyway.
 		line.buildIndex = 0;
 		line.status = "IDLE";
-		line.dimension = "";
 		RailStore.save(server, state);
-		return Result.ok("已清空起点和终点");
+		return Result.ok("已清空起点和终点（旧线路仍显示，重设后重新规划即可覆盖）");
 	}
 
 	/** Plans the line (start -> waypoints -> end) avoiding forbidden cells; the corridor check adds cells and retries. */

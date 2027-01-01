@@ -41,11 +41,12 @@ public final class RailMapScreen extends Screen {
 	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避" };
 	private static final int ROW1_Y = 6;
 	private static final int ROW2_Y = 28;
-	private static final int TOP = 54;
+	private static final int ROW3_Y = 50;
+	private static final int TOP = 76;
 	/** Actual top of the map area; moves down when the second button row wraps. */
 	private int mapTop = TOP;
 	/** Bottom edge of the last extra button row; the rename input goes below it. */
-	private int extraBottomY = ROW2_Y + 20;
+	private int extraBottomY = ROW3_Y + 20;
 	private static final int BOTTOM_MARGIN = 34;
 	private static final double MIN_ZOOM = 4;
 	private static final double MAX_ZOOM = 28;
@@ -87,6 +88,13 @@ public final class RailMapScreen extends Screen {
 	private double lastMouseX;
 	private double lastMouseY;
 	private long lastPaintCell = Long.MIN_VALUE;
+	private final Button[] modeButtons = new Button[MODE_LABELS.length];
+	private final List<Button> actionButtons = new ArrayList<>();
+	private final List<String> actionLabels = new ArrayList<>();
+	/** Armed dangerous button (clear forbidden / clear start-end): the next click on it really fires. */
+	private int armedAction = -1;
+	private Button armedButton;
+	private String armedOriginal;
 	private boolean renameOpen;
 	private boolean directoryOpen;
 	private final List<Button> directoryButtons = new ArrayList<>();
@@ -124,8 +132,21 @@ public final class RailMapScreen extends Screen {
 		coordStart = null;
 		coordEnd = null;
 		coordCancel = null;
+		modeButtons[0] = addButton("平移", MODE_PAN);
+		modeButtons[1] = addButton("起点", MODE_START);
+		modeButtons[2] = addButton("终点", MODE_END);
+		modeButtons[3] = addButton("禁行", MODE_FORBID);
+		modeButtons[4] = addButton("擦除", MODE_ERASE);
+		modeButtons[5] = addButton("道岔", MODE_SWITCH);
+		modeButtons[6] = addButton("途经", MODE_WAYPOINT);
+		modeButtons[7] = addButton("软避", MODE_SOFT);
+		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
+		updateModeButtons();
+		armedAction = -1;
+		armedButton = null;
+		armedOriginal = null;
 		if (state != null && !centered) {
 			recenterOnPlayer();
 		}
@@ -143,11 +164,42 @@ public final class RailMapScreen extends Screen {
 		return false;
 	}
 
-	private void setMode(int newMode) {
-		mode = newMode;
+	private Button addButton(String label, int mode) {
+		Button b = Button.builder(Component.literal(label), button -> setMode(mode))
+				.bounds(0, ROW1_Y, 50, 20).build();
+		addRenderableWidget(b);
+		return b;
 	}
 
-	/** First button row: plan, build, pause, undo and the clear helpers. */
+	private void setMode(int newMode) {
+		mode = newMode;
+		updateModeButtons();
+	}
+
+	private void updateModeButtons() {
+		for (int i = 0; i < modeButtons.length; i++) {
+			if (modeButtons[i] != null) {
+				modeButtons[i].setMessage(Component.literal((mode == i ? "▶ " : "") + MODE_LABELS[i]));
+			}
+		}
+	}
+
+	private void layoutModeButtons() {
+		int gap = 3;
+		int count = modeButtons.length;
+		int bw = Math.min(80, (width - 16 - gap * (count - 1)) / count);
+		int total = bw * count + gap * (count - 1);
+		int x = (width - total) / 2;
+		for (Button b : modeButtons) {
+			if (b != null) {
+				b.setX(x);
+				b.setWidth(bw);
+				x += bw + gap;
+			}
+		}
+	}
+
+	/** Second button row: plan, build, pause, undo and the clear helpers. */
 	private void layoutActionButtons() {
 		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "清空禁行", "清空起终点", "回到我", "刷新" };
 		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO,
@@ -157,16 +209,44 @@ public final class RailMapScreen extends Screen {
 		int bw = Math.min(90, (width - 16 - gap * (count - 1)) / count);
 		int total = bw * count + gap * (count - 1);
 		int x = (width - total) / 2;
+		actionButtons.clear();
+		actionLabels.clear();
 		for (int i = 0; i < count; i++) {
 			final int action = actions[i];
-			Button b = Button.builder(Component.literal(labels[i]), button -> onAction(action))
-					.bounds(x, ROW1_Y, bw, 20).build();
+			final String label = labels[i];
+			Button b = Button.builder(Component.literal(label), button -> onActionButton(action, button, label))
+					.bounds(x, ROW2_Y, bw, 20).build();
 			addRenderableWidget(b);
+			actionButtons.add(b);
+			actionLabels.add(label);
 			x += bw + gap;
 		}
 	}
 
-	/** Second action row: switch lines and open the directory (which holds every tool and the line list). */
+	/** Clearing forbidden cells or start/end wipes lots of marking work, so they ask for a second click. */
+	private void onActionButton(int action, Button button, String label) {
+		if (armedAction != action && (action == MapActionPayload.CLEAR_FORBID || action == MapActionPayload.CLEAR_POS)) {
+			if (armedButton != null) {
+				armedButton.setMessage(Component.literal(armedOriginal));
+			}
+			armedAction = action;
+			armedButton = button;
+			armedOriginal = label;
+			button.setMessage(Component.literal("再点确认!"));
+			this.message = "危险操作：再点一次按钮才真正执行";
+			this.messageOk = true;
+			return;
+		}
+		if (armedButton != null) {
+			armedButton.setMessage(Component.literal(armedOriginal));
+		}
+		armedAction = -1;
+		armedButton = null;
+		armedOriginal = null;
+		onAction(action);
+	}
+
+	/** Third button row: switch lines and open the directory (line list and the rarer helpers). */
 	private void layoutExtraButtons() {
 		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录" };
 		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4 };
@@ -174,7 +254,7 @@ public final class RailMapScreen extends Screen {
 		int gap = 4;
 		int maxX = width - 8;
 		int rowStart = 0;
-		int y = ROW2_Y;
+		int y = ROW3_Y;
 		int rows = 0;
 		while (rowStart < labels.length) {
 			int end = rowStart;
@@ -239,8 +319,7 @@ public final class RailMapScreen extends Screen {
 		ClientPacketDistributor.sendToServer(new MapActionPayload(action, cx, cz));
 	}
 
-	/** Opens the directory panel: every tool button, the line list and the rarer helpers live here,
-	 * so nothing has to be remembered by number and the screen above the map stays short. */
+	/** Opens the directory panel: the line list (click to switch & rename) and the rarer helpers live here. */
 	private void openDirectory() {
 		if (renameOpen) {
 			closeRename(false);
@@ -257,24 +336,7 @@ public final class RailMapScreen extends Screen {
 		panelX = contentX - 12;
 		panelY = extraBottomY + 6;
 		int y = panelY + 6;
-		// Tools: all eight modes as clickable buttons (two rows of four), no numbers to remember.
-		sectionTitles.add(new Object[] { "工具（当前：" + MODE_LABELS[mode] + "）", y });
-		y += 14;
-		int mbW = (w - gap * 3) / 4;
-		for (int row = 0; row < 2; row++) {
-			int x = contentX;
-			for (int col = 0; col < 4; col++) {
-				int m = row * 4 + col;
-				Button b = Button.builder(Component.literal((mode == m ? "▶ " : "") + MODE_LABELS[m]),
-						button -> onDirectoryAction(9, m)).bounds(x, y, mbW, 18).build();
-				directoryButtons.add(b);
-				addRenderableWidget(b);
-				x += mbW + gap;
-			}
-			y += 20;
-		}
 		// Lines: one button per line; clicking one makes it the line that plan/build edit.
-		y += 2;
 		sectionTitles.add(new Object[] { "线路（点一条，修的就是它）", y });
 		y += 14;
 		String[] names = state == null ? new String[0] : state.lineNames();
@@ -362,12 +424,6 @@ public final class RailMapScreen extends Screen {
 			case 8 -> {
 				closeDirectory();
 				send(MapActionPayload.SELECT_LINE, arg, 0);
-			}
-			case 9 -> {
-				setMode(arg);
-				closeDirectory();
-				this.message = "工具：" + MODE_LABELS[arg] + "（用左键在地图上点格子）";
-				this.messageOk = true;
 			}
 			default -> closeDirectory();
 		}
@@ -1099,7 +1155,7 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格（平移模式点线路=选中并改名）；滚轮缩放；◀▶/[ ] 切线路，目录里有全部工具；"
+			second = "左键按模式点格（平移模式点线路=选中并改名）；滚轮缩放；◀▶/[ ] 切线路，目录里有线路列表；"
 					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选 其他线各自配色";
 			color = 0xFF8A9BAC;
 		}
