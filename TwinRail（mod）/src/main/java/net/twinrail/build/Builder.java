@@ -15,6 +15,8 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CrossCollisionBlock;
+import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -313,7 +315,7 @@ public final class Builder {
 			if (switchFenceGaps.contains(col) || milestoneCols.contains(col)) {
 				continue; // reserved switch opening or a milestone sign stands here
 			}
-			sink.set(x, b.y, z, FENCE);
+			sink.set(x, b.y, z, fenceState(level, x, b.y, z));
 			if (Math.floorMod(x * 31 + z * 17 + b.y, 5) == 0 && sink.inChunk(x, z)) {
 				sink.set(x, b.y + 1, z, Blocks.COPPER_LANTERN.weathering().unaffected().defaultBlockState());
 			}
@@ -329,6 +331,33 @@ public final class Builder {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Guardrail fences are written without neighbour updates, so their connection properties must be computed here.
+	 * A fence links to planned guardrail fences and to any existing neighbouring block vanilla would connect to.
+	 */
+	private static BlockState fenceState(ServerLevel level, int x, int y, int z) {
+		BlockState state = FENCE;
+		FenceBlock fence = (FenceBlock) FENCE.getBlock();
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			int nx = x + d.getStepX();
+			int nz = z + d.getStepZ();
+			boolean link = plannedFences.contains(LinePlan.key(nx, y, nz));
+			if (!link && level.getChunkSource().getChunkNow(nx >> 4, nz >> 4) != null) {
+				BlockPos np = new BlockPos(nx, y, nz);
+				BlockState neighbour = level.getBlockState(np);
+				link = fence.connectsTo(neighbour, neighbour.isFaceSturdy(level, np, d.getOpposite()),
+						d.getOpposite());
+			}
+			state = state.setValue(switch (d) {
+				case NORTH -> CrossCollisionBlock.NORTH;
+				case EAST -> CrossCollisionBlock.EAST;
+				case SOUTH -> CrossCollisionBlock.SOUTH;
+				default -> CrossCollisionBlock.WEST;
+			}, link);
+		}
+		return state;
 	}
 
 	private static BlockState brick(int x, int y, int z) {
@@ -460,6 +489,9 @@ public final class Builder {
 	private static List<String> milestoneLabel = List.of();
 	private static Set<Long> milestoneCols = Set.of();
 
+	// Guardrail fence cells of the current build (both lines, bridge sections).
+	private static Set<Long> plannedFences = Set.of();
+
 	public static void setRailKeys(Set<Long> keys) {
 		Set<Long> cols = new HashSet<>();
 		for (long k : keys) {
@@ -507,6 +539,30 @@ public final class Builder {
 		switchRails = rails;
 		switchFenceGaps = fenceGaps;
 		switchOpenBlocks = open;
+	}
+
+	/** Collects every guardrail fence cell so fences can connect to neighbours still waiting in another chunk. */
+	public static void setupFences(LinePlan plan) {
+		Set<Long> set = new HashSet<>();
+		for (List<TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (int i = 0; i < track.size(); i++) {
+				TrackBlock b = track.get(i);
+				if (b.section != Section.BRIDGE) {
+					continue;
+				}
+				Direction left = along(track, i).getCounterClockWise();
+				for (int lat : new int[] { -2, 2 }) {
+					int x = b.x + left.getStepX() * lat;
+					int z = b.z + left.getStepZ() * lat;
+					if (hasRailColumn(x, z) || switchFenceGaps.contains(columnKey(x, z))
+							|| milestoneCols.contains(columnKey(x, z))) {
+						continue;
+					}
+					set.add(LinePlan.key(x, b.y, z));
+				}
+			}
+		}
+		plannedFences = set;
 	}
 
 	/** Milestone signs every 500 blocks on the forward line, standing 2 blocks to the right of the track. */

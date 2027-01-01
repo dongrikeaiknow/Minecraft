@@ -193,6 +193,7 @@ public final class BuildService {
 		Builder.setRailKeys(j.railKeys);
 		Builder.setupSwitches(j.plan, parseSwitches(line));
 		Builder.setupMilestones(j.plan, line.displayName());
+		Builder.setupFences(j.plan);
 		j.boss = new ServerBossEvent(UUID.randomUUID(), Component.literal(bossTitle(j)),
 				BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
 		j.boss.setProgress(progressOf(j));
