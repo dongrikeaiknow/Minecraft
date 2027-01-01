@@ -4,7 +4,6 @@ import static net.minecraft.commands.Commands.argument;
 import static net.minecraft.commands.Commands.literal;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 
@@ -12,6 +11,7 @@ import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,20 +58,20 @@ public final class RailCommands {
 						.then(literal("list").executes(context -> report(context.getSource(),
 								RailActions.lineList(context.getSource().getServer()))))
 						.then(literal("new")
-								.then(argument("name", StringArgumentType.greedyString())
+								.then(argument("name", StringArgument.greedyString())
 										.executes(context -> report(context.getSource(),
 												RailActions.lineNew(context.getSource().getServer(),
-														StringArgumentType.getString(context, "name"))))))
+														StringArgument.getString(context, "name"))))))
 						.then(literal("use")
 								.then(argument("number", IntegerArgument.integer(1, 999))
 										.executes(context -> report(context.getSource(),
 												RailActions.lineUse(context.getSource().getServer(),
 														IntegerArgument.getInteger(context, "number"))))))
 						.then(literal("rename")
-								.then(argument("name", StringArgumentType.greedyString())
+								.then(argument("name", StringArgument.greedyString())
 										.executes(context -> report(context.getSource(),
 												RailActions.lineRename(context.getSource().getServer(),
-														StringArgumentType.getString(context, "name")))))))
+														StringArgument.getString(context, "name")))))))
 				.then(literal("status").executes(context -> {
 					context.getSource().sendSuccess(() -> Component.literal(
 							RailActions.status(context.getSource().getServer())), false);
