@@ -49,6 +49,7 @@ public final class RailMapScreen extends Screen {
 	private double zoom = 8;
 	private boolean centered;
 	private boolean framed;
+	private int shownLine = -1;
 	private int mode = MODE_START;
 	private String message = "";
 	private boolean messageOk = true;
@@ -203,6 +204,8 @@ public final class RailMapScreen extends Screen {
 	}
 
 	public void applyState(MapStatePayload payload) {
+		boolean lineChanged = shownLine >= 0 && shownLine != payload.lineIndex();
+		shownLine = payload.lineIndex();
 		this.state = payload;
 		if (payload.message() != null && !payload.message().isEmpty()) {
 			this.message = payload.message();
@@ -228,7 +231,7 @@ public final class RailMapScreen extends Screen {
 			forward = List.of();
 			reverse = List.of();
 		}
-		if (!framed) {
+		if (!framed || lineChanged) {
 			framed = true;
 			if (forward.isEmpty() && reverse.isEmpty()) {
 				recenterOnPlayer();
