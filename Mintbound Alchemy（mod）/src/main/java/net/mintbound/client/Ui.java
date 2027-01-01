@@ -58,11 +58,11 @@ final class Ui {
 		g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFFFFF6E0);
 		g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0xFFC9B68E);
 		int color = enabled ? INK : 0xFF9A8E7A;
-		g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, color);
+		g.text(font, label, x + (w - font.width(label)) / 2, y + (h - 8) / 2, color, false);
 	}
 
 	static void centered(GuiGraphicsExtractor g, Font font, String text, int cx, int y, int color) {
-		g.text(font, text, cx - font.width(text) / 2, y, color);
+		g.text(font, text, cx - font.width(text) / 2, y, color, false);
 	}
 
 	static boolean inside(double mx, double my, int x, int y, int w, int h) {

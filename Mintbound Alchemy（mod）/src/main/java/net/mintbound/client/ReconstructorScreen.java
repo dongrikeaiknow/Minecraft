@@ -162,7 +162,8 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 			int inPage = sel - page * PER_PAGE;
 			int cx = l + GRID_X + (inPage % COLS) * CELL;
 			int cy = t + GRID_Y + (inPage / COLS) * CELL;
-			g.outline(cx - 1, cy - 1, cx + 17, cy + 17, 0xFFD9A441);
+			// 26.4 的 outline(x, y, width, height, color)
+			g.outline(cx - 1, cy - 1, 18, 18, 0xFFD9A441);
 		}
 		// 玩家背包格
 		for (Slot slot : menu.slots) {
@@ -178,7 +179,7 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 		int my = g.mouseY() - topPos;
 		Ui.centered(g, font, title.getString(), imageWidth / 2, 7, Ui.INK);
 		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
-		g.text(font, balance, imageWidth - 8 - font.width(balance), 7, Ui.INK_MUTED);
+		g.text(font, balance, imageWidth - 8 - font.width(balance), 7, Ui.INK_MUTED, false);
 
 		// 翻页
 		boolean prevHover = Ui.inside(mx, my, PREV_X, PAGE_Y, PAGE_W, PAGE_H);
@@ -202,7 +203,7 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 			int cy = GRID_Y + (i / COLS) * CELL;
 			g.item(new ItemStack(item), cx, cy);
 			if (!e.id().equals(selectedId) && Ui.inside(mx, my, cx - 1, cy - 1, 18, 18)) {
-				g.outline(cx - 1, cy - 1, cx + 17, cy + 17, 0xFFEADBB8);
+				g.outline(cx - 1, cy - 1, 18, 18, 0xFFEADBB8);
 			}
 		}
 		// 空结果提示
@@ -219,9 +220,9 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 			if (font.width(info) > imageWidth - 16) {
 				info = font.plainSubstrByWidth(info, imageWidth - 16);
 			}
-			g.text(font, info, 8, 128, Ui.INK);
+			g.text(font, info, 8, 128, Ui.INK, false);
 		} else {
-			g.text(font, "点选物品购买 · 滚轮翻页", 8, 128, Ui.INK_MUTED);
+			g.text(font, "点选物品购买 · 滚轮翻页", 8, 128, Ui.INK_MUTED, false);
 		}
 
 		// 购买按钮

@@ -77,6 +77,11 @@
 - 26.4 的 `AbstractContainerScreen.extractContents` 会对 `extractLabels` 预先 `pose.translate(leftPos, topPos)`，该方法内坐标本身已是面板相对坐标；原实现又叠加了一次 `leftPos/topPos`，导致文字、物品图标、按钮整体偏移出面板
 - `DissolverScreen`、`ReconstructorScreen` 的 `extractLabels` 改为相对坐标绘制；鼠标悬停判断差值改回相对坐标；点击判定（`mouseClicked`，绝对坐标）不变
 
+### v0.3.2 · 描边与文字投影修复（已完成）
+
+- 26.4 `GuiGraphicsExtractor.outline(x, y, width, height, color)` 后两参是宽高，原实现按 x1/y1 传 `cx+17/cy+17` 导致悬停/选中高亮画出巨大方框；改为 `(cx-1, cy-1, 18, 18)`
+- 5 参 `g.text(...)` 在 26.4 默认 `shadow=true`，米色面板上出现错位重影；全部文本改走 6 参带 `false` 关闭投影（`Ui.button`、`Ui.centered` 及两个 Screen）
+
 ### 之后（待排期）
 
 - 绿宝石隔离代币

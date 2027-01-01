@@ -56,7 +56,7 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 		int my = g.mouseY() - topPos;
 		Ui.centered(g, font, title.getString(), imageWidth / 2, 8, Ui.INK);
 		String balance = "余额 " + Economy.totalValue(minecraft.player) + " 铜";
-		g.text(font, balance, imageWidth - 8 - font.width(balance), 8, Ui.INK_MUTED);
+		g.text(font, balance, imageWidth - 8 - font.width(balance), 8, Ui.INK_MUTED, false);
 
 		List<ItemStack> stacks = menu.inputStacks();
 		Economy.Preview preview = Economy.previewDissolve(stacks, true, DissolverScreen::sellMilli);
@@ -64,19 +64,19 @@ public final class DissolverScreen extends AbstractContainerScreen<DissolverMenu
 		if (preview.count() > 0) {
 			if (preview.copper() >= 1) {
 				String line = "合计可回收 " + preview.copper() + " 铜锭";
-				g.text(font, line, 8, 81, Ui.GOOD);
+				g.text(font, line, 8, 81, Ui.GOOD, false);
 				if (preview.lostMilli() > 0 || preview.lostUnits() > 0) {
-					g.text(font, "零头舍去", 10 + font.width(line), 81, Ui.INK_MUTED);
+					g.text(font, "零头舍去", 10 + font.width(line), 81, Ui.INK_MUTED, false);
 				}
 			} else {
-				g.text(font, "合计不足 1 铜锭，多放几格", 8, 81, Ui.BAD);
+				g.text(font, "合计不足 1 铜锭，多放几格", 8, 81, Ui.BAD, false);
 			}
 		} else if (preview.skipped() > 0) {
-			g.text(font, "物品不可回收（附魔/受损/无定价）", 8, 81, Ui.BAD);
+			g.text(font, "物品不可回收（附魔/受损/无定价）", 8, 81, Ui.BAD, false);
 		} else {
-			g.text(font, "把物品放进 3×3 格子，可整批回收", 8, 81, Ui.INK_MUTED);
+			g.text(font, "把物品放进 3×3 格子，可整批回收", 8, 81, Ui.INK_MUTED, false);
 		}
-		g.text(font, "货币按面值回收，其它含 " + Economy.lossPercent() + " 损耗", 8, 91, Ui.INK_MUTED);
+		g.text(font, "货币按面值回收，其它含 " + Economy.lossPercent() + " 损耗", 8, 91, Ui.INK_MUTED, false);
 
 		boolean hover1 = Ui.inside(mx, my, BTN1_X, BTN_Y, BTN_W, BTN_H);
 		boolean hover2 = Ui.inside(mx, my, BTN2_X, BTN_Y, BTN_W, BTN_H);
