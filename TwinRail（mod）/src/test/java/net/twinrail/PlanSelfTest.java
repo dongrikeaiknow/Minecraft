@@ -244,7 +244,57 @@ public final class PlanSelfTest {
 		st2.junctions.add(new RailStore.Junction("minecraft:overworld", 40, 8));
 		assertTrue(RailActions.autoChain(st2) == 0 && st2.lines.size() == 2, "junction blocks auto chaining");
 		assertTrue("3 号线".equals(RailStore.nextCode(st2)), "next default code is 3");
+
+		// Any end may join any end: tail-to-tail (line b drawn in reverse direction) still chains.
+		RailStore.State st3 = new RailStore.State();
+		st3.lines.add(line("1 号线", new Point(8, 8), new Point(40, 8)));
+		st3.lines.add(line("2 号线", new Point(40, 40), new Point(40, 8)));
+		assertTrue(RailActions.autoChain(st3) == 1 && st3.lines.size() == 1, "tail-to-tail lines chain");
+		assertTrue(continuous(st3.lines.getFirst().corners), "tail-to-tail route is continuous: "
+				+ st3.lines.getFirst().corners);
+		assertTrue(st3.lines.getFirst().corners.get(0).equals(new Point(8, 8))
+				&& st3.lines.getFirst().corners.get(2).equals(new Point(40, 40)), "tail-to-tail route spans both ends");
+
+		// A line inserted between two others (bridging them) merges all three into one line.
+		RailStore.State st4 = new RailStore.State();
+		st4.lines.add(line("1 号线", new Point(8, 8), new Point(40, 8)));
+		st4.lines.add(line("2 号线", new Point(40, 8), new Point(120, 8)));
+		st4.lines.add(line("3 号线", new Point(200, 8), new Point(120, 8)));
+		assertTrue(RailActions.autoChain(st4) == 2 && st4.lines.size() == 1, "bridge line merges three lines");
+		List<Point> bridged = st4.lines.getFirst().corners;
+		assertTrue(continuous(bridged) && bridged.size() == 4, "bridged route has 4 corners: " + bridged);
+		assertTrue(endsAre(bridged, new Point(8, 8), new Point(200, 8)), "bridged route spans outer ends: " + bridged);
+
+		// Two lines sharing both ends are not chained into a back-and-forth route.
+		RailStore.State st5 = new RailStore.State();
+		st5.lines.add(line("1 号线", new Point(8, 8), new Point(40, 8)));
+		st5.lines.add(line("2 号线", new Point(40, 8), new Point(8, 8)));
+		assertTrue(RailActions.autoChain(st5) == 0 && st5.lines.size() == 2, "both ends shared: no merge");
 		System.out.println("chain/split ok");
+	}
+
+	private static RailStore.LineData line(String code, Point from, Point to) {
+		RailStore.LineData l = new RailStore.LineData();
+		l.code = code;
+		l.corners = new ArrayList<>(List.of(from, to));
+		l.dimension = "minecraft:overworld";
+		l.status = "PLANNED";
+		return l;
+	}
+
+	private static boolean continuous(List<Point> corners) {
+		for (int i = 1; i < corners.size(); i++) {
+			if (corners.get(i - 1).equals(corners.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean endsAre(List<Point> corners, Point a, Point b) {
+		Point first = corners.get(0);
+		Point last = corners.get(corners.size() - 1);
+		return (first.equals(a) && last.equals(b)) || (first.equals(b) && last.equals(a));
 	}
 
 	private static void assertTrue(boolean cond, String msg) {

@@ -187,21 +187,36 @@ public final class RailActions {
 		if (corners == null) {
 			return Result.fail("线路总是贴着禁行区（走廊校验未通过），把禁行区往旁边挪一格再试");
 		}
-		// Neighbouring lines this route connects to head-to-tail are really one line: chain them together
-		// instead of leaving separate lines. A junction (break mark) at the joint blocks the chain.
-		RailStore.LineData before = findLink(state, line, dimension, corners.getFirst(), true);
-		RailStore.LineData after = findLink(state, line, dimension, corners.getLast(), false);
-		if (before == after) {
-			before = null; // a loop closing on itself: keep it as its own line
-			after = null;
+		// Neighbouring lines whose end coincides with either end of this route are really one line: chain
+		// them together whatever their direction (an end may join another line's head or tail; a route may
+		// also bridge two different lines). A junction (break mark) at the joint blocks the chain.
+		Point routeStart = corners.get(0);
+		Point routeEnd = corners.get(corners.size() - 1);
+		RailStore.LineData linkBefore = findEndLink(state, line, dimension, routeStart);
+		RailStore.LineData linkAfter = findEndLink(state, line, dimension, routeEnd);
+		if (linkBefore == linkAfter) {
+			linkBefore = null; // a loop closing on itself: keep it as its own line
+			linkAfter = null;
 		}
 		List<Point> route = new ArrayList<>(corners);
-		if (before != null) {
-			route = joinRoute(before.corners, route);
+		if (linkBefore != null) {
+			List<Point> joined = concatRoutes(linkBefore.corners, route);
+			if (joined == null) {
+				linkBefore = null;
+			} else {
+				route = joined;
+			}
 		}
-		if (after != null) {
-			route = joinRoute(route, after.corners);
+		if (linkAfter != null) {
+			List<Point> joined = concatRoutes(route, linkAfter.corners);
+			if (joined == null) {
+				linkAfter = null;
+			} else {
+				route = joined;
+			}
 		}
+		final RailStore.LineData before = linkBefore;
+		final RailStore.LineData after = linkAfter;
 		LinePlan plan = LinePlan.compute(route, terrain);
 		if (plan == null) {
 			return Result.fail("纵断面规划失败（地形起伏过大），试试把起终点挪一挪");
@@ -218,10 +233,18 @@ public final class RailActions {
 				continue;
 			}
 			if (before != null) {
-				alt = joinRoute(before.corners, alt);
+				List<Point> joined = concatRoutes(before.corners, alt);
+				if (joined == null) {
+					continue;
+				}
+				alt = joined;
 			}
 			if (after != null) {
-				alt = joinRoute(alt, after.corners);
+				List<Point> joined = concatRoutes(alt, after.corners);
+				if (joined == null) {
+					continue;
+				}
+				alt = joined;
 			}
 			if (!alt.equals(route) && !containsRoute(alternates, alt)) {
 				alternates.add(alt);
@@ -273,11 +296,11 @@ public final class RailActions {
 	}
 
 	/**
-	 * Another line of the same dimension whose tail ({@code lookAtTail}) or head is exactly {@code at}, not
-	 * separated by a junction mark; null if there is none.
+	 * Another line of the same dimension with an end (head or tail) exactly at {@code at}, not separated by
+	 * a junction mark; null if there is none.
 	 */
-	private static RailStore.LineData findLink(RailStore.State state, RailStore.LineData self, String dimension,
-			Point at, boolean lookAtTail) {
+	private static RailStore.LineData findEndLink(RailStore.State state, RailStore.LineData self,
+			String dimension, Point at) {
 		if (isJunction(state, dimension, at.x, at.z)) {
 			return null;
 		}
@@ -288,18 +311,21 @@ public final class RailActions {
 			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
 				continue;
 			}
-			Point p = lookAtTail ? other.corners.get(other.corners.size() - 1) : other.corners.get(0);
-			if (p.x == at.x && p.z == at.z) {
+			Point head = other.corners.get(0);
+			Point tail = other.corners.get(other.corners.size() - 1);
+			if (samePoint(head, at) || samePoint(tail, at)) {
 				return other;
 			}
 		}
 		return null;
 	}
 
-	/** Hint shown after a normal plan when the start cell touches another line's tail cell. */
+	/** Hint shown after a normal plan when an end of this line touches an end of another line. */
 	private static String adjacentTailHint(RailStore.State state, RailStore.LineData line, String dimension) {
-		int scx = AStarPlanner.cell(line.startX);
-		int scz = AStarPlanner.cell(line.startZ);
+		if (line.corners == null || line.corners.size() < 2) {
+			return "";
+		}
+		Point[] ends = { line.corners.get(0), line.corners.get(line.corners.size() - 1) };
 		for (RailStore.LineData other : state.lines) {
 			if (other == line || other.corners == null || other.corners.size() < 2) {
 				continue;
@@ -307,9 +333,22 @@ public final class RailActions {
 			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
 				continue;
 			}
-			Point tail = other.corners.get(other.corners.size() - 1);
-			if (Math.abs(AStarPlanner.cell(tail.x) - scx) <= 1 && Math.abs(AStarPlanner.cell(tail.z) - scz) <= 1) {
-				return "；提示：起点紧挨着「" + other.displayName() + "」的终点，想接成一条线的话把起点标在它终点那一格再规划";
+			Point[] otherEnds = { other.corners.get(0), other.corners.get(other.corners.size() - 1) };
+			for (Point e : ends) {
+				for (Point oe : otherEnds) {
+					if (samePoint(e, oe)) {
+						if (isJunction(state, dimension, e.x, e.z)) {
+							return "；提示：端点与「" + other.displayName()
+									+ "」相接，但那里有断线标记（联络线），保持为两条线";
+						}
+						continue;
+					}
+					if (Math.abs(AStarPlanner.cell(oe.x) - AStarPlanner.cell(e.x)) <= 1
+							&& Math.abs(AStarPlanner.cell(oe.z) - AStarPlanner.cell(e.z)) <= 1) {
+						return "；提示：端点紧挨着「" + other.displayName()
+								+ "」的端点，想接成一条线的话把端点标在它端点那一格再规划";
+					}
+				}
 			}
 		}
 		return "";
@@ -326,6 +365,42 @@ public final class RailActions {
 			out.add(p);
 		}
 		return out;
+	}
+
+	private static boolean samePoint(Point a, Point b) {
+		return a.x == b.x && a.z == b.z;
+	}
+
+	private static List<Point> reversedRoute(List<Point> route) {
+		List<Point> out = new ArrayList<>(route);
+		java.util.Collections.reverse(out);
+		return out;
+	}
+
+	/**
+	 * Concatenates two routes that share exactly one end, reversing either as needed so that the joint is
+	 * continuous (route a's tail meets route b's head). Null when they share no end or both ends.
+	 */
+	private static List<Point> concatRoutes(List<Point> a, List<Point> b) {
+		Point a0 = a.get(0);
+		Point a1 = a.get(a.size() - 1);
+		Point b0 = b.get(0);
+		Point b1 = b.get(b.size() - 1);
+		boolean shareA0 = samePoint(a0, b0) || samePoint(a0, b1);
+		boolean shareA1 = samePoint(a1, b0) || samePoint(a1, b1);
+		if (shareA0 == shareA1) {
+			return null; // no shared end, or both ends touch (a loop / duplicate)
+		}
+		if (samePoint(a1, b0)) {
+			return joinRoute(a, b);
+		}
+		if (samePoint(a1, b1)) {
+			return joinRoute(a, reversedRoute(b));
+		}
+		if (samePoint(a0, b0)) {
+			return joinRoute(reversedRoute(a), b);
+		}
+		return joinRoute(reversedRoute(a), reversedRoute(b));
 	}
 
 	/** Chains the planned route with the line(s) it attaches to: one full route, one surviving line. */
@@ -414,38 +489,36 @@ public final class RailActions {
 	}
 
 	/**
-	 * Merges every head-to-tail chain of lines in the state that is not separated by a junction mark. Runs
-	 * when a world loads, so separately drawn (or older) pieces that touch end-to-end become one line.
+	 * Merges every chain of lines in the state whose ends touch (any end to any end, not separated by a
+	 * junction mark). Runs when a world loads, so separately drawn (or older) pieces that meet end-to-end
+	 * become one line, and a line drawn between two others joins all three.
 	 */
 	public static int autoChain(RailStore.State state) {
 		int merged = 0;
 		boolean changed = true;
 		while (changed) {
 			changed = false;
-			for (RailStore.LineData front : new ArrayList<>(state.lines)) {
-				if (front.corners == null || front.corners.size() < 2) {
+			for (RailStore.LineData a : new ArrayList<>(state.lines)) {
+				if (a.corners == null || a.corners.size() < 2) {
 					continue;
 				}
-				Point tail = front.corners.get(front.corners.size() - 1);
-				String dim = front.dimension == null ? "" : front.dimension;
-				if (isJunction(state, dim, tail.x, tail.z)) {
-					continue;
-				}
-				for (RailStore.LineData back : state.lines) {
-					if (back == front || back.corners == null || back.corners.size() < 2) {
+				for (RailStore.LineData b : new ArrayList<>(state.lines)) {
+					if (b == a || b.corners == null || b.corners.size() < 2 || !sameDimension(a, b)) {
 						continue;
 					}
-					if (!sameDimension(front, back)) {
+					Point joint = sharedJoint(state, a, b);
+					if (joint == null) {
 						continue;
 					}
-					Point head = back.corners.get(0);
-					if (head.x == tail.x && head.z == tail.z) {
-						List<Point> route = joinRoute(front.corners, back.corners);
-						combineLines(state, List.of(front, back), route, dim.isEmpty() ? back.dimension : dim, null);
-						merged++;
-						changed = true;
-						break;
+					List<Point> route = concatRoutes(a.corners, b.corners);
+					if (route == null) {
+						continue;
 					}
+					String dim = a.dimension == null || a.dimension.isEmpty() ? b.dimension : a.dimension;
+					combineLines(state, List.of(a, b), route, dim == null ? "" : dim, null);
+					merged++;
+					changed = true;
+					break;
 				}
 				if (changed) {
 					break;
@@ -453,6 +526,32 @@ public final class RailActions {
 			}
 		}
 		return merged;
+	}
+
+	/**
+	 * The single shared end point of two lines where they may join, or null when they share no end, share
+	 * both ends (a loop or a duplicate), or have a junction (break) mark at the shared point.
+	 */
+	private static Point sharedJoint(RailStore.State state, RailStore.LineData a, RailStore.LineData b) {
+		Point[] aEnds = { a.corners.get(0), a.corners.get(a.corners.size() - 1) };
+		Point[] bEnds = { b.corners.get(0), b.corners.get(b.corners.size() - 1) };
+		Point joint = null;
+		int hits = 0;
+		for (Point p : aEnds) {
+			for (Point q : bEnds) {
+				if (samePoint(p, q)) {
+					if (joint == null) {
+						joint = p;
+					}
+					hits++;
+				}
+			}
+		}
+		if (hits != 1 || joint == null) {
+			return null;
+		}
+		String dim = a.dimension == null || a.dimension.isEmpty() ? b.dimension : a.dimension;
+		return isJunction(state, dim == null ? "" : dim, joint.x, joint.z) ? null : joint;
 	}
 
 	/**
