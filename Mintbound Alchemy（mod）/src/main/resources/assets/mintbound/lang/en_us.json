@@ -1,8 +1,4 @@
 {
-  "block.mintbound.mint_table": "Mint Table",
   "block.mintbound.dissolver": "Dissolver",
-  "block.mintbound.reconstructor": "Reconstructor",
-  "item.mintbound.copper_coin": "Copper Coin",
-  "item.mintbound.iron_coin": "Iron Coin",
-  "item.mintbound.diamond_coin": "Diamond Coin"
+  "block.mintbound.reconstructor": "Reconstructor"
 }

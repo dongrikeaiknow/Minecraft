@@ -35,7 +35,7 @@ public final class DissolverBlock extends Block {
 			Player player, BlockHitResult hit) {
 		if (level instanceof ServerLevel) {
 			player.sendSystemMessage(Component.literal(
-					"溶解器：手持白名单物品右键溶解 1 个（潜行 = 整组），换成铜币（扣 " + Economy.lossPercent() + " 损耗）；白名单用 /mint list 查看"));
+					"溶解器：手持白名单物品右键溶解 1 个（潜行 = 整组），换成铜锭/铁锭/钻石（扣 " + Economy.lossPercent() + " 损耗）；白名单用 /mint list 查看"));
 		}
 		return InteractionResult.SUCCESS;
 	}

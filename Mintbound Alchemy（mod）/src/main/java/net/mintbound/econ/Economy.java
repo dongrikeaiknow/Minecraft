@@ -13,7 +13,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.storage.LevelResource;
-import net.mintbound.MintboundAlchemy;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +26,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 非等价经济核心：白名单价值表、铸币映射、损耗与买入差价、货币找零。
+ * 非等价经济核心：白名单价值表、损耗与买入差价、货币找零。
+ * 直接用原版铜锭/铁锭/钻石当货币（面值 1 : 8 : 64），不新增货币物品。
  * 配置存于 <存档>/mintbound/config.json，服务端权威，首次启动写入默认值。
  */
 public final class Economy {
@@ -38,56 +38,34 @@ public final class Economy {
 	private Economy() {
 	}
 
-	public static final class MintEntry {
-		public String coin = "copper";
-		public int count = 4;
-
-		public MintEntry() {
-		}
-
-		public MintEntry(String coin, int count) {
-			this.coin = coin;
-			this.count = count;
-		}
-	}
-
 	public static final class Config {
 		public double lossRate = 0.15;
 		public double buyPremium = 0.15;
 		public LinkedHashMap<String, Integer> coinFace = defaultCoinFace();
 		public LinkedHashMap<String, Integer> values = defaultValues();
-		public LinkedHashMap<String, MintEntry> minting = defaultMinting();
 
 		public static LinkedHashMap<String, Integer> defaultCoinFace() {
 			LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
-			map.put("copper", 1);
-			map.put("iron", 8);
-			map.put("diamond", 64);
+			map.put("minecraft:copper_ingot", 1);
+			map.put("minecraft:iron_ingot", 8);
+			map.put("minecraft:diamond", 64);
 			return map;
 		}
 
 		public static LinkedHashMap<String, Integer> defaultValues() {
 			LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
-			map.put("minecraft:raw_copper", 2);
-			map.put("minecraft:copper_ingot", 4);
-			map.put("minecraft:raw_iron", 16);
-			map.put("minecraft:iron_ingot", 32);
-			map.put("minecraft:raw_gold", 12);
-			map.put("minecraft:gold_ingot", 24);
-			map.put("minecraft:diamond", 128);
-			map.put("minecraft:emerald", 32);
-			map.put("minecraft:coal", 2);
-			map.put("minecraft:lapis_lazuli", 8);
-			map.put("minecraft:quartz", 8);
-			map.put("minecraft:amethyst_shard", 8);
-			return map;
-		}
-
-		public static LinkedHashMap<String, MintEntry> defaultMinting() {
-			LinkedHashMap<String, MintEntry> map = new LinkedHashMap<>();
-			map.put("minecraft:copper_ingot", new MintEntry("copper", 4));
-			map.put("minecraft:iron_ingot", new MintEntry("iron", 4));
-			map.put("minecraft:diamond", new MintEntry("diamond", 2));
+			map.put("minecraft:raw_copper", 1);
+			map.put("minecraft:copper_ingot", 1);
+			map.put("minecraft:raw_iron", 8);
+			map.put("minecraft:iron_ingot", 8);
+			map.put("minecraft:raw_gold", 6);
+			map.put("minecraft:gold_ingot", 6);
+			map.put("minecraft:diamond", 64);
+			map.put("minecraft:emerald", 8);
+			map.put("minecraft:coal", 1);
+			map.put("minecraft:lapis_lazuli", 2);
+			map.put("minecraft:quartz", 2);
+			map.put("minecraft:amethyst_shard", 2);
 			return map;
 		}
 	}
@@ -134,9 +112,6 @@ public final class Economy {
 		if (loaded.values == null) {
 			loaded.values = Config.defaultValues();
 		}
-		if (loaded.minting == null) {
-			loaded.minting = Config.defaultMinting();
-		}
 		if (loaded.lossRate < 0.0 || loaded.lossRate >= 1.0) {
 			loaded.lossRate = 0.15;
 		}
@@ -166,6 +141,11 @@ public final class Economy {
 		return BuiltInRegistries.ITEM.getKey(item).toString();
 	}
 
+	private static Item itemOf(String id) {
+		Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+		return item == Items.AIR ? null : item;
+	}
+
 	public static int valueOf(Item item) {
 		return get().values.getOrDefault(idOf(item), 0);
 	}
@@ -179,38 +159,25 @@ public final class Economy {
 		return (int) Math.ceil(value * (1.0 + get().buyPremium));
 	}
 
-	public static Item coinItem(String coinKey) {
-		return switch (coinKey) {
-			case "copper" -> MintboundAlchemy.COPPER_COIN.get();
-			case "iron" -> MintboundAlchemy.IRON_COIN.get();
-			case "diamond" -> MintboundAlchemy.DIAMOND_COIN.get();
-			default -> null;
-		};
+	private static final Map<String, String> COIN_NAMES = Map.of(
+			"minecraft:copper_ingot", "铜锭",
+			"minecraft:iron_ingot", "铁锭",
+			"minecraft:diamond", "钻石");
+
+	public static String coinName(String coinId) {
+		return COIN_NAMES.getOrDefault(coinId, coinId.substring(coinId.indexOf(':') + 1));
 	}
 
-	public static String coinName(String coinKey) {
-		return switch (coinKey) {
-			case "copper" -> "铜币";
-			case "iron" -> "铁币";
-			case "diamond" -> "钻石币";
-			default -> coinKey;
-		};
+	private static int faceOf(String coinId) {
+		return get().coinFace.getOrDefault(coinId, 0);
 	}
 
 	private static String coinKeyOf(Item item) {
-		for (String key : get().coinFace.keySet()) {
-			if (coinItem(key) == item) {
-				return key;
-			}
-		}
-		return null;
+		String id = idOf(item);
+		return faceOf(id) > 0 ? id : null;
 	}
 
-	private static int faceOf(String coinKey) {
-		return get().coinFace.getOrDefault(coinKey, 0);
-	}
-
-	/** 把一笔铜单位价值拆成货币物品（大面值优先）。 */
+	/** 把一笔铜锭单位价值拆成货币物品（钻石→铁锭→铜锭，大面值优先）。 */
 	private static List<ItemStack> coinsFor(int amount) {
 		List<ItemStack> out = new ArrayList<>();
 		if (amount <= 0) {
@@ -219,7 +186,7 @@ public final class Economy {
 		List<Map.Entry<String, Integer>> faces = new ArrayList<>(get().coinFace.entrySet());
 		faces.sort(Map.Entry.<String, Integer>comparingByValue().reversed());
 		for (Map.Entry<String, Integer> entry : faces) {
-			Item coin = coinItem(entry.getKey());
+			Item coin = itemOf(entry.getKey());
 			int face = entry.getValue();
 			if (coin == null || face <= 0 || amount < face) {
 				continue;
@@ -231,13 +198,27 @@ public final class Economy {
 			}
 		}
 		if (amount > 0) {
-			// 面值不全为 1 时兜底：剩余补最小面值币
-			Item smallest = coinItem(faces.getLast().getKey());
+			// 面值不全为 1 时兜底：剩余补最小面值货币
+			Item smallest = itemOf(faces.getLast().getKey());
 			if (smallest != null) {
 				out.add(new ItemStack(smallest, amount));
 			}
 		}
 		return out;
+	}
+
+	private static String coinsSummary(List<ItemStack> coins) {
+		if (coins.isEmpty()) {
+			return "0";
+		}
+		StringBuilder sb = new StringBuilder();
+		for (ItemStack coin : coins) {
+			if (!sb.isEmpty()) {
+				sb.append("+");
+			}
+			sb.append(coin.getCount()).append(coinName(idOf(coin.getItem())));
+		}
+		return sb.toString();
 	}
 
 	private static void giveValue(Player player, int amount) {
@@ -346,24 +327,7 @@ public final class Economy {
 		return true;
 	}
 
-	// ---------- 三个入口 ----------
-
-	public static TradeResult mintOne(Player player, ItemStack held) {
-		MintEntry entry = get().minting.get(idOf(held.getItem()));
-		if (entry == null) {
-			return TradeResult.fail("铸币台不收这个物品");
-		}
-		if (held.getCount() < 1) {
-			return TradeResult.fail("手里没有可铸币的物品");
-		}
-		held.shrink(1);
-		Item coin = coinItem(entry.coin);
-		if (coin == null) {
-			return TradeResult.fail("配置里的货币类型不存在：" + entry.coin);
-		}
-		give(player, new ItemStack(coin, entry.count));
-		return TradeResult.ok("铸出 " + entry.count + " 枚" + coinName(entry.coin));
-	}
+	// ---------- 溶解与购买 ----------
 
 	public static TradeResult dissolve(Player player, ItemStack held, boolean all) {
 		int value = valueOf(held.getItem());
@@ -373,8 +337,12 @@ public final class Economy {
 		int count = all ? held.getCount() : 1;
 		int total = sellFor(value) * count;
 		held.shrink(count);
-		giveValue(player, total);
-		return TradeResult.ok("溶解 " + count + " 个，得 " + total + " 铜（含 " + lossPercent() + " 损耗）");
+		List<ItemStack> coins = coinsFor(total);
+		for (ItemStack coin : coins) {
+			give(player, coin);
+		}
+		return TradeResult.ok("溶解 " + count + " 个，得 " + coinsSummary(coins)
+				+ "（折 " + total + " 铜，含 " + lossPercent() + " 损耗）");
 	}
 
 	public static TradeResult buy(Player player, int index, int count) {
@@ -390,7 +358,7 @@ public final class Economy {
 		int unit = buyCost(entry.getValue());
 		int cost = unit * count;
 		if (!takeCoins(player, cost)) {
-			return TradeResult.fail("铸币不够：需要 " + cost + " 铜，你现有 " + totalValue(player) + " 铜");
+			return TradeResult.fail("货币不够：需要 " + cost + " 铜（1钻石=64铜），你现有 " + totalValue(player) + " 铜");
 		}
 		ItemStack out = new ItemStack(target, count);
 		give(player, out);
@@ -411,7 +379,7 @@ public final class Economy {
 	public static String balanceText(Player player) {
 		List<CoinHolding> held = holdings(player);
 		if (held.isEmpty()) {
-			return "你身上没有任何铸币。白名单物品可在溶解器换成铜币。";
+			return "你身上没有任何货币（铜锭/铁锭/钻石）。白名单物品可在溶解器换成货币。";
 		}
 		StringBuilder sb = new StringBuilder();
 		int total = 0;
@@ -423,13 +391,13 @@ public final class Economy {
 					.append("（").append(h.face() * h.count()).append("铜）");
 			total += h.face() * h.count();
 		}
-		sb.append("，合计 ").append(total).append(" 铜");
+		sb.append("，合计 ").append(total).append(" 铜（1钻石=64铜）");
 		return sb.toString();
 	}
 
 	public static void sendPriceList(Player player) {
 		player.sendSystemMessage(Component.literal(
-				"§6[铸币炼金] 价目表（买入价 = 价值 + " + premiumPercent() + "；卖出有 " + lossPercent() + " 损耗）"));
+				"§6[铸币炼金] 价目表（买入价 = 价值 + " + premiumPercent() + "；卖出有 " + lossPercent() + " 损耗；货币：铜锭1/铁锭8/钻石64）"));
 		int index = 1;
 		for (Map.Entry<String, Integer> entry : get().values.entrySet()) {
 			Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(entry.getKey()));

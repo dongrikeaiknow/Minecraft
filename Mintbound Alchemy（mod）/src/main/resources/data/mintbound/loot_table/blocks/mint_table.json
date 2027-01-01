@@ -1,9 +1,0 @@
-{
-  "type": "minecraft:block",
-  "pools": [{
-    "rolls": 1,
-    "entries": [{ "type": "minecraft:item", "name": "mintbound:mint_table" }],
-    "conditions": [{ "condition": "minecraft:survives_explosion" }]
-  }],
-  "random_sequence": "mintbound:blocks/mint_table"
-}
