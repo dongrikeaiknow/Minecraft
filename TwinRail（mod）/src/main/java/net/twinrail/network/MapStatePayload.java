@@ -173,7 +173,7 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int ecz = line.hasEnd ? AStarPlanner.cell(line.endZ) : 0;
 		int[] a = RailActions.cornerA(player);
 		boolean hasCornerA = a != null;
-		MapStatePayload payload = new MapStatePayload(line.name, line.dimension, line.status, line.summary,
+		MapStatePayload payload = new MapStatePayload(line.name, dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
 				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
 				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz, fcx, fcz,
