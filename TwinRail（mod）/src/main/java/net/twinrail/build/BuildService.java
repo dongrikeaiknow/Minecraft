@@ -4,13 +4,16 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.BossEvent;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -43,6 +46,7 @@ public final class BuildService {
 		final Set<Long> railKeys;
 		final Snapshot snapshot = new Snapshot();
 		final List<int[]> chunks = new ArrayList<>();
+		ServerBossEvent boss;
 		int index;
 		int changed;
 		int lastProgressTick;
@@ -161,8 +165,55 @@ public final class BuildService {
 		line.status = "BUILDING";
 		RailStore.save(server, state);
 		Builder.setRailKeys(j.railKeys);
+		j.boss = new ServerBossEvent(UUID.randomUUID(), Component.literal(bossTitle(j)),
+				BossEvent.BossBarColor.BLUE, BossEvent.BossBarOverlay.PROGRESS);
+		j.boss.setProgress(progressOf(j));
+		for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+			j.boss.addPlayer(player);
+		}
 		job = j;
 		return null;
+	}
+
+	private static String bossTitle(Job j) {
+		return "TwinRail 施工中：" + j.line.name + "（" + j.index + "/" + j.chunks.size() + " 区块）";
+	}
+
+	private static float progressOf(Job j) {
+		return j.chunks.isEmpty() ? 0.0F : Math.min(1.0F, j.index / (float) j.chunks.size());
+	}
+
+	private static void updateBoss(Job j) {
+		if (j.boss == null) {
+			return;
+		}
+		j.boss.setProgress(progressOf(j));
+		j.boss.setName(Component.literal(bossTitle(j)));
+	}
+
+	/** Removes the boss bar from every player and forgets it. */
+	private static void clearBoss(Job j) {
+		if (j.boss != null) {
+			j.boss.removeAllPlayers();
+			j.boss.setVisible(false);
+			j.boss = null;
+		}
+	}
+
+	/** Adds a player who joined while a build is running to the boss bar. */
+	public static void onPlayerJoin(ServerPlayer player) {
+		Job j = job;
+		if (j != null && j.boss != null && j.server == player.level().getServer()) {
+			j.boss.addPlayer(player);
+		}
+	}
+
+	/** Drops a player who left while a build is running from the boss bar. */
+	public static void onPlayerLeave(ServerPlayer player) {
+		Job j = job;
+		if (j != null && j.boss != null) {
+			j.boss.removePlayer(player);
+		}
 	}
 
 	public static void tick(MinecraftServer server) {
@@ -170,6 +221,7 @@ public final class BuildService {
 		if (j == null || j.server != server) {
 			return;
 		}
+		int before = j.index;
 		int budget = CHUNKS_PER_TICK;
 		while (budget-- > 0 && j.index < j.chunks.size()) {
 			int[] c = j.chunks.get(j.index);
@@ -189,8 +241,20 @@ public final class BuildService {
 			finish(server, j);
 			return;
 		}
+		if (j.index != before) {
+			updateBoss(j);
+		}
 		if (server.getTickCount() - j.lastProgressTick >= PROGRESS_INTERVAL) {
 			j.lastProgressTick = server.getTickCount();
+			if (j.boss != null) {
+				Set<ServerPlayer> shown = new HashSet<>(j.boss.getPlayers());
+				for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+					if (!shown.contains(player)) {
+						j.boss.addPlayer(player);
+					}
+				}
+			}
+			updateBoss(j);
 			overlay(server, "TwinRail " + j.index + "/" + j.chunks.size() + " 区块，已改动 " + j.changed + " 格");
 		}
 	}
@@ -202,6 +266,7 @@ public final class BuildService {
 			return false;
 		}
 		job = null;
+		clearBoss(j);
 		j.snapshot.save(server);
 		j.line.status = "STOPPED";
 		j.line.buildIndex = j.index;
@@ -219,6 +284,7 @@ public final class BuildService {
 
 	private static void finish(MinecraftServer server, Job j) {
 		job = null;
+		clearBoss(j);
 		j.snapshot.save(server);
 		j.line.status = "DONE";
 		j.line.buildIndex = 0;
@@ -229,6 +295,7 @@ public final class BuildService {
 
 	private static void fail(MinecraftServer server, Job j, Protected p) {
 		job = null;
+		clearBoss(j);
 		j.snapshot.save(server);
 		j.line.status = "BLOCKED";
 		j.line.buildIndex = j.index;

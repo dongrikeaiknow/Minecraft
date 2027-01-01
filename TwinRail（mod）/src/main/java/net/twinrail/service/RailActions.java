@@ -458,6 +458,47 @@ public final class RailActions {
 		return result;
 	}
 
+	/** Corner A of the rectangle this player is picking with the map item, or null. */
+	public static int[] cornerA(Player player) {
+		return RECT_A.get(player.getUUID());
+	}
+
+	/** Marks every cell in a square around the player's own cell as forbidden (radius 1 = 3x3, 2 = 5x5). */
+	public static Result forbidAround(MinecraftServer server, ServerLevel level, Player player, int radius) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再改禁行区");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里标禁行区");
+		}
+		line.dimension = dimension;
+		int ccx = AStarPlanner.cell(player.getBlockX());
+		int ccz = AStarPlanner.cell(player.getBlockZ());
+		Set<String> current = new HashSet<>(line.forbidden);
+		int added = 0;
+		for (int cx = ccx - radius; cx <= ccx + radius; cx++) {
+			for (int cz = ccz - radius; cz <= ccz + radius; cz++) {
+				String text = RailStore.cellText(cx, cz);
+				if (current.add(text)) {
+					line.forbidden.add(text);
+					added++;
+				}
+			}
+		}
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		int side = radius * 2 + 1;
+		if (added == 0) {
+			return Result.ok("以你为中心的 " + side + "×" + side + " 禁行区已经标过了；现有禁行 " + line.forbidden.size()
+					+ " 格");
+		}
+		return Result.ok("已标记以你为中心的 " + side + "×" + side + " 禁行区（新加 " + added + " 格）；现有禁行 "
+				+ line.forbidden.size() + " 格" + replanHint(line));
+	}
+
 	/** All cells between the two corner cells: marked forbidden, or erased if every one is already forbidden. */
 	public static Result toggleRect(MinecraftServer server, ServerLevel level, int acx, int acz, int bcx, int bcz) {
 		if (BuildService.isRunning()) {
@@ -547,6 +588,21 @@ public final class RailActions {
 		state.active = number - 1;
 		RailStore.save(server, state);
 		return Result.ok("已切换到线路：" + state.activeLine().name);
+	}
+
+	/** Switches to the previous (-1) or next (+1) line, wrapping around. */
+	public static Result lineStep(MinecraftServer server, int delta) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工");
+		}
+		RailStore.State state = TwinRail.state(server);
+		int count = state.lines.size();
+		if (count <= 1) {
+			return Result.ok("现在只有一条线路：" + state.activeLine().name + "（用 /rail line new 新建）");
+		}
+		state.active = Math.floorMod(state.active + delta, count);
+		RailStore.save(server, state);
+		return Result.ok("已切换到线路：" + state.activeLine().name + "（第 " + (state.active + 1) + "/" + count + " 条）");
 	}
 
 	public static Result lineRename(MinecraftServer server, String name) {

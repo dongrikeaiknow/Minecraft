@@ -33,7 +33,8 @@ public final class RailMapScreen extends Screen {
 	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除" };
 	private static final int MODE_Y = 6;
 	private static final int ACTION_Y = 28;
-	private static final int TOP = 52;
+	private static final int EXTRA_Y = 50;
+	private static final int TOP = 76;
 	private static final int BOTTOM_MARGIN = 34;
 	private static final double MIN_ZOOM = 4;
 	private static final double MAX_ZOOM = 28;
@@ -47,6 +48,7 @@ public final class RailMapScreen extends Screen {
 	private double camZ;
 	private double zoom = 8;
 	private boolean centered;
+	private boolean framed;
 	private int mode = MODE_START;
 	private String message = "";
 	private boolean messageOk = true;
@@ -73,6 +75,7 @@ public final class RailMapScreen extends Screen {
 		modeButtons[4] = addButton("擦除", MODE_ERASE);
 		layoutModeButtons();
 		layoutActionButtons();
+		layoutExtraButtons();
 		updateModeButtons();
 		if (state != null && !centered) {
 			recenterOnPlayer();
@@ -144,6 +147,28 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
+	/** Second action row: switch lines and mark a 3x3 / 5x5 square of forbidden cells around the player. */
+	private void layoutExtraButtons() {
+		String[] labels = { "◀ 上一条线", "下一条线 ▶", "以我为中心 3×3 禁行", "以我为中心 5×5 禁行" };
+		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, MapActionPayload.FORBID_3X3,
+				MapActionPayload.FORBID_5X5 };
+		int[] widths = { 96, 96, 150, 150 };
+		int gap = 4;
+		int total = 0;
+		for (int w : widths) {
+			total += w;
+		}
+		total += gap * (widths.length - 1);
+		int x = (width - total) / 2;
+		for (int i = 0; i < labels.length; i++) {
+			final int action = actions[i];
+			Button b = Button.builder(Component.literal(labels[i]), button -> send(action, 0, 0))
+					.bounds(x, EXTRA_Y, widths[i], 20).build();
+			addRenderableWidget(b);
+			x += widths[i] + gap;
+		}
+	}
+
 	private void onAction(int action) {
 		if (action == -2) {
 			recenterOnPlayer();
@@ -203,9 +228,44 @@ public final class RailMapScreen extends Screen {
 			forward = List.of();
 			reverse = List.of();
 		}
-		if (!centered) {
-			recenterOnPlayer();
+		if (!framed) {
+			framed = true;
+			if (forward.isEmpty() && reverse.isEmpty()) {
+				recenterOnPlayer();
+			} else {
+				frameRoute();
+			}
 		}
+	}
+
+	/** Fits the planned route of the active line into the viewport (used when the map is opened). */
+	private void frameRoute() {
+		int minCx = Integer.MAX_VALUE;
+		int maxCx = Integer.MIN_VALUE;
+		int minCz = Integer.MAX_VALUE;
+		int maxCz = Integer.MIN_VALUE;
+		for (List<Point> blocks : List.of(forward, reverse)) {
+			for (Point p : blocks) {
+				int cx = Math.floorDiv(p.x, 16);
+				int cz = Math.floorDiv(p.z, 16);
+				minCx = Math.min(minCx, cx);
+				maxCx = Math.max(maxCx, cx);
+				minCz = Math.min(minCz, cz);
+				maxCz = Math.max(maxCz, cz);
+			}
+		}
+		if (minCx > maxCx) {
+			recenterOnPlayer();
+			return;
+		}
+		double w = maxCx - minCx + 1;
+		double h = maxCz - minCz + 1;
+		double vw = Math.max(1, vx1() - vx0() - 24);
+		double vh = Math.max(1, vy1() - vy0() - 24);
+		zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(vw / w, vh / h)));
+		camX = (minCx + maxCx + 1) / 2.0;
+		camZ = (minCz + maxCz + 1) / 2.0;
+		centered = true;
 	}
 
 	private static long cellKey(int cx, int cz) {
@@ -417,8 +477,8 @@ public final class RailMapScreen extends Screen {
 			hover = " | 悬停 格(" + hx + ", " + hz + ") 区域 x=" + hx * 16 + ".." + (hx * 16 + 15) + " z=" + hz * 16
 					+ ".." + (hz * 16 + 15) + (bad ? " [禁行]" : "") + (done ? " [已建]" : "");
 		}
-		String head = "线路 " + state.name() + " [" + state.status() + "] 禁行 " + forbidden.size() + " 格 已建 "
-				+ built.size() + " 格" + hover;
+		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name() + " ["
+				+ state.status() + "] 禁行 " + forbidden.size() + " 格 已建 " + built.size() + " 格" + hover;
 		g.text(font, head, 8, line1, 0xFFE6EDF3);
 
 		String second;
@@ -430,7 +490,7 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键：按当前模式点格子 / 拖拽刷；右键：平移（禁行模式下右键快擦）；滚轮：缩放；中键拖拽：平移；绿色=已建";
+			second = "左键：按当前模式点格子 / 拖拽刷；右键：平移（禁行模式下右键快擦）；滚轮：缩放；[ ] 切换线路；绿色=已建";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -564,6 +624,14 @@ public final class RailMapScreen extends Screen {
 		}
 		if (key >= 49 && key <= 53) { // 1..5: switch mode
 			setMode(key - 49);
+			return true;
+		}
+		if (key == 91) { // [ : previous line
+			send(MapActionPayload.PREV_LINE, 0, 0);
+			return true;
+		}
+		if (key == 93) { // ] : next line
+			send(MapActionPayload.NEXT_LINE, 0, 0);
 			return true;
 		}
 		return false;

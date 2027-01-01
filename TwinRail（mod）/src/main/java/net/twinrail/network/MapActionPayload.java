@@ -25,6 +25,10 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	public static final int CLEAR_POS = 9;
 	public static final int UNDO = 10;
 	public static final int REFRESH = 11;
+	public static final int PREV_LINE = 12;
+	public static final int NEXT_LINE = 13;
+	public static final int FORBID_3X3 = 14;
+	public static final int FORBID_5X5 = 15;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -64,6 +68,10 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case CLEAR_POS -> result = RailActions.clearPos(server);
 				case UNDO -> result = RailActions.undo(server, level);
 				case REFRESH -> result = new RailActions.Result(true, "");
+				case PREV_LINE -> result = RailActions.lineStep(server, -1);
+				case NEXT_LINE -> result = RailActions.lineStep(server, 1);
+				case FORBID_3X3 -> result = RailActions.forbidAround(server, level, player, 1);
+				case FORBID_5X5 -> result = RailActions.forbidAround(server, level, player, 2);
 				default -> result = RailActions.Result.fail("未知操作");
 			}
 			MapStatePayload.send(player, result.message(), result.ok());

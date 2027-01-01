@@ -20,12 +20,14 @@ import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Geometry;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
+import net.twinrail.service.RailActions;
 
 /** Snapshot of the active line sent to the map screen: status, points, corners, forbidden and built cells. */
 public record MapStatePayload(String name, String dimension, String status, String summary, String materials,
 		String message, boolean messageOk, boolean hasStart, int startCx, int startCz, boolean hasEnd, int endCx,
-		int endCz, int playerCx, int playerCz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz,
-		int[] builtCx, int[] builtCz) implements CustomPacketPayload {
+		int endCz, int playerCx, int playerCz, int lineIndex, int lineCount, boolean hasCornerA, int cornerACx,
+		int cornerACz, int[] cornerX, int[] cornerZ, int[] forbidCx, int[] forbidCz, int[] builtCx, int[] builtCz)
+		implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
 	public static final StreamCodec<RegistryFriendlyByteBuf, MapStatePayload> CODEC = StreamCodec.of(
@@ -52,6 +54,11 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		buf.writeInt(endCz);
 		buf.writeInt(playerCx);
 		buf.writeInt(playerCz);
+		buf.writeVarInt(lineIndex);
+		buf.writeVarInt(lineCount);
+		buf.writeBoolean(hasCornerA);
+		buf.writeInt(cornerACx);
+		buf.writeInt(cornerACz);
 		buf.writeVarInt(cornerX.length);
 		for (int i = 0; i < cornerX.length; i++) {
 			buf.writeInt(cornerX[i]);
@@ -96,12 +103,17 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int endCz = buf.readInt();
 		int playerCx = buf.readInt();
 		int playerCz = buf.readInt();
+		int lineIndex = buf.readVarInt();
+		int lineCount = buf.readVarInt();
+		boolean hasCornerA = buf.readBoolean();
+		int cornerACx = buf.readInt();
+		int cornerACz = buf.readInt();
 		int[][] corners = readCells(buf);
 		int[][] forbidden = readCells(buf);
 		int[][] built = readCells(buf);
 		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
-				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, corners[0], corners[1], forbidden[0],
-				forbidden[1], built[0], built[1]);
+				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, lineIndex, lineCount, hasCornerA, cornerACx,
+				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1]);
 	}
 
 	private static String nonNull(String s) {
@@ -159,10 +171,13 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int scz = line.hasStart ? AStarPlanner.cell(line.startZ) : 0;
 		int ecx = line.hasEnd ? AStarPlanner.cell(line.endX) : 0;
 		int ecz = line.hasEnd ? AStarPlanner.cell(line.endZ) : 0;
+		int[] a = RailActions.cornerA(player);
+		boolean hasCornerA = a != null;
 		MapStatePayload payload = new MapStatePayload(line.name, line.dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
-				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), cx, cz, fcx,
-				fcz, bcx, bcz);
+				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
+				state.lines.size(), hasCornerA, hasCornerA ? a[0] : 0, hasCornerA ? a[1] : 0, cx, cz, fcx, fcz,
+				bcx, bcz);
 		PacketDistributor.sendToPlayer(player, payload);
 	}
 

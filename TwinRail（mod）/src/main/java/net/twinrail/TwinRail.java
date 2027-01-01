@@ -79,6 +79,12 @@ public final class TwinRail {
 			if (event.getEntity() instanceof ServerPlayer serverPlayer) {
 				// Sync forbidden cells so the world overlay shows them right after joining.
 				MapStatePayload.send(serverPlayer, "", true);
+				BuildService.onPlayerJoin(serverPlayer);
+			}
+		});
+		bus.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+			if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+				BuildService.onPlayerLeave(serverPlayer);
 			}
 		});
 		if (FMLEnvironment.getDist() == net.neoforged.api.distmarker.Dist.CLIENT) {
