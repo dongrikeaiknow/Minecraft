@@ -237,6 +237,12 @@ public final class RailActions {
 		if ("BLOCKED".equals(line.status)) {
 			return Result.fail("上次施工被玩家方块挡住而暂停：移开后先 /rail undo 撤销，再重新施工");
 		}
+		if ("STOPPED".equals(line.status)) {
+			return Result.fail("上次施工暂停了：用续建（/rail resume 或规划仪右键 / 地图“暂停/继续”）接着铺，或先 /rail undo 撤销");
+		}
+		if ("BLOCKED".equals(line.status)) {
+			return Result.fail("上次施工被玩家方块挡住而暂停：移开后先 /rail undo 撤销，再重新施工");
+		}
 		String dimension = level.dimension().identifier().toString();
 		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
 			return Result.fail("线路规划在另一个维度，请到那个维度里再施工");
