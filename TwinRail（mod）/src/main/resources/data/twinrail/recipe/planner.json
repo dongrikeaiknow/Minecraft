@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "R": "minecraft:redstone",
+    "C": "minecraft:compass",
+    "M": "minecraft:map"
+  },
+  "pattern": [
+    " I ",
+    "RCR",
+    " M "
+  ],
+  "result": {
+    "id": "twinrail:planner"
+  }
+}
