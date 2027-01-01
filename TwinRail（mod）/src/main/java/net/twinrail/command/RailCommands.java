@@ -58,7 +58,7 @@ public final class RailCommands {
 						.then(literal("list").executes(context -> report(context.getSource(),
 								RailActions.lineList(context.getSource().getServer()))))
 						.then(literal("new")
-								.then(argument("name", StringArgument.greedyString())
+								.then(argument("name", StringArgument.Greedy.INSTANCE.toBrigadier())
 										.executes(context -> report(context.getSource(),
 												RailActions.lineNew(context.getSource().getServer(),
 														StringArgument.getString(context, "name"))))))
@@ -68,7 +68,7 @@ public final class RailCommands {
 												RailActions.lineUse(context.getSource().getServer(),
 														IntegerArgument.getInteger(context, "number"))))))
 						.then(literal("rename")
-								.then(argument("name", StringArgument.greedyString())
+								.then(argument("name", StringArgument.Greedy.INSTANCE.toBrigadier())
 										.executes(context -> report(context.getSource(),
 												RailActions.lineRename(context.getSource().getServer(),
 														StringArgument.getString(context, "name")))))))
