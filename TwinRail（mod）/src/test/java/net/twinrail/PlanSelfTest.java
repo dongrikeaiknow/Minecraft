@@ -26,6 +26,7 @@ public final class PlanSelfTest {
 		liftOverBuilt();
 		mergeKeepsBuilt();
 		connectAtJointTest();
+		connectGapTest();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -444,5 +445,42 @@ public final class PlanSelfTest {
 				"minecraft:overworld", flat) == null, "both ends shared: refused");
 		assertTrue(loop.lines.size() == 2 && loop.junctions.size() == 1, "refused connect leaves lines and junction");
 		System.out.println("connect: frozen=" + keeper.frozen.size() + " fresh=" + keeper.fresh.size());
+	}
+
+	/** Ends that are not on one block but in adjacent chunks: a bridge is planned between them and merged. */
+	private static void connectGapTest() {
+		ColumnSource flat = (x, z) -> new Column(64, Column.DRY);
+		RailStore.State st = new RailStore.State();
+		RailStore.LineData first = line("1", new Point(8, 8), new Point(112, 8));
+		first.built = new ArrayList<>(List.of("0,0", "7,0"));
+		first.frozen = new ArrayList<>();
+		first.fresh = new ArrayList<>();
+		first.frozenStyles = new ArrayList<>();
+		RailStore.LineData second = line("2", new Point(136, 24), new Point(200, 24));
+		second.built = new ArrayList<>(List.of("8,1"));
+		second.frozen = new ArrayList<>();
+		second.fresh = new ArrayList<>();
+		second.frozenStyles = new ArrayList<>();
+		st.lines.add(first);
+		st.lines.add(second);
+		st.junctions.add(new RailStore.Junction("minecraft:overworld", 112, 8));
+		RailStore.LineData keeper = RailActions.connectGap(st, first, second, new Point(112, 8),
+				new Point(136, 24), "minecraft:overworld", flat);
+		assertTrue(keeper != null && keeper == first && st.lines.size() == 1,
+				"gap connect merges into the older line");
+		assertTrue(st.junctions.isEmpty(), "gap connect clears junctions at both ends");
+		List<Point> blocks = Geometry.blocks(keeper.corners);
+		assertTrue(endsAre(keeper.corners, new Point(8, 8), new Point(200, 24)),
+				"joined route spans both lines: " + keeper.corners);
+		assertTrue(keeper.frozen.contains("0,0") && keeper.frozen.contains("7,0") && keeper.frozen.contains("8,1"),
+				"old chunks stay frozen: " + keeper.frozen);
+		LinePlan plan = LinePlan.compute(keeper.corners, flat,
+				RailActions.builtObstacles(st, keeper, "minecraft:overworld", flat));
+		assertTrue(plan != null && !plan.lifted, "gap-connected route is planned and not lifted");
+		boolean bridgeFresh = keeper.fresh.contains("7,0") || keeper.fresh.contains("7,1")
+				|| keeper.fresh.contains("8,0") || keeper.fresh.contains("8,1");
+		assertTrue(bridgeFresh, "bridge chunks are added to fresh: " + keeper.fresh);
+		System.out.println("connect gap: frozen=" + keeper.frozen.size() + " fresh=" + keeper.fresh.size() + " blocks="
+				+ blocks.size());
 	}
 }

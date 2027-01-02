@@ -1,5 +1,7 @@
 {
   "item.twinrail.planner": "Rail Planner",
   "item.twinrail.rail_map": "TwinRail Map",
-  "item.twinrail.overview_map": "TwinRail Overview Map"
+  "item.twinrail.overview_map": "TwinRail Overview Map",
+  "item.twinrail.matbox": "Material Box Marker",
+  "key.twinrail.toggle_forbidden": "Toggle forbidden / soft-avoid display"
 }

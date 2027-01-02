@@ -31,6 +31,7 @@ import net.twinrail.build.BuildService;
 import net.twinrail.command.RailCommands;
 import net.twinrail.data.RailStore;
 import net.twinrail.data.TerrainStore;
+import net.twinrail.item.MatBoxItem;
 import net.twinrail.item.PlannerItem;
 import net.twinrail.item.RailOverviewMapItem;
 import net.twinrail.item.RailMapItem;
@@ -53,6 +54,8 @@ public final class TwinRail {
 			() -> new Item.Properties().stacksTo(1));
 	public static final DeferredItem<RailOverviewMapItem> OVERVIEW_MAP = ITEMS.registerItem("overview_map",
 			RailOverviewMapItem::new, () -> new Item.Properties().stacksTo(1));
+	public static final DeferredItem<MatBoxItem> MATBOX = ITEMS.registerItem("matbox", MatBoxItem::new,
+			() -> new Item.Properties().stacksTo(1));
 	private static final ResourceKey<CreativeModeTab> TOOLS_TAB = ResourceKey.create(
 			net.minecraft.core.registries.Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("tools_and_utilities"));
 
@@ -65,6 +68,7 @@ public final class TwinRail {
 				event.accept(PLANNER);
 				event.accept(RAIL_MAP);
 				event.accept(OVERVIEW_MAP);
+				event.accept(MATBOX);
 			}
 		});
 		modBus.addListener(RegisterPayloadHandlersEvent.class, event -> {
@@ -120,6 +124,7 @@ public final class TwinRail {
 		});
 		if (FMLEnvironment.getDist() == net.neoforged.api.distmarker.Dist.CLIENT) {
 			net.twinrail.client.ClientWorldOverlay.register();
+			net.twinrail.client.ClientKeys.register(modBus);
 		}
 		bus.addListener(PlayerInteractEvent.LeftClickBlock.class, event -> {
 			if (!(event.getEntity() instanceof Player player) || !player.isCrouching()) {

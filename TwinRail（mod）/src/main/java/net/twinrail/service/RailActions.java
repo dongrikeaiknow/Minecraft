@@ -929,7 +929,9 @@ public final class RailActions {
 			}
 		}
 		if (joint == null) {
-			return Result.fail("这附近没有线路端点；接线请点在两条线端点的接头处");
+			Result gap = tryGapConnect(server, state, dimension, level, targetX, targetZ);
+			return gap != null ? gap
+					: Result.fail("这附近没有线路端点；接线请点在两条线端点的接头处（同一或相邻区块内可自动补连接线）");
 		}
 		List<RailStore.LineData> ends = new ArrayList<>();
 		for (RailStore.LineData line : state.lines) {
@@ -946,7 +948,9 @@ public final class RailActions {
 			}
 		}
 		if (ends.size() < 2) {
-			return Result.fail("接头（" + joint.x + ", " + joint.z + "）只有一条线的端点；接线需要两条线的端点在同一位置");
+			Result gap = tryGapConnect(server, state, dimension, level, targetX, targetZ);
+			return gap != null ? gap : Result.fail("接头（" + joint.x + ", " + joint.z
+					+ "）只有一条线的端点；接线需要两条线的端点在同一位置或同一/相邻区块内");
 		}
 		if (ends.size() > 2) {
 			return Result.fail("接头（" + joint.x + ", " + joint.z + "）连着 " + ends.size()
@@ -1005,6 +1009,212 @@ public final class RailActions {
 		RailStore.LineData keeper = combineLines(state, List.of(first, second), route, dim, plan);
 		pruneStaleSwitches(keeper, plan);
 		return keeper;
+	}
+
+	/** A line end near the clicked cell (for gap connects between two different lines). */
+	private record EndRef(RailStore.LineData line, Point point) {
+	}
+
+	/**
+	 * Connects two lines whose ends are not on the same block but lie in the same chunk or in two adjacent
+	 * chunks: plans a short bridge between the two ends (A*, avoiding both lines' forbidden cells), joins
+	 * the routes and merges them. The bridge chunks are added to fresh so a later build lays the bridge
+	 * while the already built parts stay frozen. Returns the surviving line, or null when no bridge route
+	 * works (nothing is modified in that case).
+	 */
+	public static RailStore.LineData connectGap(RailStore.State state, RailStore.LineData first,
+			RailStore.LineData second, Point endA, Point endB, String dimension, ColumnSource terrain) {
+		if (state == null || first == null || second == null || first == second || endA == null || endB == null) {
+			return null;
+		}
+		if (first.corners == null || first.corners.size() < 2 || second.corners == null
+				|| second.corners.size() < 2) {
+			return null;
+		}
+		String dim = dimension == null ? "" : dimension;
+		List<Point> aRoute = routeEndingAt(first.corners, endA);
+		List<Point> bRoute = routeStartingAt(second.corners, endB);
+		if (aRoute == null || bRoute == null) {
+			return null;
+		}
+		List<Point> bridge = planBridge(endA, endB, terrain, forbiddenCells(first), forbiddenCells(second),
+				softCells(first), softCells(second));
+		if (bridge == null) {
+			return null;
+		}
+		List<Point> route = joinRoute(joinRoute(aRoute, bridge), bRoute);
+		if (Geometry.selfOverlaps(route)) {
+			return null;
+		}
+		LinePlan plan = LinePlan.compute(route, terrain, builtObstacles(state, first, dim, terrain, List.of(second)));
+		if (plan == null) {
+			return null;
+		}
+		state.junctions.removeIf(j -> ((j.x == endA.x && j.z == endA.z) || (j.x == endB.x && j.z == endB.z))
+				&& (j.dimension == null || j.dimension.isEmpty() || j.dimension.equals(dim)));
+		RailStore.LineData keeper = combineLines(state, List.of(first, second), route, dim, plan);
+		if (keeper.fresh == null) {
+			keeper.fresh = new ArrayList<>();
+		}
+		addAllMissing(keeper.fresh, routeChunks(bridge));
+		pruneStaleSwitches(keeper, plan);
+		return keeper;
+	}
+
+	/** Picks the best pair of ends (different lines, same or adjacent chunk) near the clicked cell; null if none. */
+	private static EndRef[] findGapPair(RailStore.State state, String dimension, int targetX, int targetZ) {
+		int clickCx = AStarPlanner.cell(targetX);
+		int clickCz = AStarPlanner.cell(targetZ);
+		List<EndRef> near = new ArrayList<>();
+		for (RailStore.LineData line : state.lines) {
+			if (line.corners == null || line.corners.size() < 2) {
+				continue;
+			}
+			if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+				continue;
+			}
+			for (Point end : new Point[] { line.corners.get(0), line.corners.get(line.corners.size() - 1) }) {
+				int ecx = AStarPlanner.cell(end.x);
+				int ecz = AStarPlanner.cell(end.z);
+				int chunkDist = Math.max(Math.abs(ecx - clickCx), Math.abs(ecz - clickCz));
+				long clickDist = Math.abs((long) end.x - targetX) + Math.abs((long) end.z - targetZ);
+				if (chunkDist <= 1 || clickDist <= 24) {
+					near.add(new EndRef(line, end));
+				}
+			}
+		}
+		EndRef bestA = null;
+		EndRef bestB = null;
+		long bestScore = Long.MAX_VALUE;
+		for (int i = 0; i < near.size(); i++) {
+			for (int j = i + 1; j < near.size(); j++) {
+				EndRef a = near.get(i);
+				EndRef b = near.get(j);
+				if (a.line == b.line || samePoint(a.point, b.point)) {
+					continue;
+				}
+				int acx = AStarPlanner.cell(a.point.x);
+				int acz = AStarPlanner.cell(a.point.z);
+				int bcx = AStarPlanner.cell(b.point.x);
+				int bcz = AStarPlanner.cell(b.point.z);
+				if (Math.max(Math.abs(acx - bcx), Math.abs(acz - bcz)) > 1) {
+					continue;
+				}
+				long gap = Math.abs((long) a.point.x - b.point.x) + Math.abs((long) a.point.z - b.point.z);
+				long score = Math.abs((long) a.point.x - targetX) + Math.abs((long) a.point.z - targetZ)
+						+ Math.abs((long) b.point.x - targetX) + Math.abs((long) b.point.z - targetZ) + gap / 2;
+				if (score < bestScore) {
+					bestScore = score;
+					bestA = a;
+					bestB = b;
+				}
+			}
+		}
+		return bestA == null ? null : new EndRef[] { bestA, bestB };
+	}
+
+	/** The gap-connect entry used when the clicked point has no two lines sharing one exact end. */
+	private static Result tryGapConnect(MinecraftServer server, RailStore.State state, String dimension,
+			ServerLevel level, int targetX, int targetZ) {
+		EndRef[] pair = findGapPair(state, dimension, targetX, targetZ);
+		if (pair == null) {
+			return null;
+		}
+		EndRef a = pair[0];
+		EndRef b = pair[1];
+		McTerrain terrain = new McTerrain(level);
+		RailStore.LineData keeper = connectGap(state, a.line, b.line, a.point, b.point, dimension, terrain);
+		if (keeper == null) {
+			return Result.fail("（" + a.point.x + ", " + a.point.z + "）和（" + b.point.x + ", " + b.point.z
+					+ "）之间找不到可行的连接线（地形起伏太大、禁行区挡住，或接起来会折返重叠）");
+		}
+		state.active = Math.max(0, state.lines.indexOf(keeper));
+		RailStore.save(server, state);
+		RailStore.LineData other = a.line == keeper ? b.line : a.line;
+		boolean keptBuilt = hasBuilt(a.line) || hasBuilt(b.line);
+		return Result.ok("已接线：自动补了一段连接线，把「" + other.displayName() + "」在（" + a.point.x + ", "
+				+ a.point.z + "）与（" + b.point.x + ", " + b.point.z + "）附近接成一条线「" + keeper.displayName()
+				+ "」。规划完成：" + keeper.summary + "（拐点 " + keeper.corners.size() + " 个）"
+				+ (keptBuilt ? "；已建好的部分保持原样不动" : "") + "。" + keeper.materials);
+	}
+
+	/** The route oriented so that it ends at {@code end}; null when neither end matches. */
+	private static List<Point> routeEndingAt(List<Point> route, Point end) {
+		if (samePoint(route.get(route.size() - 1), end)) {
+			return route;
+		}
+		if (samePoint(route.get(0), end)) {
+			return reversedRoute(route);
+		}
+		return null;
+	}
+
+	/** The route oriented so that it starts at {@code end}; null when neither end matches. */
+	private static List<Point> routeStartingAt(List<Point> route, Point end) {
+		if (samePoint(route.get(0), end)) {
+			return route;
+		}
+		if (samePoint(route.get(route.size() - 1), end)) {
+			return reversedRoute(route);
+		}
+		return null;
+	}
+
+	/**
+	 * Short bridge from endA to endB: A* between their chunks when they differ, then an axis-aligned corner
+	 * list from the exact end blocks to the exact end blocks. Null when A* finds nothing.
+	 */
+	private static List<Point> planBridge(Point endA, Point endB, ColumnSource terrain, Set<Long> forbidA,
+			Set<Long> forbidB, Set<Long> softA, Set<Long> softB) {
+		Set<Long> blocked = new HashSet<>(forbidA);
+		blocked.addAll(forbidB);
+		int acx = AStarPlanner.cell(endA.x);
+		int acz = AStarPlanner.cell(endA.z);
+		int bcx = AStarPlanner.cell(endB.x);
+		int bcz = AStarPlanner.cell(endB.z);
+		long aCell = RailStore.cellKey(acx, acz);
+		long bCell = RailStore.cellKey(bcx, bcz);
+		List<Point> raw = new ArrayList<>();
+		raw.add(new Point(endA.x, endA.z));
+		if (acx != bcx || acz != bcz) {
+			Set<Long> soft = new HashSet<>(softA);
+			soft.addAll(softB);
+			AStarPlanner.Result seg = AStarPlanner.plan(acx, acz, bcx, bcz, terrain,
+					(cx, cz) -> {
+						long key = RailStore.cellKey(cx, cz);
+						return key != aCell && key != bCell && blocked.contains(key);
+					}, soft, AStarPlanner.Params.STANDARD);
+			if (seg == null) {
+				return null;
+			}
+			List<Point> corners = seg.corners();
+			for (int i = 1; i + 1 < corners.size(); i++) {
+				raw.add(corners.get(i));
+			}
+		}
+		raw.add(new Point(endB.x, endB.z));
+		return orthogonalize(raw);
+	}
+
+	/** Inserts an elbow between any two consecutive points that differ in both x and z. */
+	private static List<Point> orthogonalize(List<Point> points) {
+		List<Point> out = new ArrayList<>();
+		for (Point p : points) {
+			if (!out.isEmpty()) {
+				Point prev = out.get(out.size() - 1);
+				if (prev.x != p.x && prev.z != p.z) {
+					addIfNew(out, new Point(p.x, prev.z));
+				}
+			}
+			addIfNew(out, p);
+		}
+		return out;
+	}
+
+	private static void addIfNew(List<Point> out, Point p) {
+		if (out.isEmpty() || !out.get(out.size() - 1).equals(p)) {
+			out.add(p);
+		}
 	}
 
 	/**
@@ -1579,22 +1789,40 @@ public final class RailActions {
 		return Result.ok(count == 0 ? "本来就没有禁行区" : "已清空禁行区（" + count + " 格），记得重新规划");
 	}
 
-	/** Sneak+left-click with the map item: rememember corner A of a rectangle. */
+	/** Remember corner A of a rectangle for this player (map item or planner item). */
 	public static Result rectCornerA(MinecraftServer server, ServerLevel level, Player player, int x, int z) {
 		int cx = AStarPlanner.cell(x);
 		int cz = AStarPlanner.cell(z);
 		RECT_A.put(player.getUUID(), new int[] { cx, cz });
 		return Result.ok("已记下矩形角 A：格子 (" + cx + ", " + cz + ") 即区域 x=" + cx * 16 + ".." + (cx * 16 + 15)
-				+ ", z=" + cz * 16 + ".." + (cz * 16 + 15) + "。潜行+右键点对角 B 完成圈选");
+				+ ", z=" + cz * 16 + ".." + (cz * 16 + 15) + "。再选对角 B 完成圈选（潜行+右键可取消角 A）");
 	}
 
-	/** Sneak+right-click with the map item: marks (or erases) every cell of the rectangle A..B. */
+	/** Forgets the pending corner A of this player. */
+	public static void clearCornerA(Player player) {
+		RECT_A.remove(player.getUUID());
+	}
+
+	/** Marks (or erases) every forbidden cell of the rectangle A..B. */
 	public static Result rectCornerB(MinecraftServer server, ServerLevel level, Player player, int x, int z) {
 		int[] a = RECT_A.get(player.getUUID());
 		if (a == null) {
-			return Result.fail("还没有选角 A：先潜行+左键点矩形的一个角");
+			return Result.fail("还没有选角 A：先点矩形的一个角");
 		}
 		Result result = toggleRect(server, level, a[0], a[1], AStarPlanner.cell(x), AStarPlanner.cell(z));
+		if (result.ok()) {
+			RECT_A.remove(player.getUUID());
+		}
+		return result;
+	}
+
+	/** Marks (or erases) every soft-avoid cell of the rectangle A..B. */
+	public static Result rectSoftCornerB(MinecraftServer server, ServerLevel level, Player player, int x, int z) {
+		int[] a = RECT_A.get(player.getUUID());
+		if (a == null) {
+			return Result.fail("还没有选角 A：先点矩形的一个角");
+		}
+		Result result = toggleRectSoft(server, level, a[0], a[1], AStarPlanner.cell(x), AStarPlanner.cell(z));
 		if (result.ok()) {
 			RECT_A.remove(player.getUUID());
 		}
@@ -1691,6 +1919,54 @@ public final class RailActions {
 		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
 		String message = erase ? "已擦除矩形禁行区：" + area : "已标记矩形禁行区：" + area;
 		return Result.ok(message + "；现有禁行 " + line.forbidden.size() + " 格" + replanHint(line));
+	}
+
+	/** All cells between the two corner cells as soft avoid: marked, or erased if every one is already soft. */
+	public static Result toggleRectSoft(MinecraftServer server, ServerLevel level, int acx, int acz, int bcx, int bcz) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再改软避让");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里标软避让");
+		}
+		line.dimension = dimension;
+		int x0 = Math.min(acx, bcx);
+		int x1 = Math.max(acx, bcx);
+		int z0 = Math.min(acz, bcz);
+		int z1 = Math.max(acz, bcz);
+		int total = (x1 - x0 + 1) * (z1 - z0 + 1);
+		List<String> texts = new ArrayList<>();
+		boolean allPresent = true;
+		Set<String> current = new HashSet<>(line.soft);
+		for (int cx = x0; cx <= x1; cx++) {
+			for (int cz = z0; cz <= z1; cz++) {
+				String text = RailStore.cellText(cx, cz);
+				texts.add(text);
+				if (!current.contains(text)) {
+					allPresent = false;
+				}
+			}
+		}
+		boolean erase = allPresent;
+		pushMarks(line);
+		if (erase) {
+			line.soft.removeAll(texts);
+		} else {
+			for (String text : texts) {
+				if (!current.contains(text)) {
+					line.forbidden.remove(text); // soft wins over hard on the same cell
+					line.soft.add(text);
+				}
+			}
+		}
+		afterForbiddenChange(line);
+		RailStore.save(server, state);
+		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
+		String message = erase ? "已擦除矩形软避让：" + area : "已标记矩形软避让（黄色，可穿但代价高）：" + area;
+		return Result.ok(message + "；现有软避让 " + line.soft.size() + " 格" + replanHint(line));
 	}
 
 	// ---- Soft avoid cells ----

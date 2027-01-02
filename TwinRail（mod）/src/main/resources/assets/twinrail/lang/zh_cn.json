@@ -1,5 +1,7 @@
 {
   "item.twinrail.planner": "线路规划仪",
   "item.twinrail.rail_map": "双线规划图",
-  "item.twinrail.overview_map": "双线总览图"
+  "item.twinrail.overview_map": "双线总览图",
+  "item.twinrail.matbox": "材料箱标记器",
+  "key.twinrail.toggle_forbidden": "开关禁行/软避让显示"
 }

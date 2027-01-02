@@ -53,6 +53,7 @@ public final class ClientWorldOverlay {
 	private static int cornerACx;
 	private static int cornerACz;
 
+	private static boolean showForbidden = true;
 	private static boolean projectionOn;
 	private static ProjectionPayload projection;
 	private static double lastReqX;
@@ -70,6 +71,20 @@ public final class ClientWorldOverlay {
 
 	public static boolean projectionOn() {
 		return projectionOn;
+	}
+
+	/** Turns the forbidden / soft-avoid cell overlay in the world on/off (H key by default). */
+	public static void toggleForbiddenDisplay() {
+		showForbidden = !showForbidden;
+		Minecraft minecraft = Minecraft.getInstance();
+		if (minecraft.player != null) {
+			minecraft.player.sendOverlayMessage(Component.literal(
+					"TwinRail 禁行/软避让显示：" + (showForbidden ? "开" : "关") + "（H 键切换）"));
+		}
+	}
+
+	public static boolean showForbidden() {
+		return showForbidden;
 	}
 
 	/** Turns the build projection on/off and asks the server for the blocks around the player. */
@@ -158,7 +173,8 @@ public final class ClientWorldOverlay {
 			return;
 		}
 		boolean shown = hasProjection(level);
-		if (forbidden.isEmpty() && soft.isEmpty() && !hasCornerA && !shown) {
+		boolean cells = showForbidden && (!forbidden.isEmpty() || !soft.isEmpty() || hasCornerA);
+		if (!cells && !shown) {
 			return;
 		}
 		Vec3 camera = event.getLevelRenderState().cameraRenderState.pos;
@@ -170,6 +186,9 @@ public final class ClientWorldOverlay {
 		double height = level.getMaxY() + 1 - level.getMinY();
 		if (shown) {
 			drawProjection(collector, pose, camera, level);
+		}
+		if (!cells) {
+			return;
 		}
 		drawCellFills(collector, pose, camera, level, camCx, camCz);
 		for (long key : forbidden) {
@@ -276,8 +295,11 @@ public final class ClientWorldOverlay {
 			return;
 		}
 		LocalPlayer player = minecraft.player;
-		if (player.getMainHandItem().getItem() != net.twinrail.TwinRail.RAIL_MAP.get()
-				&& player.getOffhandItem().getItem() != net.twinrail.TwinRail.RAIL_MAP.get()) {
+		boolean holdsMap = player.getMainHandItem().getItem() == net.twinrail.TwinRail.RAIL_MAP.get()
+				|| player.getOffhandItem().getItem() == net.twinrail.TwinRail.RAIL_MAP.get();
+		boolean holdsPlanner = player.getMainHandItem().getItem() == net.twinrail.TwinRail.PLANNER.get()
+				|| player.getOffhandItem().getItem() == net.twinrail.TwinRail.PLANNER.get();
+		if (!holdsMap && !holdsPlanner) {
 			return;
 		}
 		if (!(minecraft.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
