@@ -32,7 +32,9 @@ public record ExchangePayload(String fromId, String toId) implements CustomPacke
 			}
 			Economy.TradeResult result = Economy.exchange(player, payload.fromId(), payload.toId());
 			player.sendOverlayMessage(Component.literal(result.message()));
-			if (player.containerMenu != null) {
+			// 同 BuyPayload：0 槽菜单没有槽可同步，背包变更广播 inventoryMenu。
+			player.inventoryMenu.broadcastChanges();
+			if (player.containerMenu != null && player.containerMenu != player.inventoryMenu) {
 				player.containerMenu.broadcastChanges();
 			}
 		});

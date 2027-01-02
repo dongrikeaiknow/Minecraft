@@ -32,7 +32,10 @@ public record BuyPayload(String itemId, int count) implements CustomPacketPayloa
 			}
 			Economy.TradeResult result = Economy.buy(player, payload.itemId(), payload.count());
 			player.sendOverlayMessage(Component.literal(result.message()));
-			if (player.containerMenu != null) {
+			// 重构台/钱庄是 0 槽菜单，containerMenu 没有槽可同步；
+			// 背包变更必须广播 inventoryMenu（持有全部背包槽位），否则要等关界面才刷新。
+			player.inventoryMenu.broadcastChanges();
+			if (player.containerMenu != null && player.containerMenu != player.inventoryMenu) {
 				player.containerMenu.broadcastChanges();
 			}
 		});
