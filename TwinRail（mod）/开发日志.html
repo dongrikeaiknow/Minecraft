@@ -226,6 +226,7 @@ html[data-theme="dark"] .steps li::before{color:var(--pink)}
 /* ---------- 接下来 ---------- */
 .next-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:18px}
 .next-card{padding:26px 26px 24px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
+.next-wide{grid-column:1/-1}
 .next-card h3{display:flex;align-items:center;gap:9px;margin:0 0 6px;font-family:var(--font-display);font-size:19px;font-weight:900;color:var(--text)}
 .next-sub{margin:0 0 16px;font-size:13px;color:var(--text-2)}
 .parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;padding:0;list-style:none}
@@ -412,8 +413,8 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   <section id="next" class="shell" aria-labelledby="nextTitle">
     <div class="sec-head">
       <p class="sec-kicker">04 · 接下来</p>
-      <h2 class="sec-title" id="nextTitle">等实测，也记下第五版的想法</h2>
-      <p class="sec-desc">第一至第四版已经全部完成；第五版「以后想做再做」，不催进度，想到哪儿记到哪儿。</p>
+      <h2 class="sec-title" id="nextTitle">等实测，也把想做的都记下来</h2>
+      <p class="sec-desc">第一至第四版已经全部完成；第五版和 2027-01-02 新提的设想都先记在这里，不催进度，想到哪儿记到哪儿。</p>
     </div>
     <div class="next-grid">
       <article class="next-card">
@@ -428,6 +429,19 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <div class="note-box"><strong>当时的补充意见：</strong>「柱子」改成「下部支撑」更灵活；灯与护栏有支撑依赖，换成非栅栏方块时灯需要自动找有支撑的位置。</div>
       </article>
       <article class="next-card">
+        <h3><span class="mem-badge" aria-hidden="true">🛠️</span>2027-01-02 规划：双图、撤销、投影与材料</h3>
+        <p class="next-sub">用户 2027-01-02 提出，与上面的四类构件一并放进后续版本，暂不实现。</p>
+        <ul class="roadmap-list">
+          <li><span class="tag">拆分</span><span><b>地图拆成两张</b>：规划施工图（标禁行、起终点、途经点、规划路线、开始施工）与线路总览图（看已建线路、改编号 / 名称，只读为主）；共用地形底图与一套线路数据。</span></li>
+          <li><span class="tag">方案</span><span>第一张图里的「上行 / 下行」改叫<b>「方案一 / 方案二」</b>，切换的是整条走线方案。</span></li>
+          <li><span class="tag">撤销</span><span><b>点一下切换</b>：原禁行区改为撤销模式，点已标的禁行格取消禁行，软避让点同样可逐个点掉，不再只能全部清空。</span></li>
+          <li><span class="tag">投影</span><span><b>施工前投影</b>：规划完成后、开工前按键 / 开关投出半透明虚影，只画渲染距离内；简单版只投沿线栅栏或中心线。禁行区、软避让区也用填充投影表示，替代只有几条红竖线的框，能分清内外。</span></li>
+          <li><span class="tag">生存</span><span><b>材料门槛</b>：规划后到施工前计算所需方块，能精确就精确、否则给估算；生存模式背包补齐对应方块才可开工，中途缺料暂停提示。</span></li>
+          <li><span class="tag">创造</span><span><b>创造免料</b>：创造模式不检查材料、不消耗物品。</span></li>
+        </ul>
+        <div class="note-box"><strong>待确认：</strong>「上行 / 下行」指正反两条轨道线，还是「更直 / 更短」的备选路线？初步意见：两张图共用组件与数据；投影走客户端渲染；材料可在计划层按 Builder 的放置规则做一次 dry-run 精确统计。</div>
+      </article>
+      <article class="next-card next-wide">
         <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
         <p class="next-sub">来自 ROADMAP「第五版 · 以后想做再做」与当前进度。</p>
         <ul class="roadmap-list">
@@ -975,8 +989,8 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   "stem": "A",
   "stemName": "奶油云朵",
   "packages": [],
-  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.5.5 的版本时间线、工作记忆、构建交付流程与第五版设想。",
-  "version": "1.0",
+  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.5.5 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
+  "version": "1.1",
   "updated": "2027-01-02",
   "sections": [
     {
@@ -998,6 +1012,17 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "changelog": [
     {
+      "version": "1.1",
+      "date": "2027-01-02",
+      "title": "v1.1 记下 2027-01-02 的后续规划：双地图、方案一 / 二、撤销模式、施工投影与材料门槛",
+      "items": [
+        "「接下来」新增卡片：地图拆成规划施工图与线路总览图；上行 / 下行改为方案一 / 方案二。",
+        "禁行与软避让改为点一下切换、逐个撤销；施工前投影虚影（含禁行区填充显示）。",
+        "生存模式先算材料、补齐才开工；创造模式免料。",
+        "与 2027-01-01 的四类构件设想并列保留，暂不实现。"
+      ]
+    },
+    {
       "version": "1.0",
       "date": "2027-01-02",
       "title": "v1.0 初版：整理 TwinRail 从 v0.1.0 到 v1.5.5 的开发日志与工作记忆",
@@ -1011,14 +1036,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "ef247d33bd9cf4d4583de9d23d587dce0c7e1c330c960cc4735d9ddb90468277",
+    "sha256": "2f2cf4c6a1c9420a5d878e5489a2859eb75de6438ce377ba019e961b76df4e6e",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
     "commit": "bce4562"
   },
   "page": {
-    "sha256": "1643440d00e7a909b88f1bead08184b00e6a6744fabb053d0a5b746a0ede6fcb"
+    "sha256": "8a3110cb292813c44eeb1ddde3769ae75337d13b2e28d4bf26b87512581809bb"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
