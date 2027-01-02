@@ -436,10 +436,11 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
           <li><span class="tag">方案</span><span>第一张图里「更直 / 更短」两条备选路线改叫<b>「方案一 / 方案二」</b>，切换的是整条走线方案。</span></li>
           <li><span class="tag">撤销</span><span><b>点一下切换</b>：原禁行区改为撤销模式，点已标的禁行格取消禁行，软避让点同样可逐个点掉，不再只能全部清空。</span></li>
           <li><span class="tag">投影</span><span><b>施工前投影</b>：规划完成后、开工前按键 / 开关投出半透明虚影，只画渲染距离内；简单版只投沿线栅栏或中心线。禁行区、软避让区也用填充投影表示，替代只有几条红竖线的框，能分清内外。</span></li>
-          <li><span class="tag">生存</span><span><b>材料门槛</b>：规划后到施工前计算所需方块，能精确就精确、否则给估算；材料可放背包或附近箱子自动扣取，不必为凑料清空 / 重排背包；缺料列出缺口并暂停。</span></li>
+          <li><span class="tag">生存</span><span><b>材料门槛</b>：规划后到施工前计算所需方块，能精确就精确、否则给估算；不必为凑料清空 / 重排背包；缺料列出缺口并暂停。</span></li>
+          <li><span class="tag">材料箱</span><span><b>材料箱</b>：在规划图里登记容器（箱子 / 木桶 / 潜影盒）为本线材料来源，也可一键登记起点 16 格内的容器；材料池 = 材料箱 + 背包，先用材料箱再用背包，按需取用、余料不动；清单显示 需求 / 材料箱 / 背包 / 缺口，缺料时提示放哪个箱子、补齐后继续。</span></li>
           <li><span class="tag">创造</span><span><b>创造免料</b>：创造模式不检查材料、不消耗物品。</span></li>
         </ul>
-        <div class="note-box"><strong>初步意见：</strong>两张图共用组件与数据；投影走客户端渲染；材料可在计划层按 Builder 的放置规则做一次 dry-run 统计成品方块（不按配方反推原料），背包加附近容器里的库存一起抵扣，不够就列缺口。</div>
+        <div class="note-box"><strong>初步意见：</strong>两张图共用组件与数据；投影走客户端渲染；材料可在计划层按 Builder 的放置规则做一次 dry-run 统计成品方块（不按配方反推原料）。材料箱默认手动登记避免误拿，另给「一键登记起点 16 格内容器」兜底；登记列表可在目录里查看、单个取消；箱子被拆或丢失按不可用处理并提示。</div>
       </article>
       <article class="next-card next-wide">
         <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
@@ -990,7 +991,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   "stemName": "奶油云朵",
   "packages": [],
   "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.5.5 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
-  "version": "1.2",
+  "version": "1.3",
   "updated": "2027-01-02",
   "sections": [
     {
@@ -1011,6 +1012,15 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
     }
   ],
   "changelog": [
+    {
+      "version": "1.3",
+      "date": "2027-01-02",
+      "title": "v1.3 材料箱设想：显式登记容器 + 一键登记起点附近容器",
+      "items": [
+        "材料池 = 已登记材料箱 + 玩家背包，先用材料箱再用背包，余料不动。",
+        "清单展示需求 / 材料箱 / 背包 / 缺口；缺料提示缺什么、放哪个箱子，补齐后继续。"
+      ]
+    },
     {
       "version": "1.2",
       "date": "2027-01-02",
@@ -1045,14 +1055,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "1172e2d3937f1ea818515ca79350733c19bdf3735f27d9f47bf320fbd2194127",
+    "sha256": "5167019bbbf7da5a478810aa3bad4d4f6e69736f9214d3cb95c3861b115d5a7e",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
     "commit": "bce4562"
   },
   "page": {
-    "sha256": "5279070d71a529217bd0937666967aa894500d872785fa1f488c5857cb9423e0"
+    "sha256": "68f32f49923b200c2abb5f8eadc0d754f7273ffc7afa2df3884affd0727a0ed4"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
