@@ -88,7 +88,7 @@ public final class RailActions {
 		boolean pointWillChange = start ? (!line.hasStart || line.startX != sx || line.startZ != sz)
 				: (!line.hasEnd || line.endX != sx || line.endZ != sz);
 		if (pointWillChange) {
-			pushMarks(line);
+			pushMarks(state, line);
 		}
 		if (start) {
 			line.startX = sx;
@@ -120,7 +120,7 @@ public final class RailActions {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		if (line.hasStart || line.hasEnd) {
-			pushMarks(line);
+			pushMarks(state, line);
 		}
 		line.hasStart = false;
 		line.hasEnd = false;
@@ -152,8 +152,8 @@ public final class RailActions {
 		if (scx == ecx && scz == ecz && line.waypoints.isEmpty()) {
 			return Result.fail("起点和终点在同一个 16×16 格子里，请隔远一些");
 		}
-		Set<Long> forbidden = forbiddenCells(line);
-		Set<Long> soft = softCells(line);
+		Set<Long> forbidden = forbiddenCells(state);
+		Set<Long> soft = softCells(state);
 		// Anchor cells: start, ordered waypoints, end. A* runs one segment per consecutive pair.
 		List<int[]> anchors = new ArrayList<>();
 		anchors.add(new int[] { scx, scz });
@@ -635,8 +635,6 @@ public final class RailActions {
 			if (member == keeper) {
 				continue;
 			}
-			addAllMissing(keeper.forbidden, member.forbidden);
-			addAllMissing(keeper.soft, member.soft);
 			addAllMissing(keeper.waypoints, member.waypoints);
 			addAllMissing(keeper.switches, member.switches);
 			addAllMissing(keeper.built, member.built);
@@ -896,8 +894,6 @@ public final class RailActions {
 		back.endX = backCorners.get(backCorners.size() - 1).x;
 		back.endZ = backCorners.get(backCorners.size() - 1).z;
 		back.corners = new ArrayList<>(backCorners);
-		back.forbidden = new ArrayList<>(target.forbidden);
-		back.soft = new ArrayList<>(target.soft);
 		back.built = new ArrayList<>(target.built);
 		back.materialBoxes = new ArrayList<>(target.materialBoxes);
 		back.waypoints = backWay;
@@ -1097,8 +1093,8 @@ public final class RailActions {
 		if (aRoute == null || bRoute == null) {
 			return null;
 		}
-		List<Point> bridge = planBridge(endA, endB, terrain, forbiddenCells(first), forbiddenCells(second),
-				softCells(first), softCells(second));
+		List<Point> bridge = planBridge(endA, endB, terrain, forbiddenCells(state), forbiddenCells(state),
+				softCells(state), softCells(state));
 		if (bridge == null) {
 			return null;
 		}
@@ -1588,7 +1584,8 @@ public final class RailActions {
 	}
 
 	public static String status(MinecraftServer server) {
-		RailStore.LineData line = TwinRail.state(server).activeLine();
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
 		StringBuilder text = new StringBuilder();
 		text.append("TwinRail [").append(line.displayName()).append("] 状态 ").append(line.status);
 		if (line.hasStart) {
@@ -1597,8 +1594,8 @@ public final class RailActions {
 		if (line.hasEnd) {
 			text.append("；终点 (").append(line.endX).append(", ").append(line.endZ).append(")");
 		}
-		if (line.forbidden != null && !line.forbidden.isEmpty()) {
-			text.append("；禁行 ").append(line.forbidden.size()).append(" 格");
+		if (state.forbidden != null && !state.forbidden.isEmpty()) {
+			text.append("；禁行 ").append(state.forbidden.size()).append(" 格");
 		}
 		if (!line.summary.isEmpty()) {
 			text.append("；").append(line.summary);
@@ -1650,7 +1647,7 @@ public final class RailActions {
 	private static final int MARK_HISTORY_LIMIT = 40;
 
 	/** Remembers the current markers of the line before an edit so "undo marks" can step back. */
-	private static void pushMarks(RailStore.LineData line) {
+	private static void pushMarks(RailStore.State state, RailStore.LineData line) {
 		if (line == null) {
 			return;
 		}
@@ -1664,8 +1661,8 @@ public final class RailActions {
 		snap.startZ = line.startZ;
 		snap.endX = line.endX;
 		snap.endZ = line.endZ;
-		snap.forbidden = new ArrayList<>(line.forbidden == null ? List.of() : line.forbidden);
-		snap.soft = new ArrayList<>(line.soft == null ? List.of() : line.soft);
+		snap.forbidden = new ArrayList<>(state.forbidden == null ? List.of() : state.forbidden);
+		snap.soft = new ArrayList<>(state.soft == null ? List.of() : state.soft);
 		snap.waypoints = new ArrayList<>(line.waypoints == null ? List.of() : line.waypoints);
 		snap.switches = new ArrayList<>(line.switches == null ? List.of() : line.switches);
 		snap.materialBoxes = new ArrayList<>(line.materialBoxes == null ? List.of() : line.materialBoxes);
@@ -1697,8 +1694,9 @@ public final class RailActions {
 			parts.add(old.hasEnd ? "终点" : "终点（清空）");
 			routeChanged = true;
 		}
-		routeChanged |= describeMarkDiff(parts, "禁行", old.forbidden, line.forbidden);
-		routeChanged |= describeMarkDiff(parts, "软避让", old.soft, line.soft);
+		boolean forbiddenChanged = describeMarkDiff(parts, "禁行", old.forbidden, state.forbidden);
+		forbiddenChanged |= describeMarkDiff(parts, "软避让", old.soft, state.soft);
+		routeChanged |= forbiddenChanged;
 		routeChanged |= describeMarkDiff(parts, "途经点", old.waypoints, line.waypoints);
 		describeMarkDiff(parts, "道岔", old.switches, line.switches);
 		describeMarkDiff(parts, "材料箱", old.materialBoxes, line.materialBoxes);
@@ -1708,18 +1706,20 @@ public final class RailActions {
 		line.startZ = old.startZ;
 		line.endX = old.endX;
 		line.endZ = old.endZ;
-		line.forbidden = new ArrayList<>(old.forbidden);
-		line.soft = new ArrayList<>(old.soft);
+		state.forbidden = new ArrayList<>(old.forbidden);
+		state.soft = new ArrayList<>(old.soft);
 		line.waypoints = new ArrayList<>(old.waypoints);
 		line.switches = new ArrayList<>(old.switches);
 		line.materialBoxes = new ArrayList<>(old.materialBoxes);
 		line.autoSoftCache = null;
-		if (routeChanged) {
+		if (forbiddenChanged) {
+			afterForbiddenChange(state);
+		} else if (routeChanged) {
 			afterForbiddenChange(line);
 		}
 		RailStore.save(server, state);
-		return Result.ok("已撤销标记操作：" + String.join("、", parts) + "；现有禁行 " + line.forbidden.size() + " 格、软避让 "
-				+ line.soft.size() + " 格、途经点 " + line.waypoints.size() + " 个、道岔 " + line.switches.size() + " 处"
+		return Result.ok("已撤销标记操作：" + String.join("、", parts) + "；现有禁行 " + state.forbidden.size() + " 格、软避让 "
+				+ state.soft.size() + " 格、途经点 " + line.waypoints.size() + " 个、道岔 " + line.switches.size() + " 处"
 				+ (routeChanged ? "，重新规划后生效" : ""));
 	}
 
@@ -1750,22 +1750,21 @@ public final class RailActions {
 
 	// ---- Forbidden cells ----
 
-	public static Set<Long> forbiddenCells(RailStore.LineData line) {
+	/** Global forbidden cells shared by every line. */
+	public static Set<Long> forbiddenCells(RailStore.State state) {
+		return cellsOf(state == null ? null : state.forbidden);
+	}
+
+	/** Parses "cx,cz" entries into interned cell keys, skipping malformed text. */
+	private static Set<Long> cellsOf(List<String> texts) {
 		Set<Long> cells = new HashSet<>();
-		if (line.forbidden == null) {
+		if (texts == null) {
 			return cells;
 		}
-		for (String text : line.forbidden) {
-			int comma = text.indexOf(',');
-			if (comma <= 0) {
-				continue;
-			}
-			try {
-				int cx = Integer.parseInt(text.substring(0, comma).trim());
-				int cz = Integer.parseInt(text.substring(comma + 1).trim());
-				cells.add(RailStore.cellKey(cx, cz));
-			} catch (NumberFormatException ignored) {
-				// Skip a malformed entry instead of breaking planning.
+		for (String text : texts) {
+			int[] cell = parseCell(text);
+			if (cell != null) {
+				cells.add(RailStore.cellKey(cell[0], cell[1]));
 			}
 		}
 		return cells;
@@ -1777,6 +1776,24 @@ public final class RailActions {
 			line.summary = "";
 			line.materials = "";
 		}
+		line.autoSoftCache = null;
+	}
+
+	/** A global forbidden / soft-avoid change can invalidate every line's planned route. */
+	private static void afterForbiddenChange(RailStore.State state) {
+		for (RailStore.LineData other : state.lines) {
+			afterForbiddenChange(other);
+		}
+	}
+
+	/** Reminder appended to global forbidden edits when some line is waiting for a replan. */
+	private static String forbiddenHint(RailStore.State state) {
+		for (RailStore.LineData other : state.lines) {
+			if (other.readyToPlan() && "IDLE".equals(other.status)) {
+				return "。禁行/软避让对所有线路生效，记得重新规划";
+			}
+		}
+		return "";
 	}
 
 	/** Adds or removes one 16x16 cell. */
@@ -1786,42 +1803,37 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		String dimension = level.dimension().identifier().toString();
-		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
-			return Result.fail("这条线在另一个维度，请到那个维度里标禁行区");
-		}
-		line.dimension = dimension;
 		String text = RailStore.cellText(cx, cz);
-		boolean present = line.forbidden.contains(text);
-		boolean softPresent = line.soft.contains(text);
+		boolean present = state.forbidden.contains(text);
+		boolean softPresent = state.soft.contains(text);
 		String message;
 		if (forbid) {
-			pushMarks(line);
+			pushMarks(state, line);
 			// 禁行/撤销 tool: clicking an empty cell forbids it, clicking a marked cell undoes that one mark.
 			if (present) {
-				line.forbidden.remove(text);
+				state.forbidden.remove(text);
 				message = "已撤销禁行格子 (" + cx + ", " + cz + ")";
 			} else if (softPresent) {
-				line.soft.remove(text);
+				state.soft.remove(text);
 				message = "已撤销软避让格子 (" + cx + ", " + cz + ")";
 			} else {
-				line.forbidden.add(text);
+				state.forbidden.add(text);
 				message = "已标记禁行格子 (" + cx + ", " + cz + ")";
 			}
 		} else if (softPresent && !present) {
-			pushMarks(line);
-			line.soft.remove(text);
+			pushMarks(state, line);
+			state.soft.remove(text);
 			message = "已撤销软避让格子 (" + cx + ", " + cz + ")";
 		} else if (present) {
-			pushMarks(line);
-			line.forbidden.remove(text);
+			pushMarks(state, line);
+			state.forbidden.remove(text);
 			message = "已撤销禁行格子 (" + cx + ", " + cz + ")";
 		} else {
 			return Result.ok("格子 (" + cx + ", " + cz + ") 本来就不是禁行区");
 		}
-		afterForbiddenChange(line);
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
-		message += "；现有禁行 " + line.forbidden.size() + " 格、软避让 " + line.soft.size() + " 格" + replanHint(line);
+		message += "；现有禁行 " + state.forbidden.size() + " 格、软避让 " + state.soft.size() + " 格" + forbiddenHint(state);
 		return Result.ok(message);
 	}
 
@@ -1839,14 +1851,14 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		int count = line.forbidden.size();
+		int count = state.forbidden.size();
 		if (count > 0) {
-			pushMarks(line);
+			pushMarks(state, line);
 		}
-		line.forbidden.clear();
-		afterForbiddenChange(line);
+		state.forbidden.clear();
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
-		return Result.ok(count == 0 ? "本来就没有禁行区" : "已清空禁行区（" + count + " 格），记得重新规划");
+		return Result.ok(count == 0 ? "本来就没有禁行区" : "已清空禁行区（" + count + " 格，对所有线路生效），记得重新规划");
 	}
 
 	/** Remember corner A of a rectangle for this player (map item or planner item). */
@@ -1901,14 +1913,9 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		String dimension = level.dimension().identifier().toString();
-		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
-			return Result.fail("这条线在另一个维度，请到那个维度里标禁行区");
-		}
-		line.dimension = dimension;
 		int ccx = AStarPlanner.cell(player.getBlockX());
 		int ccz = AStarPlanner.cell(player.getBlockZ());
-		Set<String> current = new HashSet<>(line.forbidden);
+		Set<String> current = new HashSet<>(state.forbidden);
 		List<String> additions = new ArrayList<>();
 		for (int cx = ccx - radius; cx <= ccx + radius; cx++) {
 			for (int cz = ccz - radius; cz <= ccz + radius; cz++) {
@@ -1920,18 +1927,18 @@ public final class RailActions {
 		}
 		int added = additions.size();
 		if (added > 0) {
-			pushMarks(line);
-			line.forbidden.addAll(additions);
+			pushMarks(state, line);
+			state.forbidden.addAll(additions);
 		}
-		afterForbiddenChange(line);
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
 		int side = radius * 2 + 1;
 		if (added == 0) {
-			return Result.ok("以你为中心的 " + side + "×" + side + " 禁行区已经标过了；现有禁行 " + line.forbidden.size()
+			return Result.ok("以你为中心的 " + side + "×" + side + " 禁行区已经标过了；现有禁行 " + state.forbidden.size()
 					+ " 格");
 		}
-		return Result.ok("已标记以你为中心的 " + side + "×" + side + " 禁行区（新加 " + added + " 格）；现有禁行 "
-				+ line.forbidden.size() + " 格" + replanHint(line));
+		return Result.ok("已标记以你为中心的 " + side + "×" + side + " 禁行区（新加 " + added + " 格，对所有线路生效）；现有禁行 "
+				+ state.forbidden.size() + " 格" + forbiddenHint(state));
 	}
 
 	/** All cells between the two corner cells: marked forbidden, or erased if every one is already forbidden. */
@@ -1941,11 +1948,6 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		String dimension = level.dimension().identifier().toString();
-		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
-			return Result.fail("这条线在另一个维度，请到那个维度里标禁行区");
-		}
-		line.dimension = dimension;
 		int x0 = Math.min(acx, bcx);
 		int x1 = Math.max(acx, bcx);
 		int z0 = Math.min(acz, bcz);
@@ -1953,7 +1955,7 @@ public final class RailActions {
 		int total = (x1 - x0 + 1) * (z1 - z0 + 1);
 		List<String> texts = new ArrayList<>();
 		boolean allPresent = true;
-		Set<String> current = new HashSet<>(line.forbidden);
+		Set<String> current = new HashSet<>(state.forbidden);
 		for (int cx = x0; cx <= x1; cx++) {
 			for (int cz = z0; cz <= z1; cz++) {
 				String text = RailStore.cellText(cx, cz);
@@ -1964,22 +1966,21 @@ public final class RailActions {
 			}
 		}
 		boolean erase = allPresent;
-		pushMarks(line);
+		pushMarks(state, line);
 		if (erase) {
-			line.forbidden.removeAll(texts);
+			state.forbidden.removeAll(texts);
 		} else {
 			for (String text : texts) {
 				if (!current.contains(text)) {
-					line.forbidden.add(text);
+					state.forbidden.add(text);
 				}
 			}
 		}
-		afterForbiddenChange(line);
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
 		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
 		String message = erase ? "已擦除矩形禁行区：" + area : "已标记矩形禁行区：" + area;
-		return Result.ok(message + "（线路「" + line.displayName() + "」）" + (line.readyToPlan() ? "" : "；这条线还没标起终点，禁行区等它规划时生效")
-				+ "；现有禁行 " + line.forbidden.size() + " 格" + replanHint(line));
+		return Result.ok(message + "（对所有线路生效）；现有禁行 " + state.forbidden.size() + " 格" + forbiddenHint(state));
 	}
 
 	/** All cells between the two corner cells as soft avoid: marked, or erased if every one is already soft. */
@@ -1989,11 +1990,6 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		String dimension = level.dimension().identifier().toString();
-		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
-			return Result.fail("这条线在另一个维度，请到那个维度里标软避让");
-		}
-		line.dimension = dimension;
 		int x0 = Math.min(acx, bcx);
 		int x1 = Math.max(acx, bcx);
 		int z0 = Math.min(acz, bcz);
@@ -2001,7 +1997,7 @@ public final class RailActions {
 		int total = (x1 - x0 + 1) * (z1 - z0 + 1);
 		List<String> texts = new ArrayList<>();
 		boolean allPresent = true;
-		Set<String> current = new HashSet<>(line.soft);
+		Set<String> current = new HashSet<>(state.soft);
 		for (int cx = x0; cx <= x1; cx++) {
 			for (int cz = z0; cz <= z1; cz++) {
 				String text = RailStore.cellText(cx, cz);
@@ -2012,39 +2008,29 @@ public final class RailActions {
 			}
 		}
 		boolean erase = allPresent;
-		pushMarks(line);
+		pushMarks(state, line);
 		if (erase) {
-			line.soft.removeAll(texts);
+			state.soft.removeAll(texts);
 		} else {
 			for (String text : texts) {
 				if (!current.contains(text)) {
-					line.forbidden.remove(text); // soft wins over hard on the same cell
-					line.soft.add(text);
+					state.forbidden.remove(text); // soft wins over hard on the same cell
+					state.soft.add(text);
 				}
 			}
 		}
-		afterForbiddenChange(line);
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
 		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
 		String message = erase ? "已擦除矩形软避让：" + area : "已标记矩形软避让（黄色，可穿但代价高）：" + area;
-		return Result.ok(message + "（线路「" + line.displayName() + "」）" + (line.readyToPlan() ? "" : "；这条线还没标起终点，软避让等它规划时生效")
-				+ "；现有软避让 " + line.soft.size() + " 格" + replanHint(line));
+		return Result.ok(message + "（对所有线路生效）；现有软避让 " + state.soft.size() + " 格" + forbiddenHint(state));
 	}
 
 	// ---- Soft avoid cells ----
 
-	public static Set<Long> softCells(RailStore.LineData line) {
-		Set<Long> cells = new HashSet<>();
-		if (line.soft == null) {
-			return cells;
-		}
-		for (String text : line.soft) {
-			int[] cell = parseCell(text);
-			if (cell != null) {
-				cells.add(RailStore.cellKey(cell[0], cell[1]));
-			}
-		}
-		return cells;
+	/** Global soft-avoid cells shared by every line. */
+	public static Set<Long> softCells(RailStore.State state) {
+		return cellsOf(state == null ? null : state.soft);
 	}
 
 	/** Toggles one soft-avoid cell: passable but expensive for the planner. */
@@ -2054,25 +2040,20 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		String dimension = level.dimension().identifier().toString();
-		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
-			return Result.fail("这条线在另一个维度，请到那个维度里标软避让");
-		}
-		line.dimension = dimension;
-		pushMarks(line);
+		pushMarks(state, line);
 		String text = RailStore.cellText(cx, cz);
-		boolean removed = line.soft.remove(text);
+		boolean removed = state.soft.remove(text);
 		String message;
 		if (removed) {
 			message = "已取消软避让格子 (" + cx + ", " + cz + ")";
 		} else {
-			line.forbidden.remove(text); // soft wins over hard on the same cell
-			line.soft.add(text);
+			state.forbidden.remove(text); // soft wins over hard on the same cell
+			state.soft.add(text);
 			message = "已标记软避让格子 (" + cx + ", " + cz + ")（黄色，可穿但代价高）";
 		}
-		afterForbiddenChange(line);
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
-		return Result.ok(message + "；现有软避让 " + line.soft.size() + " 格" + replanHint(line));
+		return Result.ok(message + "；现有软避让 " + state.soft.size() + " 格" + forbiddenHint(state));
 	}
 
 	public static Result clearSoft(MinecraftServer server) {
@@ -2081,14 +2062,14 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
-		int count = line.soft.size();
+		int count = state.soft.size();
 		if (count > 0) {
-			pushMarks(line);
+			pushMarks(state, line);
 		}
-		line.soft.clear();
-		afterForbiddenChange(line);
+		state.soft.clear();
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
-		return Result.ok(count == 0 ? "本来就没有软避让" : "已清空软避让（" + count + " 格），记得重新规划");
+		return Result.ok(count == 0 ? "本来就没有软避让" : "已清空软避让（" + count + " 格，对所有线路生效），记得重新规划");
 	}
 
 	/** Persists the auto-detected water cells of the current route bbox as player-marked soft avoid. */
@@ -2099,9 +2080,9 @@ public final class RailActions {
 			return Result.fail("先规划一次线路，才有范围可扫水面");
 		}
 		Set<Long> auto = ensureAutoSoftCache(server, level, line);
-		Set<Long> hard = forbiddenCells(line);
+		Set<Long> hard = forbiddenCells(state);
 		List<String> additions = new ArrayList<>();
-		int room = Math.max(0, 5000 - line.soft.size());
+		int room = Math.max(0, 5000 - state.soft.size());
 		for (long key : auto) {
 			if (additions.size() >= room) {
 				break;
@@ -2112,19 +2093,19 @@ public final class RailActions {
 				continue;
 			}
 			String text = RailStore.cellText(cx, cz);
-			if (!line.soft.contains(text) && !additions.contains(text)) {
+			if (!state.soft.contains(text) && !additions.contains(text)) {
 				additions.add(text);
 			}
 		}
 		int added = additions.size();
 		if (added > 0) {
-			pushMarks(line);
-			line.soft.addAll(additions);
+			pushMarks(state, line);
+			state.soft.addAll(additions);
 		}
-		afterForbiddenChange(line);
+		afterForbiddenChange(state);
 		RailStore.save(server, state);
 		return Result.ok(added == 0 ? "范围内没有新的水面格需要标（或已标满）"
-				: "已把范围内 " + added + " 个水面格标为软避让（共 " + line.soft.size() + " 格），记得重新规划");
+				: "已把范围内 " + added + " 个水面格标为软避让（共 " + state.soft.size() + " 格，对所有线路生效），记得重新规划");
 	}
 
 	/** Returns the cached water suggestions, scanning the current route bbox once when needed. */
@@ -2141,7 +2122,8 @@ public final class RailActions {
 			}
 		}
 		anchors.add(new int[] { AStarPlanner.cell(line.endX), AStarPlanner.cell(line.endZ) });
-		Set<Long> auto = autoWaterCells(line, anchors, forbiddenCells(line), softCells(line),
+		RailStore.State state = TwinRail.state(server);
+		Set<Long> auto = autoWaterCells(line, anchors, forbiddenCells(state), softCells(state),
 				new McTerrain(level));
 		line.autoSoftCache = auto;
 		return auto;
@@ -2165,7 +2147,7 @@ public final class RailActions {
 		if (!line.waypoints.contains(text) && line.waypoints.size() >= 16) {
 			return Result.fail("途经点最多 16 个，先清掉一些");
 		}
-		pushMarks(line);
+		pushMarks(state, line);
 		boolean removed = line.waypoints.remove(text);
 		String message;
 		if (removed) {
@@ -2187,7 +2169,7 @@ public final class RailActions {
 		RailStore.LineData line = state.activeLine();
 		int count = line.waypoints.size();
 		if (count > 0) {
-			pushMarks(line);
+			pushMarks(state, line);
 		}
 		line.waypoints.clear();
 		afterForbiddenChange(line);
@@ -2245,7 +2227,7 @@ public final class RailActions {
 				break;
 			}
 		}
-		pushMarks(line);
+		pushMarks(state, line);
 		String message;
 		if (found >= 0) {
 			int[] parts = parseSwitch(line.switches.get(found));
@@ -2312,7 +2294,7 @@ public final class RailActions {
 			line.materialBoxes = new ArrayList<>();
 		}
 		String text = MaterialAudit.posText(pos);
-		pushMarks(line);
+		pushMarks(state, line);
 		boolean removed = line.materialBoxes.remove(text);
 		if (!removed) {
 			line.materialBoxes.add(text);
@@ -2369,7 +2351,7 @@ public final class RailActions {
 			}
 		}
 		if (added > 0) {
-			pushMarks(line);
+			pushMarks(state, line);
 			line.materialBoxes.addAll(additions);
 		}
 		if (added > 0 && line.dimension.isEmpty()) {
@@ -2393,7 +2375,7 @@ public final class RailActions {
 			line.materialBoxes = new ArrayList<>();
 		}
 		if (count > 0) {
-			pushMarks(line);
+			pushMarks(state, line);
 		}
 		line.materialBoxes.clear();
 		RailStore.save(server, state);

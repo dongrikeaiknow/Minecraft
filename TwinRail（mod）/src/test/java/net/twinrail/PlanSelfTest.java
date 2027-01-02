@@ -28,6 +28,7 @@ public final class PlanSelfTest {
 		connectAtJointTest();
 		connectGapTest();
 		connectOverlapTest();
+		globalMarksTest();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -518,5 +519,36 @@ public final class PlanSelfTest {
 				RailActions.builtObstacles(st, keeper, "minecraft:overworld", flat));
 		assertTrue(plan != null && !plan.lifted, "trimmed route is planned and not lifted");
 		System.out.println("connect overlap: corners=" + keeper.corners + " blocks=" + blocks.size());
+	}
+
+	/** Forbidden / soft-avoid marks are global: old per-line lists fold into State and every helper reads them. */
+	private static void globalMarksTest() {
+		RailStore.State st = new RailStore.State();
+		RailStore.LineData a = line("1", new Point(0, 0), new Point(16, 0));
+		a.forbidden = new ArrayList<>(List.of("2,2", "3,3"));
+		a.soft = new ArrayList<>(List.of("4,4", "2,2")); // "2,2" is hard too: hard wins
+		RailStore.Marks old = new RailStore.Marks();
+		old.forbidden = new ArrayList<>(List.of("9,9"));
+		old.soft = new ArrayList<>();
+		a.marksHistory.add(old);
+		RailStore.LineData b = line("2", new Point(64, 0), new Point(80, 0));
+		b.forbidden = new ArrayList<>(List.of("3,3", "5,5"));
+		b.soft = new ArrayList<>(List.of("6,6"));
+		st.lines.add(a);
+		st.lines.add(b);
+		RailStore.mergeLegacyMarks(st);
+		assertTrue(st.forbidden.size() == 3 && st.forbidden.containsAll(List.of("2,2", "3,3", "5,5")),
+				"global forbidden is the deduped union: " + st.forbidden);
+		assertTrue(st.soft.size() == 2 && st.soft.containsAll(List.of("4,4", "6,6")),
+				"global soft drops cells that are hard forbidden: " + st.soft);
+		assertTrue(a.forbidden.isEmpty() && a.soft.isEmpty() && b.forbidden.isEmpty() && b.soft.isEmpty(),
+				"legacy per-line lists are emptied");
+		assertTrue(RailActions.forbiddenCells(st).contains(RailStore.cellKey(5, 5)), "forbiddenCells reads State");
+		assertTrue(RailActions.softCells(st).contains(RailStore.cellKey(6, 6)), "softCells reads State");
+		assertTrue(old.forbidden.equals(st.forbidden) && old.soft.equals(st.soft),
+				"old mark-undo snapshots are refreshed to the merged global marks");
+		RailStore.mergeLegacyMarks(st);
+		assertTrue(st.forbidden.size() == 3 && st.soft.size() == 2, "mergeLegacyMarks is idempotent");
+		System.out.println("global marks: forbidden=" + st.forbidden + " soft=" + st.soft);
 	}
 }

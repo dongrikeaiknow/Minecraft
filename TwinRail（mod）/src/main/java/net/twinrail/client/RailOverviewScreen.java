@@ -440,7 +440,7 @@ public final class RailOverviewScreen extends Screen {
 				g.fill(l, py, r, py + 1, gridColor);
 			}
 		}
-		// Active line's forbidden (red) and soft-avoid (yellow) cells, under the routes.
+		// Global forbidden (red) and soft-avoid (yellow) cells, shared by every line, under the routes.
 		for (long key : forbidden) {
 			int cx = (int) (key >> 32);
 			int cz = (int) key;

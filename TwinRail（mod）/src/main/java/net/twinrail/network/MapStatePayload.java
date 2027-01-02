@@ -318,9 +318,9 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 			cx[i] = corners.get(i).x;
 			cz[i] = corners.get(i).z;
 		}
-		int[][] forbidden = parseCellList(line.forbidden);
+		int[][] forbidden = parseCellList(state.forbidden);
 		int[][] waypoints = parseCellList(line.waypoints);
-		int[][] soft = parseCellList(line.soft);
+		int[][] soft = parseCellList(state.soft);
 		String dimension = line.dimension;
 		if (dimension.isEmpty()) {
 			dimension = player.level().dimension().identifier().toString();

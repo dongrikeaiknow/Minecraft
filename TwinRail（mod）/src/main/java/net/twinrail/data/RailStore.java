@@ -62,9 +62,9 @@ public final class RailStore {
 		public int endX;
 		public int endZ;
 		public List<Point> corners = new ArrayList<>();
-		/** Forbidden 16x16 cells, stored as "cx,cz" in the line's dimension. Hard: A* never enters them. */
+		/** Legacy per-line forbidden cells; folded into State.forbidden on load and no longer written. */
 		public List<String> forbidden = new ArrayList<>();
-		/** Soft-avoid 16x16 cells ("cx,cz"): passable, but A* charges a high penalty. Player-marked. */
+		/** Legacy per-line soft-avoid cells; folded into State.soft on load and no longer written. */
 		public List<String> soft = new ArrayList<>();
 		/** Ordered waypoint cells ("cx,cz") the route must pass through. */
 		public List<String> waypoints = new ArrayList<>();
@@ -134,6 +134,10 @@ public final class RailStore {
 		public int active = 0;
 		/** Marked junctions (break points): head-to-tail lines do not auto-chain across them. */
 		public List<Junction> junctions = new ArrayList<>();
+		/** Global forbidden 16x16 cells ("cx,cz"): every line must stay out of them. */
+		public List<String> forbidden = new ArrayList<>();
+		/** Global soft-avoid 16x16 cells ("cx,cz"): every line is priced high inside them. */
+		public List<String> soft = new ArrayList<>();
 
 		public LineData activeLine() {
 			while (lines.size() <= active) {
@@ -227,6 +231,12 @@ public final class RailStore {
 			}
 			if (state.junctions == null) {
 				state.junctions = new ArrayList<>();
+			}
+			if (state.forbidden == null) {
+				state.forbidden = new ArrayList<>();
+			}
+			if (state.soft == null) {
+				state.soft = new ArrayList<>();
 			}
 			state.activeLine();
 			int maxCode = 0;
@@ -322,6 +332,7 @@ public final class RailStore {
 				dedupe(line.frozen);
 				dedupe(line.materialBoxes);
 			}
+			mergeLegacyMarks(state);
 			return state;
 		} catch (Exception e) {
 			System.err.println("[twinrail] 读取 state.json 失败，本次状态按空存档处理（旧文件已另存备份）: " + e);
@@ -335,6 +346,45 @@ public final class RailStore {
 				System.err.println("[twinrail] 备份 state.json 失败: " + copyError);
 			}
 			return new State();
+		}
+	}
+
+	/**
+	 * Older saves stored forbidden / soft-avoid cells per line. They are shared by every line now, so fold
+	 * each line's lists into the global ones (hard forbidden wins over soft on the same cell) and empty the
+	 * legacy per-line lists. Old mark-undo snapshots are refreshed to the merged state so undoing an old
+	 * edit cannot drop other lines' marks.
+	 */
+	public static void mergeLegacyMarks(State state) {
+		if (state.forbidden == null) {
+			state.forbidden = new ArrayList<>();
+		}
+		if (state.soft == null) {
+			state.soft = new ArrayList<>();
+		}
+		for (LineData line : state.lines) {
+			if (line.forbidden != null && !line.forbidden.isEmpty()) {
+				state.forbidden.addAll(line.forbidden);
+				line.forbidden.clear();
+			}
+			if (line.soft != null && !line.soft.isEmpty()) {
+				state.soft.addAll(line.soft);
+				line.soft.clear();
+			}
+		}
+		dedupe(state.forbidden);
+		dedupe(state.soft);
+		state.soft.removeAll(new java.util.HashSet<>(state.forbidden));
+		for (LineData line : state.lines) {
+			if (line.marksHistory == null) {
+				continue;
+			}
+			for (Marks snap : line.marksHistory) {
+				if (snap != null) {
+					snap.forbidden = new ArrayList<>(state.forbidden);
+					snap.soft = new ArrayList<>(state.soft);
+				}
+			}
 		}
 	}
 
