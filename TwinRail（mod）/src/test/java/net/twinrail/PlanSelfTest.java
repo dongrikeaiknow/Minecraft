@@ -23,6 +23,7 @@ public final class PlanSelfTest {
 		forbiddenDetour();
 		rampRules();
 		chainAndSplit();
+		liftOverBuilt();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -308,5 +309,58 @@ public final class PlanSelfTest {
 		if (!cond) {
 			throw new AssertionError(msg);
 		}
+	}
+
+	/** A new line meeting an already-built line is raised above it instead of sharing its blocks. */
+	private static void liftOverBuilt() {
+		ColumnSource flat = (x, z) -> new Column(64, Column.DRY);
+		List<Point> aCorners = List.of(new Point(16, 16), new Point(112, 16));
+		LinePlan a = LinePlan.compute(aCorners, flat);
+		assertTrue(a != null && !a.lifted, "base line is not lifted");
+		java.util.Map<Long, Integer> tops = new java.util.HashMap<>();
+		LinePlan.accumulateFootprint(a, tops);
+		List<Point> bCorners = List.of(new Point(16, 16), new Point(16, 112));
+		LinePlan b = LinePlan.compute(bCorners, flat, tops);
+		assertTrue(b != null && b.lifted, "second line is lifted over the built one");
+		int overlaps = 0;
+		for (List<LinePlan.TrackBlock> line : List.of(b.forward, b.reverse)) {
+			for (int i = 0; i < line.size(); i++) {
+				LinePlan.TrackBlock cur = line.get(i);
+				LinePlan.TrackBlock other = i > 0 ? line.get(i - 1) : line.get(1);
+				int dx = Integer.signum(cur.x - other.x);
+				int dz = Integer.signum(cur.z - other.z);
+				if (i == 0) {
+					LinePlan.TrackBlock next = line.get(1);
+					dx = Integer.signum(next.x - cur.x);
+					dz = Integer.signum(next.z - cur.z);
+				}
+				int lx = dz;
+				int lz = -dx;
+				for (int lat = -2; lat <= 2; lat++) {
+					Integer top = tops.get(LinePlan.columnKey(cur.x + lx * lat, cur.z + lz * lat));
+					if (top != null) {
+						overlaps++;
+						assertTrue(cur.y - 1 > top, "lifted deck clears built top at " + cur.x + "," + cur.z
+								+ " y=" + cur.y + " top=" + top);
+					}
+				}
+			}
+		}
+		assertTrue(overlaps > 0, "routes do overlap near the shared corner");
+		for (int i = 1; i < b.forward.size(); i++) {
+			assertTrue(Math.abs(b.forward.get(i).y - b.forward.get(i - 1).y) <= 1, "lifted rails stay connected at " + i);
+		}
+		// A line planned along the exact built route is lifted cleanly above it too.
+		LinePlan stacked = LinePlan.compute(aCorners, flat, tops);
+		assertTrue(stacked != null && stacked.lifted, "same-route plan lifted");
+		for (LinePlan.TrackBlock tb : stacked.forward) {
+			assertTrue(tb.y - 1 > 70, "same-route deck clears built bridge at " + tb.x + "," + tb.z + " y=" + tb.y);
+		}
+		// Without obstacles the same route stays at the plain height.
+		LinePlan plain = LinePlan.compute(bCorners, flat);
+		assertTrue(plain.forward.getFirst().y < b.forward.getFirst().y || b.forward.getFirst().y > plain.forward.getFirst().y,
+				"lifted plan differs from the plain plan");
+		System.out.println("lift: base start=" + a.forward.getFirst().y + " lifted start=" + b.forward.getFirst().y
+				+ " max=" + b.forward.stream().mapToInt(t -> t.y).max().orElse(0) + " overlaps=" + overlaps);
 	}
 }

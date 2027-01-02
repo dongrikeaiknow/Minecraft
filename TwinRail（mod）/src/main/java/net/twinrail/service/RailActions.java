@@ -25,6 +25,7 @@ import net.twinrail.build.Snapshot;
 import net.twinrail.data.RailStore;
 import net.twinrail.network.ProjectionPayload;
 import net.twinrail.plan.AStarPlanner;
+import net.twinrail.plan.ColumnSource;
 import net.twinrail.plan.Geometry;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.McTerrain;
@@ -225,8 +226,13 @@ public final class RailActions {
 		// also bridge two different lines). A junction (break mark) at the joint blocks the chain.
 		Point routeStart = corners.get(0);
 		Point routeEnd = corners.get(corners.size() - 1);
-		RailStore.LineData linkBefore = findEndLink(state, line, dimension, routeStart);
-		RailStore.LineData linkAfter = findEndLink(state, line, dimension, routeEnd);
+		// Built lines stay exactly as built: a new line may meet their end, but is never merged into them
+		// (merging would re-plan and re-lay the built line). It stays a separate line and is lifted over them.
+		boolean selfBuilt = hasBuilt(line);
+		List<String> builtTouching = selfBuilt ? List.of()
+				: builtEndsTouching(state, line, dimension, routeStart, routeEnd);
+		RailStore.LineData linkBefore = selfBuilt ? null : findEndLink(state, line, dimension, routeStart);
+		RailStore.LineData linkAfter = selfBuilt ? null : findEndLink(state, line, dimension, routeEnd);
 		if (linkBefore == linkAfter) {
 			linkBefore = null; // a loop closing on itself: keep it as its own line
 			linkAfter = null;
@@ -259,7 +265,7 @@ public final class RailActions {
 		}
 		final RailStore.LineData before = linkBefore;
 		final RailStore.LineData after = linkAfter;
-		LinePlan plan = LinePlan.compute(route, terrain);
+		LinePlan plan = LinePlan.compute(route, terrain, builtObstacles(state, line, dimension, terrain));
 		if (plan == null) {
 			return Result.fail("纵断面规划失败（地形起伏过大），试试把起终点挪一挪");
 		}
@@ -318,11 +324,16 @@ public final class RailActions {
 		RailStore.save(server, state);
 		String diff = oldCorners.size() < 2 ? "" : "；" + describeDiff(oldCorners, corners);
 		String replaceNote = oldCorners.size() >= 2 && !oldCorners.equals(corners)
-				? "；本线的旧路线已被新路线替换（想另起一条线保留旧线：先在目录点“＋ 新建线路”再规划，端点接上会自动合并）"
+				? "；本线的旧路线已被新路线替换（想另起一条线保留旧线：先在目录点“＋ 新建线路”再规划；端点接上会自动合并，已建成的线路除外、保持原样不动）"
 				: "";
 		String alt = alternates.isEmpty() ? "" : "；备选方案 " + alternates.size() + " 条：方案二 / 方案三（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		String linkNote = refusedLink ? "；端点虽然接着别的线，但接上会折返重叠，所以保持为两条线" : "";
+		if (!builtTouching.isEmpty()) {
+			linkNote += "；端点接着已建成的「" + String.join("」「", builtTouching)
+					+ "」：保持它原样不动（不并入、不重铺），本线单独规划"
+					+ (plan.lifted ? "；重叠处已自动抬高，从上方通过" : "");
+		}
 		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
 				+ corners.size() + " 个）" + diff + replaceNote + alt + staleNote + linkNote + "。" + line.materials
 				+ adjacentTailHint(state, line, dimension));
@@ -344,6 +355,70 @@ public final class RailActions {
 				|| a.dimension.equals(b.dimension);
 	}
 
+	/** True when the line has chunks it already laid (anything built must stay untouched by other lines). */
+	public static boolean hasBuilt(RailStore.LineData line) {
+		return line != null && line.built != null && !line.built.isEmpty();
+	}
+
+	/** Names of built lines whose head or tail sits exactly on one of the given route end points. */
+	private static List<String> builtEndsTouching(RailStore.State state, RailStore.LineData self, String dimension,
+			Point... points) {
+		List<String> names = new ArrayList<>();
+		for (RailStore.LineData other : state.lines) {
+			if (other == self || !hasBuilt(other) || other.corners == null || other.corners.size() < 2) {
+				continue;
+			}
+			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
+				continue;
+			}
+			Point head = other.corners.get(0);
+			Point tail = other.corners.get(other.corners.size() - 1);
+			for (Point p : points) {
+				if ((samePoint(head, p) || samePoint(tail, p)) && !names.contains(other.displayName())) {
+					names.add(other.displayName());
+				}
+			}
+		}
+		return names;
+	}
+
+	/**
+	 * Columns occupied by other already-built lines in this dimension: column key -> highest block of their
+	 * structure. A new plan is raised above these tops instead of changing the built line.
+	 */
+	public static Map<Long, Integer> builtObstacles(RailStore.State state, RailStore.LineData exclude,
+			String dimension, ColumnSource terrain) {
+		Map<Long, Integer> tops = new HashMap<>();
+		if (state == null) {
+			return tops;
+		}
+		for (RailStore.LineData other : state.lines) {
+			if (other == exclude || !hasBuilt(other) || other.corners == null || other.corners.size() < 2) {
+				continue;
+			}
+			if (!other.dimension.isEmpty() && dimension != null && !dimension.isEmpty()
+					&& !other.dimension.equals(dimension)) {
+				continue;
+			}
+			try {
+				LinePlan plan = LinePlan.compute(other.corners, terrain);
+				if (plan != null) {
+					LinePlan.accumulateFootprint(plan, tops);
+				}
+			} catch (RuntimeException e) {
+				// A broken old route must not block planning a new one.
+			}
+		}
+		return tops;
+	}
+
+	/** Computes a line's plan from its corners, raised above the other already-built lines of this dimension. */
+	public static LinePlan planOf(RailStore.State state, RailStore.LineData line, ServerLevel level) {
+		McTerrain terrain = new McTerrain(level);
+		String dimension = level.dimension().identifier().toString();
+		return LinePlan.compute(line.corners, terrain, builtObstacles(state, line, dimension, terrain));
+	}
+
 	/**
 	 * Another line of the same dimension with an end (head or tail) exactly at {@code at}, not separated by
 	 * a junction mark; null if there is none.
@@ -356,6 +431,9 @@ public final class RailActions {
 		for (RailStore.LineData other : state.lines) {
 			if (other == self || other.corners == null || other.corners.size() < 2) {
 				continue;
+			}
+			if (hasBuilt(other)) {
+				continue; // never merge into a built line: keep its laid route untouched
 			}
 			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
 				continue;
@@ -394,6 +472,10 @@ public final class RailActions {
 					}
 					if (Math.abs(AStarPlanner.cell(oe.x) - AStarPlanner.cell(e.x)) <= 1
 							&& Math.abs(AStarPlanner.cell(oe.z) - AStarPlanner.cell(e.z)) <= 1) {
+						if (hasBuilt(other)) {
+							return "；提示：端点紧挨着已建成的「" + other.displayName()
+									+ "」的端点，把它标在它端点那一格再规划可接上（不会改动已建线路，重叠处会抬到上方）";
+						}
 						return "；提示：端点紧挨着「" + other.displayName()
 								+ "」的端点，想接成一条线的话把端点标在它端点那一格再规划";
 					}
@@ -729,12 +811,13 @@ public final class RailActions {
 		front.buildIndex = 0;
 		back.buildIndex = 0;
 		McTerrain terrain = new McTerrain(level);
-		LinePlan fp = LinePlan.compute(frontCorners, terrain);
+		Map<Long, Integer> splitObstacles = builtObstacles(state, target, dimension, terrain);
+		LinePlan fp = LinePlan.compute(frontCorners, terrain, splitObstacles);
 		if (fp != null) {
 			front.summary = fp.stats.summary();
 			front.materials = fp.materials();
 		}
-		LinePlan bp = LinePlan.compute(backCorners, terrain);
+		LinePlan bp = LinePlan.compute(backCorners, terrain, splitObstacles);
 		if (bp != null) {
 			back.summary = bp.stats.summary();
 			back.materials = bp.materials();
@@ -1008,7 +1091,7 @@ public final class RailActions {
 		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
 			return Result.fail("线路规划在另一个维度，请到那个维度里再施工");
 		}
-		LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+		LinePlan plan = planOf(state, line, level);
 		if (plan == null) {
 			return Result.fail("按当前地形重新计算线路失败，请重新规划");
 		}
@@ -1041,7 +1124,7 @@ public final class RailActions {
 		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
 			return Result.fail("线路规划在另一个维度，请到那个维度里再继续施工");
 		}
-		LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+		LinePlan plan = planOf(state, line, level);
 		if (plan == null) {
 			return Result.fail("按当前地形重新计算线路失败，请重新规划");
 		}
@@ -1487,7 +1570,7 @@ public final class RailActions {
 		if (line.corners.size() < 2) {
 			return Result.fail("先规划一次线路，再选道岔位置");
 		}
-		LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+		LinePlan plan = planOf(state, line, level);
 		if (plan == null) {
 			return Result.fail("按当前地形重算线路失败，请重新规划");
 		}
@@ -1681,7 +1764,7 @@ public final class RailActions {
 		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
 			return Result.fail("这条线在另一个维度，请到那个维度里查看材料");
 		}
-		LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+		LinePlan plan = planOf(state, line, level);
 		if (plan == null) {
 			return Result.fail("按当前地形重新计算线路失败");
 		}
@@ -1713,7 +1796,7 @@ public final class RailActions {
 		}
 		LinePlan plan;
 		try {
-			plan = LinePlan.compute(line.corners, new McTerrain(level));
+			plan = planOf(state, line, level);
 		} catch (RuntimeException e) {
 			plan = null;
 		}
@@ -1901,7 +1984,9 @@ public final class RailActions {
 				others.add(all.get(i));
 			}
 		}
-		LinePlan plan = LinePlan.compute(chosen, new McTerrain(level));
+		McTerrain terrain = new McTerrain(level);
+		LinePlan plan = LinePlan.compute(chosen, terrain,
+				builtObstacles(state, line, level.dimension().identifier().toString(), terrain));
 		if (plan == null) {
 			return Result.fail("该方案纵断面计算失败，换一个方案试试");
 		}

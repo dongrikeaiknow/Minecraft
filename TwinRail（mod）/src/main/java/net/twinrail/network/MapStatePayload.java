@@ -22,7 +22,6 @@ import net.twinrail.data.RailStore;
 import net.twinrail.data.TerrainStore;
 import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Geometry;
-import net.twinrail.plan.McTerrain;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
 import net.twinrail.service.RailActions;
@@ -344,7 +343,7 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[] sBz = new int[0];
 		if (line.corners.size() >= 2 && sameDim) {
 			try {
-				LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+				LinePlan plan = RailActions.planOf(state, line, level);
 				if (plan != null) {
 					List<Integer> swx = new ArrayList<>();
 					List<Integer> swz = new ArrayList<>();

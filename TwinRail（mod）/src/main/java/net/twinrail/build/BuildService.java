@@ -18,6 +18,10 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.twinrail.data.RailStore;
@@ -54,6 +58,11 @@ public final class BuildService {
 		final BuildStyle style;
 		/** Chunks ("cx,cz" packed) the line had already built before this job: our own blocks may be re-laid there. */
 		final Set<Long> owned = new HashSet<>();
+		/** Chunks built by other lines: their structure blocks are never modified by this job. */
+		final Set<Long> foreignChunks = new HashSet<>();
+		final List<BuildStyle> foreignStyles = new ArrayList<>();
+		/** How many writes were skipped to keep other lines' built blocks untouched. */
+		int protectedSkipped;
 		final Snapshot snapshot = new Snapshot();
 		final List<int[]> chunks = new ArrayList<>();
 		ServerBossEvent boss;
@@ -71,19 +80,17 @@ public final class BuildService {
 			this.plan = plan;
 			this.railKeys = plan.railKeys();
 			this.style = BuildStyle.from(line.style);
-			if (line.built != null) {
-				for (String text : line.built) {
-					int comma = text.indexOf(',');
-					if (comma <= 0) {
-						continue;
-					}
-					try {
-						owned.add(RailStore.cellKey(Integer.parseInt(text.substring(0, comma).trim()),
-								Integer.parseInt(text.substring(comma + 1).trim())));
-					} catch (NumberFormatException ignored) {
-						// Skip malformed entries.
-					}
+			addChunkCells(owned, line.built);
+			String dimension = level.dimension().identifier().toString();
+			for (RailStore.LineData other : state.lines) {
+				if (other == line || other.built == null || other.built.isEmpty()) {
+					continue;
 				}
+				if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
+					continue;
+				}
+				addChunkCells(foreignChunks, other.built);
+				foreignStyles.add(BuildStyle.from(other.style));
 			}
 		}
 
@@ -91,6 +98,48 @@ public final class BuildService {
 		boolean owns(int x, int y, int z, BlockState old) {
 			return owned.contains(RailStore.cellKey(x >> 4, z >> 4))
 					&& (OWN_MATERIALS.contains(old.getBlock()) || style.matchesBlock(old.getBlock()));
+		}
+
+		/** True when the old block belongs to another line's built structure and must not be changed. */
+		boolean foreign(int x, int y, int z, BlockState old) {
+			if (foreignChunks.isEmpty() || !foreignChunks.contains(RailStore.cellKey(x >> 4, z >> 4))) {
+				return false;
+			}
+			Block block = old.getBlock();
+			if (block == Blocks.AIR) {
+				return false;
+			}
+			if (OWN_MATERIALS.contains(block) || old.is(BlockTags.RAILS) || old.is(BlockTags.FENCES)
+					|| old.is(BlockTags.WALLS) || block instanceof FenceBlock || block instanceof WallBlock
+					|| block instanceof IronBarsBlock || block instanceof LanternBlock
+					|| old.is(BlockTags.STANDING_SIGNS) || old.is(BlockTags.WALL_SIGNS)) {
+				return true;
+			}
+			for (BuildStyle other : foreignStyles) {
+				if (other.matchesBlock(block)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	/** Parses "cx,cz" chunk entries into cell keys, skipping malformed ones. */
+	private static void addChunkCells(Set<Long> out, List<String> cells) {
+		if (cells == null) {
+			return;
+		}
+		for (String text : cells) {
+			int comma = text.indexOf(',');
+			if (comma <= 0) {
+				continue;
+			}
+			try {
+				out.add(RailStore.cellKey(Integer.parseInt(text.substring(0, comma).trim()),
+						Integer.parseInt(text.substring(comma + 1).trim())));
+			} catch (NumberFormatException ignored) {
+				// Skip malformed entries.
+			}
 		}
 	}
 
@@ -424,7 +473,8 @@ public final class BuildService {
 		j.line.buildIndex = 0;
 		RailStore.save(server, j.state);
 		broadcast(server, "TwinRail 施工完成：" + j.line.displayName() + "，" + j.plan.stats.summary() + "；改动 " + j.changed
-				+ " 格，备份已保存，/rail undo 可整体撤销");
+				+ " 格" + (j.protectedSkipped > 0 ? "；保护其他已建线路方块 " + j.protectedSkipped + " 处未改动" : "")
+				+ "，备份已保存，/rail undo 可整体撤销");
 	}
 
 	private static void fail(MinecraftServer server, Job j, Protected p) {
@@ -474,6 +524,10 @@ public final class BuildService {
 			BlockPos pos = new BlockPos(x, y, z);
 			BlockState old = job.level.getBlockState(pos);
 			if (old == state) {
+				return;
+			}
+			if (job.foreign(x, y, z, old)) {
+				job.protectedSkipped++;
 				return;
 			}
 			if ((old.hasBlockEntity() || old.is(BlockTags.DOORS) || old.is(BlockTags.BEDS) || old.is(BlockTags.BANNERS)

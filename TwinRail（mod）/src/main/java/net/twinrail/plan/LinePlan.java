@@ -61,18 +61,30 @@ public final class LinePlan {
 	public final List<TrackBlock> forward;
 	public final List<TrackBlock> reverse;
 	public final Stats stats;
+	/** True when part of the line was raised to pass above already-built lines. */
+	public final boolean lifted;
 
 	private LinePlan(List<Point> corners, List<Point> forwardCorners, List<Point> reverseCorners,
-			List<TrackBlock> forward, List<TrackBlock> reverse, Stats stats) {
+			List<TrackBlock> forward, List<TrackBlock> reverse, Stats stats, boolean lifted) {
 		this.corners = corners;
 		this.forwardCorners = forwardCorners;
 		this.reverseCorners = reverseCorners;
 		this.forward = forward;
 		this.reverse = reverse;
 		this.stats = stats;
+		this.lifted = lifted;
 	}
 
 	public static LinePlan compute(List<Point> corners, ColumnSource terrain) {
+		return compute(corners, terrain, Map.of());
+	}
+
+	/**
+	 * Plans the line; {@code obstacleTops} maps a column (see {@link #columnKey}) to the highest block of another
+	 * already-built line there. Blocks are never touched: where the new line meets a built line it is raised above
+	 * it, with steep 1:1 ramps when the room to climb gradually is not there.
+	 */
+	public static LinePlan compute(List<Point> corners, ColumnSource terrain, Map<Long, Integer> obstacleTops) {
 		if (corners == null || corners.size() < 2) {
 			return null;
 		}
@@ -130,6 +142,7 @@ public final class LinePlan {
 			return null;
 		}
 		int[] yR = new int[rBlocks.size()];
+		int[] pairR = new int[rBlocks.size()];
 		for (int i = 0; i < yR.length; i++) {
 			Point p = rBlocks.get(i);
 			int best = -1;
@@ -150,7 +163,68 @@ public final class LinePlan {
 			if (best < 0) {
 				return null;
 			}
+			pairR[i] = best;
 			yR[i] = yF[best];
+		}
+		boolean lifted = false;
+		if (obstacleTops != null && !obstacleTops.isEmpty()) {
+			// Raise the shared profile over built lines. The smallest 1-Lipschitz profile above the requirements
+			// (max of req[j] - |i-j|) keeps both rails connected; iterations handle the wider bridge deck.
+			int lowReq = Integer.MIN_VALUE / 4;
+			for (int pass = 0; pass < 4; pass++) {
+				int[] lift = new int[n];
+				java.util.Arrays.fill(lift, lowReq);
+				for (int j = 0; j < n; j++) {
+					int[] left = leftOf(fBlocks, j);
+					Section sec = Section.of(yF[j], f.ground[j], f.water[j], Section.MAX_TRENCH);
+					int range = sec == Section.BRIDGE || sec == Section.TUNNEL ? 2 : 1;
+					Point p = fBlocks.get(j);
+					for (int lat = -range; lat <= range; lat++) {
+						Integer top = obstacleTops.get(gridKey(p.x + left[0] * lat, p.z + left[1] * lat));
+						if (top != null) {
+							lift[j] = Math.max(lift[j], top + 2);
+						}
+					}
+				}
+				for (int i = 0; i < rBlocks.size(); i++) {
+					int[] left = leftOf(rBlocks, i);
+					Section sec = Section.of(yR[i], r.ground[i], r.water[i], Section.MAX_TRENCH);
+					int range = sec == Section.BRIDGE || sec == Section.TUNNEL ? 2 : 1;
+					Point p = rBlocks.get(i);
+					int need = lowReq;
+					for (int lat = -range; lat <= range; lat++) {
+						Integer top = obstacleTops.get(gridKey(p.x + left[0] * lat, p.z + left[1] * lat));
+						if (top != null) {
+							need = Math.max(need, top + 2);
+						}
+					}
+					lift[pairR[i]] = Math.max(lift[pairR[i]], need);
+				}
+				for (int j = 1; j < n; j++) {
+					lift[j] = Math.max(lift[j], lift[j - 1] - 1);
+				}
+				for (int j = n - 2; j >= 0; j--) {
+					lift[j] = Math.max(lift[j], lift[j + 1] - 1);
+				}
+				boolean changed = false;
+				for (int j = 0; j < n; j++) {
+					if (lift[j] > yF[j]) {
+						yF[j] = lift[j];
+						changed = true;
+						lifted = true;
+					}
+				}
+				for (int i = 0; i < yR.length; i++) {
+					int ny = yF[pairR[i]];
+					if (ny != yR[i]) {
+						yR[i] = ny;
+						changed = true;
+					}
+				}
+				if (!changed) {
+					break;
+				}
+			}
 		}
 		List<TrackBlock> forward = trackBlocks(fBlocks, f, yF);
 		List<TrackBlock> reverse = trackBlocks(rBlocks, r, yR);
@@ -169,7 +243,7 @@ public final class LinePlan {
 				case TUNNEL -> stats.tunnel++;
 			}
 		}
-		return new LinePlan(corners, corners, reverseCorners, forward, reverse, stats);
+		return new LinePlan(corners, corners, reverseCorners, forward, reverse, stats, lifted);
 	}
 
 	/** How far around a block the other line is searched for terrain and height pairing. */
@@ -233,6 +307,69 @@ public final class LinePlan {
 
 	private static long gridKey(int x, int z) {
 		return ((long) x << 32) ^ (z & 0xFFFFFFFFL);
+	}
+
+	/** Column key shared by obstacle maps: (x, z) packed into one long. */
+	public static long columnKey(int x, int z) {
+		return gridKey(x, z);
+	}
+
+	/** Left vector (dx, dz) of the track at block i, matching the Builder's lateral offsets. */
+	private static int[] leftOf(List<Point> blocks, int i) {
+		Point cur = blocks.get(i);
+		int dx;
+		int dz;
+		if (i > 0) {
+			Point prev = blocks.get(i - 1);
+			dx = Integer.signum(cur.x - prev.x);
+			dz = Integer.signum(cur.z - prev.z);
+		} else {
+			Point next = blocks.get(1);
+			dx = Integer.signum(next.x - cur.x);
+			dz = Integer.signum(next.z - cur.z);
+		}
+		return new int[] { dz, -dx };
+	}
+
+	private static int[] leftOfTrack(List<TrackBlock> track, int i) {
+		TrackBlock cur = track.get(i);
+		int dx;
+		int dz;
+		if (i > 0) {
+			TrackBlock prev = track.get(i - 1);
+			dx = Integer.signum(cur.x - prev.x);
+			dz = Integer.signum(cur.z - prev.z);
+		} else {
+			TrackBlock next = track.get(1);
+			dx = Integer.signum(next.x - cur.x);
+			dz = Integer.signum(next.z - cur.z);
+		}
+		return new int[] { dz, -dx };
+	}
+
+	/**
+	 * Records the structure footprint of a built plan into {@code tops}: per column, the highest block this plan
+	 * occupies (bridge decks are 5 wide, ground sections 3 wide).
+	 */
+	public static void accumulateFootprint(LinePlan plan, Map<Long, Integer> tops) {
+		addFootprint(tops, plan.forward);
+		addFootprint(tops, plan.reverse);
+	}
+
+	private static void addFootprint(Map<Long, Integer> tops, List<TrackBlock> track) {
+		for (int i = 0; i < track.size(); i++) {
+			TrackBlock b = track.get(i);
+			int[] left = leftOfTrack(track, i);
+			int range = b.section == Section.BRIDGE || b.section == Section.TUNNEL ? 2 : 1;
+			int top = b.section == Section.BRIDGE ? b.y + 1 : (b.section == Section.TUNNEL ? b.y + 2 : b.y);
+			for (int lat = -range; lat <= range; lat++) {
+				long key = gridKey(b.x + left[0] * lat, b.z + left[1] * lat);
+				Integer old = tops.get(key);
+				if (old == null || old < top) {
+					tops.put(key, top);
+				}
+			}
+		}
 	}
 
 	/** Rough material estimate for the whole double line, for the plan message and the map screen. */
