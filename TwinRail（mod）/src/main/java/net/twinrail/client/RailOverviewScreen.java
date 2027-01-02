@@ -533,7 +533,7 @@ public final class RailOverviewScreen extends Screen {
 			return;
 		}
 		if (renameOpen) {
-			g.text(font, "输入正式编号（留空=只用默认编号）：回车确认，Esc 取消", (width - 330) / 2, TOP - 12,
+			g.text(font, "输入正式名（例：1 号线；留空=只显示自动编号）：回车确认，Esc 取消", (width - 350) / 2, TOP - 12,
 					0xFFFFE066);
 		}
 		String head = "当前：" + state.name() + "  [" + state.status() + "]  共 " + state.lineCount() + " 条线";

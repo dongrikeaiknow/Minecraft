@@ -1740,14 +1740,14 @@ public final class RailMapScreen extends Screen {
 					0xFFB8C4D0);
 		}
 		if (renameOpen) {
-			g.text(font, "输入正式编号（留空=只用默认编号）：回车确认，Esc 取消", (width - 330) / 2, extraBottomY + 8,
-					0xFFFFE066);
+			g.text(font, "输入正式名（例：1 号线；留空=只显示自动编号）：回车确认，Esc 取消", (width - 350) / 2,
+					extraBottomY + 8, 0xFFFFE066);
 		}
 		if (coordOpen) {
 			g.text(font, "输入方块坐标 x z：回车或“设起点”，Esc 取消", (width - 300) / 2, extraBottomY + 8, 0xFFFFE066);
 		}
 		if (state == null) {
-			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入正式编号：回车确认，Esc 取消）" : ""), 8, line1,
+			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入正式名：回车确认，Esc 取消）" : ""), 8, line1,
 					0xFFB8C4D0);
 			return;
 		}

@@ -244,7 +244,14 @@ public final class PlanSelfTest {
 		st2.lines.add(d);
 		st2.junctions.add(new RailStore.Junction("minecraft:overworld", 40, 8));
 		assertTrue(RailActions.autoChain(st2) == 0 && st2.lines.size() == 2, "junction blocks auto chaining");
-		assertTrue("3 号线".equals(RailStore.nextCode(st2)), "next default code is 3");
+		assertTrue("3".equals(RailStore.nextCode(st2)), "next auto number is 3 (also across legacy codes)");
+		RailStore.LineData plain = new RailStore.LineData();
+		plain.code = "4";
+		assertTrue("4".equals(plain.displayName()), "a line without a formal name shows only its auto number");
+		RailStore.LineData named = new RailStore.LineData();
+		named.code = "4";
+		named.formalName = "4 号线";
+		assertTrue("4 号线".equals(named.displayName()), "a formal name replaces the auto number");
 
 		// Any end may join any end: tail-to-tail (line b drawn in reverse direction) still chains.
 		RailStore.State st3 = new RailStore.State();

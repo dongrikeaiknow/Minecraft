@@ -70,7 +70,7 @@ public final class RailActions {
 			return Result.fail("这条线的另一个端点标在别的维度，先清空起终点");
 		}
 		// A line that has already been built is never overwritten by a new start/end mark: marking a new
-		// point starts a fresh line (next default code, e.g. "2 号线") and keeps the built one intact.
+		// point starts a fresh line (next auto number, e.g. "2") and keeps the built one intact.
 		String switchedTo = "";
 		boolean builtLine = line.built != null && !line.built.isEmpty();
 		boolean pointChanged = start ? (!line.hasStart || line.startX != sx || line.startZ != sz)
@@ -830,7 +830,7 @@ public final class RailActions {
 		state.junctions.add(new RailStore.Junction(dimension, split.x, split.z));
 		RailStore.save(server, state);
 		return Result.ok("已断开并标出联络线（" + split.x + ", " + split.z + "）：「" + front.displayName()
-				+ "」的后半段独立成「" + back.displayName() + "」（新默认编号）；地图上粉色菱形就是联络线位置");
+				+ "」的后半段独立成「" + back.displayName() + "」（新自动编号）；地图上粉色菱形就是联络线位置");
 	}
 
 	/**
@@ -2032,7 +2032,7 @@ public final class RailActions {
 		state.lines.add(line);
 		state.active = state.lines.size() - 1;
 		RailStore.save(server, state);
-		return Result.ok("已新建并切换到线路：" + line.displayName() + "（第 " + state.lines.size() + " 条，默认编号 "
+		return Result.ok("已新建并切换到线路：" + line.displayName() + "（第 " + state.lines.size() + " 条，自动编号 "
 				+ line.code + "）");
 	}
 
@@ -2090,9 +2090,9 @@ public final class RailActions {
 		line.formalName = name == null ? "" : name.trim();
 		RailStore.save(server, state);
 		if (line.formalName.isEmpty()) {
-			return Result.ok("已清除正式编号，现在显示默认编号：" + line.displayName());
+			return Result.ok("已清除正式名，现在只显示自动编号：" + line.displayName());
 		}
-		return Result.ok("线路正式编号已改：" + old + " → " + line.displayName());
+		return Result.ok("线路正式名已改：" + old + " → " + line.displayName());
 	}
 
 }

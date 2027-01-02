@@ -33,9 +33,9 @@ public final class RailStore {
 	}
 
 	public static final class LineData {
-		/** Default code assigned by the mod (e.g. "1 号线"); reassigned only when pieces split/merge. */
+		/** Auto number assigned by the mod, plain digits only (e.g. "1", "2"); reassigned when pieces split. */
 		public String code = "";
-		/** Formal name/code the player set (rename box); empty means only the default code is shown. */
+		/** Formal name the player set (e.g. "1 号线", "京沪线"); empty means only the auto number is shown. */
 		public String formalName = "";
 		/** Legacy display name from older saves; migrated into code/formalName on load, then cleared. */
 		public String name;
@@ -73,12 +73,15 @@ public final class RailStore {
 		public List<String> built = new ArrayList<>();
 
 		public String displayName() {
-			String c = code == null ? "" : code;
-			String f = formalName == null ? "" : formalName;
-			if (f.isBlank()) {
-				return c.isBlank() ? (name == null || name.isBlank() ? "未命名线路" : name) : c;
+			String f = formalName == null ? "" : formalName.trim();
+			if (!f.isEmpty()) {
+				return f;
 			}
-			return c.isBlank() ? f : c + " · " + f;
+			String c = code == null ? "" : code.trim();
+			if (!c.isEmpty()) {
+				return c;
+			}
+			return name == null || name.isBlank() ? "未命名线路" : name;
 		}
 
 		public boolean readyToPlan() {
@@ -112,7 +115,7 @@ public final class RailStore {
 		public LineData activeLine() {
 			while (lines.size() <= active) {
 				LineData fresh = new LineData();
-				// Never leave a line without its default code (shows as "1 号线", "2 号线", ...).
+				// Never leave a line without its auto number (shows as "1", "2", ...).
 				fresh.code = nextCode(this);
 				lines.add(fresh);
 			}
@@ -128,16 +131,16 @@ public final class RailStore {
 		return cx + "," + cz;
 	}
 
-	/** Next unused default code number, e.g. "3 号线". */
+	/** Next unused auto number, plain digits only (e.g. "3"). */
 	public static String nextCode(State state) {
 		int max = 0;
 		for (LineData line : state.lines) {
 			max = Math.max(max, codeNumber(line.code));
 		}
-		return (max + 1) + " 号线";
+		return String.valueOf(max + 1);
 	}
 
-	/** The leading number of a default code ("12 号线" -> 12), or 0. */
+	/** The leading number of an auto code ("12" or legacy "12 号线" -> 12), or 0. */
 	private static int codeNumber(String code) {
 		if (code == null) {
 			return 0;
@@ -261,14 +264,19 @@ public final class RailStore {
 						line.code = legacy;
 					} else {
 						maxCode++;
-						line.code = maxCode + " 号线";
+						line.code = String.valueOf(maxCode);
 						if (!legacy.isEmpty() && line.formalName.isBlank()) {
 							line.formalName = legacy;
 						}
 					}
 				}
 				if (line.code.isBlank()) {
-					line.code = nextCode(state); // safety net: every line always carries a default number
+					line.code = nextCode(state); // safety net: every line always carries an auto number
+				}
+				// Old default codes carried the "号线" suffix ("3 号线"): auto numbers are plain digits now,
+				// and "号线" is what the player writes into a formal name ("1 号线").
+				if (looksLikeDefaultCode(line.code)) {
+					line.code = String.valueOf(codeNumber(line.code));
 				}
 				line.name = null;
 				dedupe(line.forbidden);

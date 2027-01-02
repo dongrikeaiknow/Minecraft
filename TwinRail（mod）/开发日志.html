@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="TwinRail 双线铁路模组开发日志：从 v0.1.0 到 v1.7.3 的版本时间线、工作记忆、构建交付流程与后续计划。">
-<title>TwinRail 开发日志 · v1.7.3</title>
+<meta name="description" content="TwinRail 双线铁路模组开发日志：从 v0.1.0 到 v1.7.4 的版本时间线、工作记忆、构建交付流程与后续计划。">
+<title>TwinRail 开发日志 · v1.7.4</title>
 <script>
 (function(){try{var s=localStorage.getItem('cute-theme');document.documentElement.dataset.theme=s||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}})();
 </script>
@@ -290,22 +290,22 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <span class="chip">Java 25</span>
         <span class="chip">分支 twinrail</span>
       </div>
-      <p class="hero-meta">页面更新于 2027-01-02 · 记录从 2026-12-31 的 v0.1.0 到 2027-01-02 的 v1.7.3</p>
+      <p class="hero-meta">页面更新于 2027-01-02 · 记录从 2026-12-31 的 v0.1.0 到 2027-01-02 的 v1.7.4</p>
     </div>
     <div class="hero-art" aria-label="最新版本信息">
       <div class="hero-orbit" aria-hidden="true"></div>
       <article class="release-card">
         <div class="rc-top"><span>LATEST · 最新版本</span><span class="rc-stamp">最新</span></div>
-        <div class="rc-version"><span>v</span><span class="num">1.7.3</span></div>
-        <p class="rc-caption">目录重排 · 构件方块点选与手持检测 · 多线路保留</p>
+        <div class="rc-version"><span>v</span><span class="num">1.7.4</span></div>
+        <p class="rc-caption">修复旧线保护崩溃 · 自动编号纯数字 · 正式名独立显示</p>
         <ul class="rc-list">
           <li><span>推送</span><b>origin/twinrail</b></li>
           <li><span>分支</span><b>twinrail</b></li>
-          <li><span>安装包</span><b>twinrail-1.7.3-neoforge-26.4.jar</b></li>
+          <li><span>安装包</span><b>twinrail-1.7.4-neoforge-26.4.jar</b></li>
           <li><span>离线自测</span><b>PlanSelfTest OK</b></li>
         </ul>
       </article>
-      <span class="hero-tag hero-tag-a">35 条版本记录</span>
+      <span class="hero-tag hero-tag-a">36 条版本记录</span>
       <span class="hero-tag hero-tag-b">双线 · 石砖 · 高架</span>
     </div>
   </section>
@@ -313,18 +313,18 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   <section id="overview" class="shell" aria-labelledby="overviewTitle">
     <div class="sec-head">
       <p class="sec-kicker">01 · 一眼看完</p>
-      <h2 class="sec-title" id="overviewTitle">两天不到，从命令跑通到 v1.7.3</h2>
+      <h2 class="sec-title" id="overviewTitle">两天不到，从命令跑通到 v1.7.4</h2>
       <p class="sec-desc">模组只负责规划并铺设主干线双单向轨道；支线、枢纽、道岔接线、房屋接入与分类机电路全部留给玩家用原版红石自建。</p>
     </div>
     <div class="stat-grid">
       <article class="stat-card">
         <span class="stat-icon" aria-hidden="true">🧾</span>
-        <p class="stat-num"><b id="verCount">35</b><em>条</em></p>
+        <p class="stat-num"><b id="verCount">36</b><em>条</em></p>
         <p class="stat-label">有记录的发版条目</p>
       </article>
       <article class="stat-card">
         <span class="stat-icon" aria-hidden="true">🚩</span>
-        <p class="stat-num"><b>v1.7.3</b></p>
+        <p class="stat-num"><b>v1.7.4</b></p>
         <p class="stat-label">当前最新版本</p>
       </article>
       <article class="stat-card">
@@ -371,7 +371,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <dl class="kv">
           <div><dt>工作树根</dt><dd><code>D:\dsh-data\GitHub-Repositories\worktree\TwinRail（mod）</code></dd></div>
           <div><dt>模组目录</dt><dd><code>TwinRail（mod）/</code>（工作树根目录下同名文件夹）</dd></div>
-          <div><dt>分支</dt><dd><code>twinrail</code>，已推送 <code>origin/twinrail</code>；当前 v1.7.3（提交记录见 GitHub）</dd></div>
+          <div><dt>分支</dt><dd><code>twinrail</code>，已推送 <code>origin/twinrail</code>；当前 v1.7.4（提交记录见 GitHub）</dd></div>
           <div><dt>进度档案</dt><dd><code>ROADMAP.md</code> 只保留在 TwinRail（mod）里；工作日记在 workbuddy 工作区</dd></div>
           <div><dt>测试实例</dt><dd>PCL 26.4 实例的 <code>mods/</code>，只换 <code>twinrail-*.jar</code>，不碰 <code>mintbound-*.jar</code></dd></div>
         </dl>
@@ -469,6 +469,19 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
 <script id="devlog-data" type="application/json">
 {
   "entries": [
+    {
+      "v": "1.7.4",
+      "date": "2027-01-02",
+      "time": "21:20",
+      "phase": "future",
+      "title": "修复旧线保护崩溃；自动编号改为纯数字 1/2/3，正式名单独显示",
+      "points": [
+        "修复 v1.7.3 施工保护的崩溃（BuildStyle.matchesBlock NullPointerException）：其他已建线路仍是默认样式时 base / pillar 为 null（代表默认石砖），matchesBlock 未判空就调 base.getBlock()；现在先判空，默认样式继续由 OWN_MATERIALS 覆盖。",
+        "自动编号改为纯数字：新线默认编号从「1 号线」变成「1」，旧存档里形如「3 号线」的自动编号读取时自动规范为数字 3。",
+        "正式名独立显示：玩家在改名框填的正式名（如自己编成「1 号线」「2 号线」）直接作为线路显示名；没填正式名就只显示自动数字，不再拼成「1 号线 · 京沪线」。",
+        "新建线路 / 清除正式名 / 改名输入行的提示文案同步更新；PlanSelfTest 新增自动编号与正式名显示断言并通过；提交并推送 origin/twinrail。"
+      ]
+    },
     {
       "v": "1.7.3",
       "date": "2027-01-02",
@@ -1056,12 +1069,12 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   "schema": 1,
   "kind": "single",
   "pageId": "twinrail:devlog",
-  "title": "TwinRail 开发日志 · v1.7.3",
+  "title": "TwinRail 开发日志 · v1.7.4",
   "stem": "A",
   "stemName": "奶油云朵",
   "packages": [],
-  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.7.3 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
-  "version": "1.9",
+  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.7.4 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
+  "version": "2.0",
   "updated": "2027-01-02",
   "sections": [
     {
@@ -1082,6 +1095,15 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
     }
   ],
   "changelog": [
+    {
+      "version": "2.0",
+      "date": "2027-01-02",
+      "title": "v2.0 收录 v1.7.4：修复旧线保护崩溃，自动编号改纯数字、正式名独立显示",
+      "items": [
+        "时间线新增 v1.7.4：修复施工跨线保护时的 NPE 崩溃；新线自动编号改为纯数字 1/2/3；玩家填写的正式名直接作为线路显示名。",
+        "首屏最新版本卡、统计与安装包更新到 v1.7.4。"
+      ]
+    },
     {
       "version": "1.9",
       "date": "2027-01-02",
@@ -1179,14 +1201,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "739ee4ccf6e3bc36292ad10def49a8f37437e3a93cbe21dd3f0e5bb677dfcd38",
+    "sha256": "e78aa73cf5257a68703d6e66382554566ec7b672f276c47b20fd92cbbd375a65",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
     "commit": "bce4562"
   },
   "page": {
-    "sha256": "7ecb92480f6c0135229d510df9949e1ca41cc2227b87b99c2251ba15f970b7a2"
+    "sha256": "ce9b89c65a751f8f6db4af8f7b97791ea9f0d996f631a108a4020cd9c3d34bca"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",

@@ -91,7 +91,11 @@ public final class BuildStyle {
 
 	/** True when this block is one of the four configured components (so a rebuild may replace it). */
 	public boolean matchesBlock(Block block) {
-		return block == base.getBlock() || block == fence.getBlock() || block == lamp.getBlock()
-				|| block == pillar.getBlock();
+		if (block == null) {
+			return false;
+		}
+		// base/pillar stay null for the built-in default (stone bricks), which OWN_MATERIALS covers.
+		return (base != null && block == base.getBlock()) || (fence != null && block == fence.getBlock())
+				|| (lamp != null && block == lamp.getBlock()) || (pillar != null && block == pillar.getBlock());
 	}
 }
