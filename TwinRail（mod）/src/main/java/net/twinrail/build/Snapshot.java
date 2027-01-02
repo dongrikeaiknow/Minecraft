@@ -51,12 +51,14 @@ public final class Snapshot {
 	public static final class Data {
 		public int version = 1;
 		public String line = "";
+		public String lineCode = "";
 		public String dimension = "";
 		public List<Entry> entries = new ArrayList<>();
 	}
 
 	private final LinkedHashMap<Long, Entry> entries = new LinkedHashMap<>();
 	public String line = "";
+	public String lineCode = "";
 	public String dimension = "";
 
 	public int size() {
@@ -94,6 +96,7 @@ public final class Snapshot {
 			}
 			Snapshot s = new Snapshot();
 			s.line = data.line == null ? "" : data.line;
+			s.lineCode = data.lineCode == null ? "" : data.lineCode;
 			s.dimension = data.dimension == null ? "" : data.dimension;
 			for (Entry e : data.entries) {
 				long key = BlockPos.asLong(e.x, e.y, e.z);
@@ -111,6 +114,7 @@ public final class Snapshot {
 			Files.createDirectories(path.getParent());
 			Data data = new Data();
 			data.line = line;
+			data.lineCode = lineCode;
 			data.dimension = dimension;
 			data.entries.addAll(entries.values());
 			Path tmp = path.resolveSibling(path.getFileName() + ".tmp");

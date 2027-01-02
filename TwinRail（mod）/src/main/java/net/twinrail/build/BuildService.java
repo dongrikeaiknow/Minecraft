@@ -207,6 +207,7 @@ public final class BuildService {
 		}
 		j.actor = actor;
 		j.snapshot.line = line.displayName();
+		j.snapshot.lineCode = line.code == null ? "" : line.code;
 		j.snapshot.dimension = level.dimension().identifier().toString();
 		Snapshot.archiveExisting(server);
 		line.buildIndex = 0;
@@ -234,6 +235,7 @@ public final class BuildService {
 		}
 		Job j = new Job(server, level, state, line, plan);
 		j.snapshot.line = snapshot.line;
+		j.snapshot.lineCode = snapshot.lineCode;
 		j.snapshot.dimension = snapshot.dimension;
 		j.snapshot.copyFrom(snapshot);
 		if (!collectChunks(j)) {

@@ -69,10 +69,12 @@ public final class RailActions {
 		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension) && (line.hasStart || line.hasEnd)) {
 			return Result.fail("这条线的另一个端点标在别的维度，先清空起终点");
 		}
-		// A line that has already been built is never overwritten by a new start/end mark: marking a new
-		// point starts a fresh line (next auto number, e.g. "2") and keeps the built one intact.
+		// A line that has never actually been built (built empty, e.g. a survival build attempt that failed
+		// on missing materials) is still the same line: changing its start/end edits it in place.
+		// A line that already has built chunks has its own data and stays untouched: changing its start/end
+		// starts a fresh line (next auto number) and switches to it.
 		String switchedTo = "";
-		boolean builtLine = line.built != null && !line.built.isEmpty();
+		boolean builtLine = hasBuilt(line);
 		boolean pointChanged = start ? (!line.hasStart || line.startX != sx || line.startZ != sz)
 				: (!line.hasEnd || line.endX != sx || line.endZ != sz);
 		if (builtLine && pointChanged) {
@@ -83,7 +85,8 @@ public final class RailActions {
 			state.lines.add(fresh);
 			state.active = state.lines.size() - 1;
 			line = fresh;
-			switchedTo = "已新建「" + line.displayName() + "」并切换过去（保留已建的「" + oldName + "」）；";
+			switchedTo = "「" + oldName + "」已经施工过，已建部分和起终点保持原样；新起终点放到新线路「"
+					+ line.displayName() + "」并切过去；";
 		}
 		boolean pointWillChange = start ? (!line.hasStart || line.startX != sx || line.startZ != sz)
 				: (!line.hasEnd || line.endX != sx || line.endZ != sz);
@@ -110,7 +113,7 @@ public final class RailActions {
 		return Result.ok(switchedTo + "已设定" + what + "：(" + sx + ", " + sz + ")（落在 " + cx + "," + cz
 				+ " 号 16×16 格子的中心）"
 				+ (hadOld ? "；旧线路仍显示，重新规划后更新" : "")
-				+ (!switchedTo.isEmpty() && start ? "；接着标终点再点「重新规划」" : ""));
+				+ (!switchedTo.isEmpty() ? (start ? "；接着标终点再点「重新规划」" : "；接着标起点再点「重新规划」") : ""));
 	}
 
 	public static Result clearPos(MinecraftServer server) {
@@ -1631,14 +1634,45 @@ public final class RailActions {
 		}
 		int restored = snapshot.restore(level);
 		Snapshot.delete(server);
-		RailStore.LineData line = TwinRail.state(server).activeLine();
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = undoLine(state, snapshot);
 		line.status = "UNDONE";
 		line.buildIndex = 0;
-		if (line.built != null) {
-			line.built.clear();
+		// Chunks frozen before a merge were not part of this job and are still standing; only the freshly
+		// laid part is gone, so the line falls back to its frozen chunks (empty when never merged). Once no
+		// built chunks remain the line counts as never built and its start/end can be edited in place again.
+		line.built = new ArrayList<>(line.frozen == null ? List.of() : line.frozen);
+		if (line.fresh != null) {
+			line.fresh.clear();
 		}
-		RailStore.save(server, TwinRail.state(server));
+		RailStore.save(server, state);
 		return Result.ok("已撤销：" + snapshot.line + "，恢复 " + restored + " 格原方块");
+	}
+
+	/** Finds the line a build backup belongs to (by code, then name); falls back to the active line. */
+	private static RailStore.LineData undoLine(RailStore.State state, Snapshot snapshot) {
+		if (snapshot.lineCode != null && !snapshot.lineCode.isEmpty()) {
+			for (RailStore.LineData line : state.lines) {
+				if (snapshot.lineCode.equals(line.code) && hasBuilt(line)) {
+					return line;
+				}
+			}
+		}
+		if (snapshot.line != null && !snapshot.line.isEmpty()) {
+			for (RailStore.LineData line : state.lines) {
+				if (snapshot.line.equals(line.displayName()) && hasBuilt(line)) {
+					return line;
+				}
+			}
+		}
+		if (snapshot.lineCode != null && !snapshot.lineCode.isEmpty()) {
+			for (RailStore.LineData line : state.lines) {
+				if (snapshot.lineCode.equals(line.code)) {
+					return line;
+				}
+			}
+		}
+		return state.activeLine();
 	}
 
 	// ---- Marker undo (separate from undoing a built line) ----
