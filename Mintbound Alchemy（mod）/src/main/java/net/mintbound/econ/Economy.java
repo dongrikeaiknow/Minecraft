@@ -423,7 +423,36 @@ public final class Economy {
 		for (Map.Entry<String, Integer> c : COINS.entrySet()) {
 			best.put(c.getKey(), c.getValue());
 		}
-		// 收集配方候选：结果物品 → [原料铢总和, 产量]
+		// 多轮扫描：上一轮推导出的派生物（木棍、箱子等）成为下一轮的可用原料，直到不再新增
+		int prevSize = -1;
+		int passes = 0;
+		for (int pass = 0; pass < 16 && best.size() != prevSize; pass++) {
+			prevSize = best.size();
+			passes = pass + 1;
+			fixedPoint(scanRecipes(server, best), best);
+		}
+		List<Entry> list = new ArrayList<>();
+		for (Map.Entry<String, Integer> e : best.entrySet()) {
+			int value = e.getValue();
+			if (value <= 0 || COINS.containsKey(e.getKey())) {
+				continue; // 货币不进入商品价目表
+			}
+			int buy = buyPrice(value);
+			int sell = sellPrice(value);
+			if (buy <= 0) {
+				continue;
+			}
+			list.add(new Entry(e.getKey(), value, buy, sell));
+		}
+		list.sort(Comparator.comparingInt(Entry::valueZhu).thenComparing(Entry::id));
+		priceZhu = best;
+		priceList = List.copyOf(list);
+		LOGGER.info("[mintbound] 定价完成：" + priceList.size() + " 种商品（只买不卖，" + passes + " 轮扫描），货币 "
+				+ COINS.size() + " 种平价；单位 1铢=1/64铜，买价×9/8、预留卖价×7/8，三位有效位量化");
+	}
+
+	/** 收集配方候选：结果物品 → [原料铢总和, 产量]。原料价格取当前 best，任一原料未定价则该配方本轮不可用。 */
+	private static Map<String, List<long[]>> scanRecipes(MinecraftServer server, Map<String, Integer> best) {
 		Map<String, List<long[]>> byResult = new HashMap<>();
 		for (RecipeHolder<?> holder : server.getRecipeManager().getRecipes()) {
 			Recipe<?> recipe = holder.value();
@@ -469,7 +498,11 @@ public final class Economy {
 			byResult.computeIfAbsent(idOf(result.getItem()), k -> new ArrayList<>())
 					.add(new long[] { sum, Math.max(1, result.getCount()) });
 		}
-		// 不动点迭代：每个物品取候选最小值，直到收敛
+		return byResult;
+	}
+
+	/** 不动点迭代：每个物品取候选最小值，直到收敛。 */
+	private static void fixedPoint(Map<String, List<long[]>> byResult, Map<String, Integer> best) {
 		for (int round = 0; round < 16; round++) {
 			boolean changed = false;
 			for (Map.Entry<String, List<long[]>> e : byResult.entrySet()) {
@@ -494,24 +527,6 @@ public final class Economy {
 				break;
 			}
 		}
-		List<Entry> list = new ArrayList<>();
-		for (Map.Entry<String, Integer> e : best.entrySet()) {
-			int value = e.getValue();
-			if (value <= 0 || COINS.containsKey(e.getKey())) {
-				continue; // 货币不进入商品价目表
-			}
-			int buy = buyPrice(value);
-			int sell = sellPrice(value);
-			if (buy <= 0) {
-				continue;
-			}
-			list.add(new Entry(e.getKey(), value, buy, sell));
-		}
-		list.sort(Comparator.comparingInt(Entry::valueZhu).thenComparing(Entry::id));
-		priceZhu = best;
-		priceList = List.copyOf(list);
-		LOGGER.info("[mintbound] 定价完成：" + priceList.size() + " 种商品（只买不卖），货币 "
-				+ COINS.size() + " 种平价；单位 1铢=1/64铜，买价×9/8、预留卖价×7/8，三位有效位量化");
 	}
 
 	private static ItemStack resultOf(Recipe<?> recipe) {
