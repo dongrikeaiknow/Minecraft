@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "P": "minecraft:paper",
+    "C": "minecraft:compass",
+    "M": "minecraft:map"
+  },
+  "pattern": [
+    " P ",
+    "CMC",
+    " P "
+  ],
+  "result": {
+    "id": "twinrail:overview_map"
+  }
+}

@@ -36,7 +36,8 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		int[] autoCx, int[] autoCz, int[] swResX, int[] swResZ, int[] swResSide, int[] alt1X, int[] alt1Z,
 		int[] alt2X, int[] alt2Z, int[] terrainCx, int[] terrainCz, int[] terrainIdx, int[] terrainPalette,
 		String[] lineNames, int[] otherIdx, int[] otherCornerCounts, int[] otherCornerX, int[] otherCornerZ,
-		String code, String formal, int[] junctionX, int[] junctionZ)
+		String code, String formal, int[] junctionX, int[] junctionZ, String styleBase, String styleFence,
+		String styleLamp, String stylePillar)
 		implements CustomPacketPayload {
 	public static final Type<MapStatePayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_state"));
@@ -126,6 +127,10 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		buf.writeUtf(nonNull(code));
 		buf.writeUtf(nonNull(formal));
 		writeDeltaPoints(buf, junctionX, junctionZ);
+		buf.writeUtf(nonNull(styleBase));
+		buf.writeUtf(nonNull(styleFence));
+		buf.writeUtf(nonNull(styleLamp));
+		buf.writeUtf(nonNull(stylePillar));
 	}
 
 	private static void writeCells(RegistryFriendlyByteBuf buf, int[] cx, int[] cz) {
@@ -285,12 +290,17 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 		String code = buf.readUtf();
 		String formal = buf.readUtf();
 		int[][] junctions = readDeltaPoints(buf);
+		String styleBase = buf.readUtf();
+		String styleFence = buf.readUtf();
+		String styleLamp = buf.readUtf();
+		String stylePillar = buf.readUtf();
 		return new MapStatePayload(name, dimension, status, summary, materials, message, messageOk, hasStart,
 				startCx, startCz, hasEnd, endCx, endCz, playerCx, playerCz, lineIndex, lineCount, hasCornerA, cornerACx,
 				cornerACz, corners[0], corners[1], forbidden[0], forbidden[1], built[0], built[1],
 				switchRuns[0], switchRuns[1], waypoints[0], waypoints[1], soft[0], soft[1], autoSoft[0], autoSoft[1],
 				swX, swZ, swSide, alt1[0], alt1[1], alt2[0], alt2[1], terrain[0], terrain[1], terrainIdx, palette,
-				lineNames, otherIdx, otherCounts, ocX, ocZ, code, formal, junctions[0], junctions[1]);
+				lineNames, otherIdx, otherCounts, ocX, ocZ, code, formal, junctions[0], junctions[1], styleBase,
+				styleFence, styleLamp, stylePillar);
 	}
 
 	private static String nonNull(String s) {
@@ -444,6 +454,7 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 				oZ.add(p.z);
 			}
 		}
+		RailStore.Style st = line.style == null ? new RailStore.Style() : line.style;
 		MapStatePayload payload = new MapStatePayload(line.displayName(), dimension, line.status, line.summary,
 				line.materials, message == null ? "" : message, ok, line.hasStart, scx, scz, line.hasEnd, ecx,
 				ecz, AStarPlanner.cell(player.getBlockX()), AStarPlanner.cell(player.getBlockZ()), state.active,
@@ -452,7 +463,8 @@ public record MapStatePayload(String name, String dimension, String status, Stri
 				auto[0], auto[1], resX, resZ, resSide, alt1[0], alt1[1], alt2[0], alt2[1],
 				tCx, tCz, tIdx, tPalette, lineNames, toArray(oIdx), toArray(oCounts), toArray(oX), toArray(oZ),
 				line.code == null ? "" : line.code, line.formalName == null ? "" : line.formalName,
-				toArray(juncX), toArray(juncZ));
+				toArray(juncX), toArray(juncZ), st.base == null ? "" : st.base, st.fence == null ? "" : st.fence,
+				st.lamp == null ? "" : st.lamp, st.pillar == null ? "" : st.pillar);
 		PacketDistributor.sendToPlayer(player, payload);
 	}
 

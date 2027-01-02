@@ -37,14 +37,29 @@ import net.twinrail.plan.Section;
 public final class Builder {
 	public static final int WRITE = Block.UPDATE_CLIENTS | Block.UPDATE_SKIP_ALL_SIDEEFFECTS;
 
+	private static BuildStyle STYLE = BuildStyle.DEFAULT;
+
 	private static final BlockState AIR = Blocks.AIR.defaultBlockState();
 	private static final BlockState BRICKS = Blocks.STONE_BRICKS.defaultBlockState();
 	private static final BlockState CRACKED = Blocks.CRACKED_STONE_BRICKS.defaultBlockState();
 	private static final BlockState MOSSY = Blocks.MOSSY_STONE_BRICKS.defaultBlockState();
-	private static final BlockState FENCE = Blocks.SPRUCE_FENCE.defaultBlockState();
 	private static final BlockState TORCH = Blocks.REDSTONE_TORCH.defaultBlockState();
 
 	private Builder() {
+	}
+
+	public static void setStyle(BuildStyle style) {
+		STYLE = style == null ? BuildStyle.DEFAULT : style;
+	}
+
+	/** Foundation block at this position: stone-brick variation by default, otherwise the configured block. */
+	private static BlockState baseAt(int x, int y, int z) {
+		return STYLE.baseStoneBricks ? brick(x, y, z) : STYLE.base;
+	}
+
+	/** Support pillar block at this position (bridges, hollow fills, sign pedestals). */
+	private static BlockState pillarAt(int x, int y, int z) {
+		return STYLE.pillarStoneBricks ? BRICKS : STYLE.pillar;
 	}
 
 	public interface Sink {
@@ -220,7 +235,7 @@ public final class Builder {
 			case FILL -> {
 				for (int y = b.groundY; y <= b.y - 1; y++) {
 					if (sink.inChunk(b.x, b.z)) {
-						sink.set(b.x, y, b.z, BRICKS);
+						sink.set(b.x, y, b.z, baseAt(b.x, y, b.z));
 					}
 				}
 				groundFloor(level, b, left, cx, cz, sink);
@@ -282,7 +297,7 @@ public final class Builder {
 			if (!sink.inChunk(x, z)) {
 				continue;
 			}
-			sink.set(x, b.y - 1, z, BRICKS);
+			sink.set(x, b.y - 1, z, baseAt(x, b.y - 1, z));
 			clearOnTop(level, sink, x, b.y - 1, z);
 			// Prop up a hollow under the track, at most 6 blocks.
 			for (int d = 2; d <= 7; d++) {
@@ -290,7 +305,7 @@ public final class Builder {
 				if (y <= level.getMinY() || solidSupport(level, x, y, z, sink)) {
 					break;
 				}
-				sink.set(x, y, z, BRICKS);
+				sink.set(x, y, z, pillarAt(x, y, z));
 			}
 		}
 	}
@@ -301,7 +316,7 @@ public final class Builder {
 			int x = b.x + left.getStepX() * lat;
 			int z = b.z + left.getStepZ() * lat;
 			if (sink.inChunk(x, z)) {
-				sink.set(x, b.y - 1, z, BRICKS);
+				sink.set(x, b.y - 1, z, baseAt(x, b.y - 1, z));
 				clearOnTop(level, sink, x, b.y - 1, z);
 			}
 		}
@@ -317,7 +332,7 @@ public final class Builder {
 			}
 			sink.set(x, b.y, z, fenceState(level, x, b.y, z));
 			if (Math.floorMod(x * 31 + z * 17 + b.y, 5) == 0 && sink.inChunk(x, z)) {
-				sink.set(x, b.y + 1, z, Blocks.COPPER_LANTERN.weathering().unaffected().defaultBlockState());
+				sink.set(x, b.y + 1, z, STYLE.lamp);
 			}
 		}
 		if (i % 9 == 0) {
@@ -326,7 +341,7 @@ public final class Builder {
 			if (bottom <= top) {
 				for (int y = top, n = 0; y >= bottom && n < 48; y--, n++) {
 					if (sink.inChunk(b.x, b.z)) {
-						sink.set(b.x, y, b.z, BRICKS);
+						sink.set(b.x, y, b.z, pillarAt(b.x, y, b.z));
 					}
 				}
 			}
@@ -338,8 +353,12 @@ public final class Builder {
 	 * A fence links to planned guardrail fences and to any existing neighbouring block vanilla would connect to.
 	 */
 	private static BlockState fenceState(ServerLevel level, int x, int y, int z) {
-		BlockState state = FENCE;
-		FenceBlock fence = (FenceBlock) FENCE.getBlock();
+		BlockState base = STYLE.fence;
+		if (!(base.getBlock() instanceof FenceBlock fenceBlock)) {
+			return base; // walls / bars / solid blocks: written as-is, no connection properties
+		}
+		BlockState state = base;
+		FenceBlock fence = fenceBlock;
 		for (Direction d : Direction.Plane.HORIZONTAL) {
 			int nx = x + d.getStepX();
 			int nz = z + d.getStepZ();
@@ -370,7 +389,7 @@ public final class Builder {
 			int x = b.x + left.getStepX() * lat;
 			int z = b.z + left.getStepZ() * lat;
 			if (sink.inChunk(x, z)) {
-				sink.set(x, b.y - 1, z, BRICKS);
+				sink.set(x, b.y - 1, z, baseAt(x, b.y - 1, z));
 			}
 		}
 		for (int lat : new int[] { -2, 2 }) {
@@ -378,7 +397,7 @@ public final class Builder {
 			int z = b.z + left.getStepZ() * lat;
 			for (int y = b.y; y <= b.y + 2; y++) {
 				if (sink.inChunk(x, z) && !reserved.contains(LinePlan.key(x, y, z))) {
-					sink.set(x, y, z, brick(x, y, z));
+					sink.set(x, y, z, baseAt(x, y, z));
 				}
 			}
 		}
@@ -387,7 +406,7 @@ public final class Builder {
 			int z = b.z + left.getStepZ() * lat;
 			int y = b.y + 3;
 			if (sink.inChunk(x, z) && !reserved.contains(LinePlan.key(x, y, z))) {
-				sink.set(x, y, z, brick(x, y, z));
+				sink.set(x, y, z, baseAt(x, y, z));
 			}
 		}
 	}
@@ -457,11 +476,11 @@ public final class Builder {
 		if (!sink.inChunk(x, z)) {
 			return;
 		}
-		sink.set(x, y - 1, z, BRICKS);
+		sink.set(x, y - 1, z, baseAt(x, y - 1, z));
 		sink.set(x, y - 2, z, TORCH);
 		BlockState below = level.getBlockState(new BlockPos(x, y - 3, z));
 		if (!below.isSolid() || !below.getFluidState().isEmpty()) {
-			sink.set(x, y - 3, z, BRICKS);
+			sink.set(x, y - 3, z, baseAt(x, y - 3, z));
 		}
 		for (Direction side : Direction.Plane.HORIZONTAL) {
 			int sx = x + side.getStepX();
@@ -471,7 +490,7 @@ public final class Builder {
 			}
 			BlockState beside = level.getBlockState(new BlockPos(sx, y - 2, sz));
 			if (!beside.is(Blocks.REDSTONE_TORCH) && (!beside.isSolid() || !beside.getFluidState().isEmpty())) {
-				sink.set(sx, y - 2, sz, BRICKS);
+				sink.set(sx, y - 2, sz, baseAt(sx, y - 2, sz));
 			}
 		}
 	}
@@ -611,7 +630,7 @@ public final class Builder {
 				if (solidSupport(level, x, yy, z, sink)) {
 					break;
 				}
-				sink.set(x, yy, z, BRICKS);
+				sink.set(x, yy, z, pillarAt(x, yy, z));
 			}
 			BlockState sign = Blocks.OAK_SIGN.defaultBlockState()
 					.setValue(BlockStateProperties.ROTATION_16, m[4]);

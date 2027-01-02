@@ -32,10 +32,14 @@ import net.twinrail.command.RailCommands;
 import net.twinrail.data.RailStore;
 import net.twinrail.data.TerrainStore;
 import net.twinrail.item.PlannerItem;
+import net.twinrail.item.RailOverviewMapItem;
 import net.twinrail.item.RailMapItem;
 import net.twinrail.network.LineRenamePayload;
 import net.twinrail.network.MapActionPayload;
+import net.twinrail.network.MapRectPayload;
 import net.twinrail.network.MapStatePayload;
+import net.twinrail.network.ProjectionPayload;
+import net.twinrail.network.StylePayload;
 import net.twinrail.service.RailActions;
 
 @Mod(TwinRail.MOD_ID)
@@ -47,6 +51,8 @@ public final class TwinRail {
 			() -> new Item.Properties().stacksTo(1));
 	public static final DeferredItem<RailMapItem> RAIL_MAP = ITEMS.registerItem("rail_map", RailMapItem::new,
 			() -> new Item.Properties().stacksTo(1));
+	public static final DeferredItem<RailOverviewMapItem> OVERVIEW_MAP = ITEMS.registerItem("overview_map",
+			RailOverviewMapItem::new, () -> new Item.Properties().stacksTo(1));
 	private static final ResourceKey<CreativeModeTab> TOOLS_TAB = ResourceKey.create(
 			net.minecraft.core.registries.Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("tools_and_utilities"));
 
@@ -58,6 +64,7 @@ public final class TwinRail {
 			if (event.getTabKey().equals(TOOLS_TAB)) {
 				event.accept(PLANNER);
 				event.accept(RAIL_MAP);
+				event.accept(OVERVIEW_MAP);
 			}
 		});
 		modBus.addListener(RegisterPayloadHandlersEvent.class, event -> {
@@ -65,6 +72,9 @@ public final class TwinRail {
 			registrar.playToServer(MapActionPayload.TYPE, MapActionPayload.CODEC, MapActionPayload::handle);
 			registrar.playToServer(LineRenamePayload.TYPE, LineRenamePayload.CODEC, LineRenamePayload::handle);
 			registrar.playToClient(MapStatePayload.TYPE, MapStatePayload.CODEC, MapStatePayload::handle);
+			registrar.playToServer(StylePayload.TYPE, StylePayload.CODEC, StylePayload::handle);
+			registrar.playToServer(MapRectPayload.TYPE, MapRectPayload.CODEC, MapRectPayload::handle);
+			registrar.playToClient(ProjectionPayload.TYPE, ProjectionPayload.CODEC, ProjectionPayload::handle);
 		});
 		IEventBus bus = NeoForge.EVENT_BUS;
 		bus.addListener(RegisterCommandsEvent.class, event -> RailCommands.register(event.getDispatcher()));

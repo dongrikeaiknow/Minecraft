@@ -47,6 +47,8 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	public static final int CLEAR_MATERIAL_BOX = 27;
 	/** Show the exact material list vs material boxes and backpack. */
 	public static final int MATERIAL_REPORT = 28;
+	/** Client asks for the block ghost positions of the route around the player (build projection). */
+	public static final int PROJECTION = 29;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -70,6 +72,11 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 			}
 			ServerLevel level = player.level();
 			MinecraftServer server = level.getServer();
+			if (payload.action == PROJECTION) {
+				net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
+						RailActions.project(level, player));
+				return;
+			}
 			RailActions.Result result;
 			switch (payload.action) {
 				case SET_START -> result = RailActions.setPos(server, level, true,

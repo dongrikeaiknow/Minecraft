@@ -12,20 +12,24 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.Direction;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.twinrail.TwinRail;
 import net.twinrail.build.BuildService;
+import net.twinrail.build.BuildStyle;
 import net.twinrail.build.MaterialAudit;
 import net.twinrail.build.Snapshot;
 import net.twinrail.data.RailStore;
+import net.twinrail.network.ProjectionPayload;
 import net.twinrail.plan.AStarPlanner;
 import net.twinrail.plan.Geometry;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.McTerrain;
 import net.twinrail.plan.Point;
+import net.twinrail.plan.Section;
 
 /** The planning and building operations behind the items, the map screen and the /rail commands. */
 public final class RailActions {
@@ -1664,7 +1668,8 @@ public final class RailActions {
 			return Result.fail("按当前地形重新计算线路失败");
 		}
 		List<int[]> chunks = MaterialAudit.chunksOf(plan);
-		Map<Item, Integer> need = MaterialAudit.count(level, plan, line.displayName(), switchList(line), chunks, 0);
+		Map<Item, Integer> need = MaterialAudit.count(level, plan, line.displayName(), switchList(line), chunks, 0,
+				line.style);
 		Map<Item, Integer> boxes = MaterialAudit.countBoxes(level, line.materialBoxes);
 		Map<Item, Integer> inventory = MaterialAudit.countInventory(player);
 		String report = MaterialAudit.reportText(need, boxes, inventory);
@@ -1672,6 +1677,179 @@ public final class RailActions {
 		String tail = missing.isEmpty() ? "。材料够了，可以开工" : "。还缺：" + missing;
 		return Result.ok(report + "；材料箱 " + (line.materialBoxes == null ? 0 : line.materialBoxes.size()) + " 个"
 				+ tail);
+	}
+
+	// ---- Build projection (client ghost blocks) ----
+
+	/**
+	 * Collects the planned track blocks (kind 0) and bridge guardrail fence cells (kind 1) within 48 blocks of the
+	 * player, capped, so the client can draw them as translucent ghost blocks without loading anything else.
+	 */
+	public static ProjectionPayload project(ServerLevel level, ServerPlayer player) {
+		String dim = level.dimension().identifier().toString();
+		RailStore.State state = TwinRail.state(level.getServer());
+		RailStore.LineData line = state.activeLine();
+		if (line.corners == null || line.corners.size() < 2
+				|| (!line.dimension.isEmpty() && !line.dimension.equals(dim))) {
+			return ProjectionPayload.empty(dim);
+		}
+		LinePlan plan;
+		try {
+			plan = LinePlan.compute(line.corners, new McTerrain(level));
+		} catch (RuntimeException e) {
+			plan = null;
+		}
+		if (plan == null) {
+			return ProjectionPayload.empty(dim);
+		}
+		int px = player.getBlockX();
+		int pz = player.getBlockZ();
+		int radius = 48;
+		int cap = 1800;
+		List<int[]> out = new ArrayList<>();
+		Set<Long> seen = new HashSet<>();
+		for (List<LinePlan.TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (LinePlan.TrackBlock b : track) {
+				if (withinRadius(b.x, b.z, px, pz, radius)) {
+					addProjection(out, seen, b.x, b.y, b.z, 0, cap);
+				}
+			}
+		}
+		for (List<LinePlan.TrackBlock> track : List.of(plan.forward, plan.reverse)) {
+			for (int i = 0; i < track.size(); i++) {
+				LinePlan.TrackBlock b = track.get(i);
+				if (b.section != Section.BRIDGE) {
+					continue;
+				}
+				Direction left = projectAlong(track, i).getCounterClockWise();
+				for (int lat : new int[] { -2, 2 }) {
+					int x = b.x + left.getStepX() * lat;
+					int z = b.z + left.getStepZ() * lat;
+					if (withinRadius(x, z, px, pz, radius)) {
+						addProjection(out, seen, x, b.y, z, 1, cap);
+					}
+				}
+			}
+		}
+		int n = out.size();
+		int[] x = new int[n];
+		int[] y = new int[n];
+		int[] z = new int[n];
+		int[] kind = new int[n];
+		for (int i = 0; i < n; i++) {
+			x[i] = out.get(i)[0];
+			y[i] = out.get(i)[1];
+			z[i] = out.get(i)[2];
+			kind[i] = out.get(i)[3];
+		}
+		return new ProjectionPayload(x, y, z, kind, dim);
+	}
+
+	private static boolean withinRadius(int x, int z, int px, int pz, int radius) {
+		long dx = x - px;
+		long dz = z - pz;
+		return dx * dx + dz * dz <= (long) radius * radius;
+	}
+
+	private static void addProjection(List<int[]> out, Set<Long> seen, int x, int y, int z, int kind, int cap) {
+		if (out.size() >= cap || !seen.add(LinePlan.key(x, y, z))) {
+			return;
+		}
+		out.add(new int[] { x, y, z, kind });
+	}
+
+	private static Direction projectAlong(List<LinePlan.TrackBlock> track, int i) {
+		LinePlan.TrackBlock cur = track.get(i);
+		LinePlan.TrackBlock other = i > 0 ? track.get(i - 1) : track.get(i + 1);
+		int dx = Integer.signum(cur.x - other.x);
+		int dz = Integer.signum(cur.z - other.z);
+		if (i == 0) {
+			LinePlan.TrackBlock next = track.get(1);
+			dx = Integer.signum(next.x - cur.x);
+			dz = Integer.signum(next.z - cur.z);
+		}
+		if (dx > 0) {
+			return Direction.EAST;
+		}
+		if (dx < 0) {
+			return Direction.WEST;
+		}
+		return dz > 0 ? Direction.SOUTH : Direction.NORTH;
+	}
+
+	// ---- Custom bridge components (v7) ----
+
+	/** Sets one component block (base / fence / lamp / pillar) of the active line; blank resets it to the default. */
+	public static Result setStyle(MinecraftServer server, String key, String rawId) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再改构件方块");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (line.style == null) {
+			line.style = new RailStore.Style();
+		}
+		String id = BuildStyle.normalizeId(rawId);
+		if (id == null) {
+			return Result.fail("不认识这个方块：" + rawId + "（要写方块 id，如 minecraft:stone_bricks）");
+		}
+		String label;
+		switch (key == null ? "" : key) {
+			case "base" -> {
+				line.style.base = id;
+				label = "轨下地基";
+			}
+			case "fence" -> {
+				line.style.fence = id;
+				label = "两侧护栏";
+			}
+			case "lamp" -> {
+				line.style.lamp = id;
+				label = "上方灯";
+			}
+			case "pillar" -> {
+				line.style.pillar = id;
+				label = "下方柱子";
+			}
+			default -> {
+				return Result.fail("构件名只能是 base / fence / lamp / pillar");
+			}
+		}
+		RailStore.save(server, state);
+		return Result.ok(label + (id.isEmpty() ? " 已恢复默认方块" : " 已改为 " + id));
+	}
+
+	/** Sets all four component blocks at once (from the map's style panel); invalid ids are rejected as a whole. */
+	public static Result setStyles(MinecraftServer server, String base, String fence, String lamp, String pillar) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再改构件方块");
+		}
+		String[] ids = new String[4];
+		String[] raws = { base, fence, lamp, pillar };
+		String[] labels = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
+		for (int i = 0; i < 4; i++) {
+			ids[i] = BuildStyle.normalizeId(raws[i]);
+			if (ids[i] == null) {
+				return Result.fail(labels[i] + " 的方块 id 不认识：" + raws[i]);
+			}
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (line.style == null) {
+			line.style = new RailStore.Style();
+		}
+		line.style.base = ids[0];
+		line.style.fence = ids[1];
+		line.style.lamp = ids[2];
+		line.style.pillar = ids[3];
+		RailStore.save(server, state);
+		return Result.ok("构件方块已保存：" + labels[0] + "=" + orDefault(ids[0]) + "，" + labels[1] + "="
+				+ orDefault(ids[1]) + "，" + labels[2] + "=" + orDefault(ids[2]) + "，" + labels[3] + "="
+				+ orDefault(ids[3]) + "；重新施工后生效");
+	}
+
+	private static String orDefault(String id) {
+		return id == null || id.isEmpty() ? "默认" : id;
 	}
 
 	// ---- Candidate routes (v4) ----

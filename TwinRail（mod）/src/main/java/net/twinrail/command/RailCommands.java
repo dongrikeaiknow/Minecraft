@@ -93,6 +93,17 @@ public final class RailCommands {
 						}))
 						.then(literal("clear").executes(context -> report(context.getSource(),
 								RailActions.clearMaterialBoxes(context.getSource().getServer())))))
+				.then(literal("style")
+						.then(literal("reset").executes(context -> report(context.getSource(),
+								RailActions.setStyles(context.getSource().getServer(), "", "", "", ""))))
+						.then(literal("base").then(argument("id", StringArgument.Greedy.INSTANCE.toBrigadier())
+								.executes(context -> style(context, "base", StringArgument.getString(context, "id")))))
+						.then(literal("fence").then(argument("id", StringArgument.Greedy.INSTANCE.toBrigadier())
+								.executes(context -> style(context, "fence", StringArgument.getString(context, "id")))))
+						.then(literal("lamp").then(argument("id", StringArgument.Greedy.INSTANCE.toBrigadier())
+								.executes(context -> style(context, "lamp", StringArgument.getString(context, "id")))))
+						.then(literal("pillar").then(argument("id", StringArgument.Greedy.INSTANCE.toBrigadier())
+								.executes(context -> style(context, "pillar", StringArgument.getString(context, "id"))))))
 				.then(literal("status").executes(context -> {
 					context.getSource().sendSuccess(() -> Component.literal(
 							RailActions.status(context.getSource().getServer())), false);
@@ -115,6 +126,10 @@ public final class RailCommands {
 		int z = IntegerArgument.getInteger(context, "z");
 		return report(context.getSource(), RailActions.setPos(context.getSource().getServer(),
 				context.getSource().getLevel(), start, x, z));
+	}
+
+	private static int style(CommandContext<CommandSourceStack> context, String key, String id) {
+		return report(context.getSource(), RailActions.setStyle(context.getSource().getServer(), key, id));
 	}
 
 	private static int report(CommandSourceStack source, RailActions.Result result) {

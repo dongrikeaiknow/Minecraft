@@ -51,6 +51,7 @@ public final class BuildService {
 		final RailStore.LineData line;
 		final LinePlan plan;
 		final Set<Long> railKeys;
+		final BuildStyle style;
 		/** Chunks ("cx,cz" packed) the line had already built before this job: our own blocks may be re-laid there. */
 		final Set<Long> owned = new HashSet<>();
 		final Snapshot snapshot = new Snapshot();
@@ -69,6 +70,7 @@ public final class BuildService {
 			this.line = line;
 			this.plan = plan;
 			this.railKeys = plan.railKeys();
+			this.style = BuildStyle.from(line.style);
 			if (line.built != null) {
 				for (String text : line.built) {
 					int comma = text.indexOf(',');
@@ -87,7 +89,8 @@ public final class BuildService {
 
 		/** True when the old block is this mod's own track structure inside a chunk the line already built. */
 		boolean owns(int x, int y, int z, BlockState old) {
-			return owned.contains(RailStore.cellKey(x >> 4, z >> 4)) && OWN_MATERIALS.contains(old.getBlock());
+			return owned.contains(RailStore.cellKey(x >> 4, z >> 4))
+					&& (OWN_MATERIALS.contains(old.getBlock()) || style.matchesBlock(old.getBlock()));
 		}
 	}
 
@@ -198,7 +201,7 @@ public final class BuildService {
 			line.materialBoxes = new ArrayList<>();
 		}
 		Map<Item, Integer> need = MaterialAudit.count(level, plan, line.displayName(), parseSwitches(line), chunks,
-				fromIndex);
+				fromIndex, line.style);
 		if (need.isEmpty()) {
 			return null;
 		}
@@ -220,7 +223,7 @@ public final class BuildService {
 		if (j.actor == null || j.actor.hasInfiniteMaterials()) {
 			return null;
 		}
-		Map<Item, Integer> need = MaterialAudit.countChunk(j.level, j.plan, cx, cz);
+		Map<Item, Integer> need = MaterialAudit.countChunk(j.level, j.plan, j.style, cx, cz);
 		if (need.isEmpty()) {
 			return null;
 		}
@@ -269,6 +272,7 @@ public final class BuildService {
 		line.status = "BUILDING";
 		RailStore.save(server, state);
 		Builder.setRailKeys(j.railKeys);
+		Builder.setStyle(j.style);
 		Builder.setupSwitches(j.plan, parseSwitches(line));
 		Builder.setupMilestones(j.plan, line.displayName());
 		Builder.setupFences(j.plan);

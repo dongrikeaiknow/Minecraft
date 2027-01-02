@@ -18,7 +18,9 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.twinrail.network.LineRenamePayload;
 import net.twinrail.network.MapActionPayload;
+import net.twinrail.network.MapRectPayload;
 import net.twinrail.network.MapStatePayload;
+import net.twinrail.network.StylePayload;
 import net.twinrail.plan.Geometry;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
@@ -39,7 +41,9 @@ public final class RailMapScreen extends Screen {
 	private static final int MODE_WAYPOINT = 5;
 	private static final int MODE_SOFT = 6;
 	private static final int MODE_SPLIT = 7;
-	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行/撤销", "道岔", "途经", "软避", "断线" };
+	private static final int MODE_RECT = 8;
+	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行/撤销", "道岔", "途经", "软避", "断线",
+			"框禁" };
 	private static final int ROW1_Y = 6;
 	private static final int ROW2_Y = 28;
 	private static final int ROW3_Y = 50;
@@ -96,6 +100,10 @@ public final class RailMapScreen extends Screen {
 	private double lastMouseX;
 	private double lastMouseY;
 	private long lastPaintCell = Long.MIN_VALUE;
+	/** "框禁" tool: the cell where the rectangle drag started, and whether a rectangle drag is in progress. */
+	private int rectStartCx;
+	private int rectStartCz;
+	private boolean rectSelecting;
 	private final Button[] modeButtons = new Button[MODE_LABELS.length];
 	private final List<Button> actionButtons = new ArrayList<>();
 	private final List<String> actionLabels = new ArrayList<>();
@@ -122,6 +130,15 @@ public final class RailMapScreen extends Screen {
 	private Button coordStart;
 	private Button coordEnd;
 	private Button coordCancel;
+	private boolean styleOpen;
+	private EditBox[] styleBoxes;
+	private Button styleConfirm;
+	private Button styleReset;
+	private Button styleCancel;
+	private int styleX;
+	private int styleY;
+	private int styleW;
+	private int styleH;
 
 	public RailMapScreen() {
 		super(Component.literal("TwinRail 规划图"));
@@ -138,10 +155,16 @@ public final class RailMapScreen extends Screen {
 		renameConfirm = null;
 		renameCancel = null;
 		coordOpen = false;
+		closeStylePanel(false);
 		coordBox = null;
 		coordStart = null;
 		coordEnd = null;
 		coordCancel = null;
+		styleOpen = false;
+		styleBoxes = null;
+		styleConfirm = null;
+		styleReset = null;
+		styleCancel = null;
 		modeButtons[0] = addButton("平移", MODE_PAN);
 		modeButtons[1] = addButton("起点", MODE_START);
 		modeButtons[2] = addButton("终点", MODE_END);
@@ -150,6 +173,7 @@ public final class RailMapScreen extends Screen {
 		modeButtons[5] = addButton("途经", MODE_WAYPOINT);
 		modeButtons[6] = addButton("软避", MODE_SOFT);
 		modeButtons[7] = addButton("断线", MODE_SPLIT);
+		modeButtons[8] = addButton("框禁", MODE_RECT);
 		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
@@ -211,9 +235,10 @@ public final class RailMapScreen extends Screen {
 
 	/** Second button row: plan, build, pause, undo and the clear helpers. */
 	private void layoutActionButtons() {
-		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "清空禁行", "清空起终点", "回到我", "刷新" };
+		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "清空禁行", "清空起终点", "回到我", "刷新",
+				"投影" };
 		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO,
-				MapActionPayload.CLEAR_FORBID, MapActionPayload.CLEAR_POS, -2, MapActionPayload.REFRESH };
+				MapActionPayload.CLEAR_FORBID, MapActionPayload.CLEAR_POS, -2, MapActionPayload.REFRESH, -5 };
 		int gap = 3;
 		int count = labels.length;
 		int bw = Math.min(90, (width - 16 - gap * (count - 1)) / count);
@@ -258,9 +283,9 @@ public final class RailMapScreen extends Screen {
 
 	/** Third button row: switch lines and open the directory (line list and the rarer helpers). */
 	private void layoutExtraButtons() {
-		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录" };
-		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4 };
-		int[] widths = { 96, 96, 60 };
+		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录", "总览图" };
+		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4, -6 };
+		int[] widths = { 96, 96, 60, 60 };
 		int gap = 4;
 		int maxX = width - 8;
 		int rowStart = 0;
@@ -300,6 +325,17 @@ public final class RailMapScreen extends Screen {
 		}
 		if (action == -3) {
 			openRename();
+			return;
+		}
+		if (action == -6) {
+			ClientHooks.openOverview();
+			return;
+		}
+		if (action == -5) {
+			ClientWorldOverlay.toggleProjection();
+			this.message = "施工投影：" + (ClientWorldOverlay.projectionOn() ? "开（只显示视距内的轨道与桥面护栏，P 键切换）"
+					: "关（P 键切换）");
+			this.messageOk = true;
 			return;
 		}
 		if (action == -4) {
@@ -381,7 +417,8 @@ public final class RailMapScreen extends Screen {
 		y += 20;
 		String[][] moreItems = { { "✏ 改名当前线路", "0", "0" }, { "⌨ 坐标设起终点", "1", "0" },
 				{ "把范围内水面标为软避让", "3", "0" }, { "清空途经点", "4", "0" }, { "清空软避让", "5", "0" },
-				{ "📋 材料清单（精确试算）", "12", "0" }, { "📦 登记起点 16 格内的箱子", "10", "0" } };
+				{ "📋 材料清单（精确试算）", "12", "0" }, { "📦 登记起点 16 格内的箱子", "10", "0" },
+				{ "🧱 构件方块（地基/护栏/灯/柱子）", "13", "0" } };
 		for (String[] item : moreItems) {
 			final int type = Integer.parseInt(item[1]);
 			final int arg = Integer.parseInt(item[2]);
@@ -459,6 +496,10 @@ public final class RailMapScreen extends Screen {
 			case 6 -> send(MapActionPayload.SELECT_ROUTE, arg, 0);
 			case 10 -> send(MapActionPayload.NEAR_MATERIAL_BOX, 0, 0);
 			case 12 -> send(MapActionPayload.MATERIAL_REPORT, 0, 0);
+			case 13 -> {
+				closeDirectory();
+				openStylePanel();
+			}
 			case 8 -> {
 				closeDirectory();
 				send(MapActionPayload.SELECT_LINE, arg, 0);
@@ -469,6 +510,78 @@ public final class RailMapScreen extends Screen {
 			}
 			default -> closeDirectory();
 		}
+	}
+
+	/** Opens the four-field panel for the customizable bridge components (foundation, fence, lamp, pillar). */
+	private void openStylePanel() {
+		closeStylePanel(false);
+		closeRename(false);
+		closeCoord(false);
+		styleOpen = true;
+		styleW = 380;
+		styleX = (width - styleW) / 2;
+		styleY = extraBottomY + 30;
+		styleH = 6 + 16 + 4 * 22 + 4 + 20 + 6;
+		String[] labels = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
+		String[] values = state == null ? new String[4]
+				: new String[] { state.styleBase(), state.styleFence(), state.styleLamp(), state.stylePillar() };
+		styleBoxes = new EditBox[4];
+		for (int i = 0; i < 4; i++) {
+			EditBox box = new EditBox(font, styleX + 84, styleY + 22 + i * 22, styleW - 96, 18,
+					Component.literal(labels[i]));
+			box.setMaxLength(120);
+			box.setHint(Component.literal("留空 = 默认方块，例 minecraft:stone_bricks"));
+			box.setValue(values[i] == null ? "" : values[i]);
+			addRenderableWidget(box);
+			styleBoxes[i] = box;
+		}
+		int by = styleY + 22 + 4 * 22 + 4;
+		styleConfirm = Button.builder(Component.literal("保存构件"), b -> saveStyle())
+				.bounds(styleX + 12, by, 110, 18).build();
+		addRenderableWidget(styleConfirm);
+		styleReset = Button.builder(Component.literal("恢复默认"), b -> {
+			for (EditBox eb : styleBoxes) {
+				if (eb != null) {
+					eb.setValue("");
+				}
+			}
+		}).bounds(styleX + 128, by, 90, 18).build();
+		addRenderableWidget(styleReset);
+		styleCancel = Button.builder(Component.literal("取消"), b -> closeStylePanel(false))
+				.bounds(styleX + 224, by, 70, 18).build();
+		addRenderableWidget(styleCancel);
+		setFocused(styleBoxes[0]);
+		styleBoxes[0].setFocused(true);
+	}
+
+	private void saveStyle() {
+		if (styleBoxes == null) {
+			return;
+		}
+		ClientPacketDistributor.sendToServer(new StylePayload(styleBoxes[0].getValue().trim(),
+				styleBoxes[1].getValue().trim(), styleBoxes[2].getValue().trim(), styleBoxes[3].getValue().trim()));
+		closeStylePanel(false);
+	}
+
+	private void closeStylePanel(boolean unused) {
+		styleOpen = false;
+		if (styleBoxes != null) {
+			for (EditBox eb : styleBoxes) {
+				if (eb != null) {
+					removeWidget(eb);
+				}
+			}
+		}
+		styleBoxes = null;
+		for (GuiEventListener w : new GuiEventListener[] { styleConfirm, styleReset, styleCancel }) {
+			if (w != null) {
+				removeWidget(w);
+			}
+		}
+		styleConfirm = null;
+		styleReset = null;
+		styleCancel = null;
+		setFocused(null);
 	}
 
 	private void closeDirectory() {
@@ -1018,9 +1131,27 @@ public final class RailMapScreen extends Screen {
 			frame(g, px0, py0, px1, py1, 0xFFFFE066);
 		}
 
-		// Hover cell highlight.
+		// "框禁" rectangle drag preview: translucent box from the start cell to the hovered cell.
 		int mx = g.mouseX();
 		int my = g.mouseY();
+		if (mode == MODE_RECT && rectSelecting && inViewport(mx, my)) {
+			int rcx = cellAtX(mx);
+			int rcz = cellAtZ(my);
+			int x0 = (int) Math.floor(ox + Math.min(rectStartCx, rcx) * zoom);
+			int z0 = (int) Math.floor(oy + Math.min(rectStartCz, rcz) * zoom);
+			int x1 = (int) Math.ceil(ox + (Math.max(rectStartCx, rcx) + 1) * zoom);
+			int z1 = (int) Math.ceil(oy + (Math.max(rectStartCz, rcz) + 1) * zoom);
+			int rx0 = Math.max(x0, l);
+			int rz0 = Math.max(z0, t);
+			int rx1 = Math.min(x1, r);
+			int rz1 = Math.min(z1, b);
+			if (rx1 > rx0 && rz1 > rz0) {
+				g.fill(rx0, rz0, rx1, rz1, 0x33FF7043);
+				frame(g, rx0, rz0, rx1, rz1, 0xFFFF7043);
+			}
+		}
+
+		// Hover cell highlight.
 		if (inViewport(mx, my)) {
 			int hx = cellAtX(mx);
 			int hz = cellAtZ(my);
@@ -1437,6 +1568,16 @@ public final class RailMapScreen extends Screen {
 				g.text(font, (String) t[0], panelX + 12, (int) t[1] + 5, 0xFFFFE066);
 			}
 		}
+		if (styleOpen) {
+			g.fill(styleX, styleY, styleX + styleW, styleY + styleH, 0xF0101820);
+			frame(g, styleX, styleY, styleX + styleW, styleY + styleH, 0xFF4A5A6A);
+			g.text(font, "构件方块：留空用默认；写方块 id（如 minecraft:stone_bricks），保存后重算材料", styleX + 10,
+					styleY + 5, 0xFFFFE066);
+			String[] labels = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
+			for (int i = 0; i < 4; i++) {
+				g.text(font, labels[i], styleX + 14, styleY + 27 + i * 22, 0xFFE6EDF3);
+			}
+		}
 		if (renameOpen) {
 			g.text(font, "输入正式编号（留空=只用默认编号）：回车确认，Esc 取消", (width - 330) / 2, extraBottomY + 8,
 					0xFFFFE066);
@@ -1502,9 +1643,9 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格（禁行/撤销：点空格标记禁行，点已标记格逐个撤销禁行或软避让；平移模式点线路=选中并改名；"
-					+ "断线模式点线路=断开并标联络线）；目录里有材料清单与材料箱登记；"
-					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=方案二/三 粉菱=联络线 其他线各自配色";
+			second = "左键按模式点格（禁行/撤销：点空格标记、点已标记格撤销；框禁：拖一个矩形一次圈一片；平移点线路=选中并改名；"
+					+ "断线点线路=断开并标联络线）；P 或“投影”按钮开关施工投影；目录里有材料清单与构件方块；"
+					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=方案二/三 粉菱=联络线";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -1517,7 +1658,7 @@ public final class RailMapScreen extends Screen {
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
-		if (renameOpen || directoryOpen || coordOpen) {
+		if (renameOpen || directoryOpen || coordOpen || styleOpen) {
 			return true;
 		}
 		double mx = event.x();
@@ -1556,6 +1697,16 @@ public final class RailMapScreen extends Screen {
 			if (mode == MODE_SPLIT) {
 				// Split the line under the click and mark a junction there.
 				send(MapActionPayload.SPLIT_LINE, cx, cz);
+				return true;
+			}
+			if (mode == MODE_RECT) {
+				rectStartCx = cx;
+				rectStartCz = cz;
+				rectSelecting = true;
+				dragging = true;
+				panning = false;
+				lastMouseX = mx;
+				lastMouseY = my;
 				return true;
 			}
 			paintCell(cx, cz);
@@ -1606,6 +1757,9 @@ public final class RailMapScreen extends Screen {
 			lastMouseY = my;
 			return true;
 		}
+		if (mode == MODE_RECT && rectSelecting) {
+			return true;
+		}
 		if (mode == MODE_FORBID && inViewport(mx, my)) {
 			int cx = cellAtX(mx);
 			int cz = cellAtZ(my);
@@ -1621,6 +1775,19 @@ public final class RailMapScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		if (rectSelecting) {
+			rectSelecting = false;
+			dragging = false;
+			double mx = event.x();
+			double my = event.y();
+			if (inViewport(mx, my)) {
+				int bx = cellAtX(mx);
+				int bz = cellAtZ(my);
+				ClientPacketDistributor.sendToServer(new MapRectPayload(MapRectPayload.FORBID, rectStartCx,
+						rectStartCz, bx, bz));
+			}
+			return true;
+		}
 		dragging = false;
 		panning = false;
 		return super.mouseReleased(event);
@@ -1651,6 +1818,21 @@ public final class RailMapScreen extends Screen {
 				return true;
 			}
 			return true; // swallow the rest while the panel is open
+		}
+		if (styleOpen) {
+			int key = event.key();
+			if (key == 256) { // Esc: cancel
+				closeStylePanel(false);
+				return true;
+			}
+			if (key == 257) { // Enter: save
+				saveStyle();
+				return true;
+			}
+			if (super.keyPressed(event)) {
+				return true;
+			}
+			return true;
 		}
 		if (coordOpen) {
 			int key = event.key();
@@ -1690,8 +1872,14 @@ public final class RailMapScreen extends Screen {
 			recenterOnPlayer();
 			return true;
 		}
-		if (key >= 49 && key <= 56) { // 1..8: switch mode
+		if (key >= 49 && key <= 57) { // 1..9: switch mode
 			setMode(key - 49);
+			return true;
+		}
+		if (key == 80) { // P: toggle the build projection
+			ClientWorldOverlay.toggleProjection();
+			this.message = "施工投影：" + (ClientWorldOverlay.projectionOn() ? "开" : "关");
+			this.messageOk = true;
 			return true;
 		}
 		if (key == 91) { // [ : previous line

@@ -24,6 +24,14 @@ public final class RailStore {
 	private RailStore() {
 	}
 
+	/** The four customizable components of a line: foundation, guardrail, lamp and support pillar block ids. */
+	public static final class Style {
+		public String base = "";
+		public String fence = "";
+		public String lamp = "";
+		public String pillar = "";
+	}
+
 	public static final class LineData {
 		/** Default code assigned by the mod (e.g. "1 号线"); reassigned only when pieces split/merge. */
 		public String code = "";
@@ -59,6 +67,8 @@ public final class RailStore {
 		public int buildIndex;
 		/** Registered material box positions ("x,y,z") in the line's dimension; used for survival material checks. */
 		public List<String> materialBoxes = new ArrayList<>();
+		/** Custom bridge component blocks (empty = built-in default). */
+		public Style style = new Style();
 		/** Chunk cells ("cx,cz") already constructed, shown on the map as the built line. */
 		public List<String> built = new ArrayList<>();
 
@@ -222,6 +232,21 @@ public final class RailStore {
 				}
 				if (line.materialBoxes == null) {
 					line.materialBoxes = new ArrayList<>();
+				}
+				if (line.style == null) {
+					line.style = new Style();
+				}
+				if (line.style.base == null) {
+					line.style.base = "";
+				}
+				if (line.style.fence == null) {
+					line.style.fence = "";
+				}
+				if (line.style.lamp == null) {
+					line.style.lamp = "";
+				}
+				if (line.style.pillar == null) {
+					line.style.pillar = "";
 				}
 				if (line.code == null) {
 					line.code = "";

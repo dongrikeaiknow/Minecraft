@@ -48,11 +48,12 @@ public final class MaterialAudit {
 	 * blocks that differ from what is already in the world. The world is only read, never modified.
 	 */
 	public static Map<Item, Integer> count(ServerLevel level, LinePlan plan, String lineName, List<int[]> switches,
-			List<int[]> chunks, int fromIndex) {
+			List<int[]> chunks, int fromIndex, net.twinrail.data.RailStore.Style style) {
 		Map<Item, Integer> need = new LinkedHashMap<>();
 		if (chunks.isEmpty() || fromIndex >= chunks.size()) {
 			return need;
 		}
+		Builder.setStyle(BuildStyle.from(style));
 		Builder.setRailKeys(plan.railKeys());
 		Builder.setupSwitches(plan, switches);
 		Builder.setupMilestones(plan, lineName);
@@ -74,8 +75,9 @@ public final class MaterialAudit {
 	 * Dry-runs one chunk right before it is built, using the builder setup already in place (the world already
 	 * contains the chunks built before it), and returns the blocks this chunk will place.
 	 */
-	public static Map<Item, Integer> countChunk(ServerLevel level, LinePlan plan, int cx, int cz) {
+	public static Map<Item, Integer> countChunk(ServerLevel level, LinePlan plan, BuildStyle style, int cx, int cz) {
 		Map<Long, BlockState> overlay = new HashMap<>();
+		Builder.setStyle(style);
 		try {
 			Builder.buildChunk(level, plan, plan.railKeys(), cx, cz, new CountingSink(cx, cz, overlay));
 		} catch (RuntimeException e) {
