@@ -8,11 +8,17 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.twinrail.TwinRail;
 import net.twinrail.build.BuildService;
+import net.twinrail.build.MaterialAudit;
 import net.twinrail.build.Snapshot;
 import net.twinrail.data.RailStore;
 import net.twinrail.plan.AStarPlanner;
@@ -292,7 +298,7 @@ public final class RailActions {
 		String replaceNote = oldCorners.size() >= 2 && !oldCorners.equals(corners)
 				? "；本线的旧路线已被新路线替换（想另起一条线保留旧线：先在目录点“＋ 新建线路”再规划，端点接上会自动合并）"
 				: "";
-		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
+		String alt = alternates.isEmpty() ? "" : "；备选方案 " + alternates.size() + " 条：方案二 / 方案三（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		String linkNote = refusedLink ? "；端点虽然接着别的线，但接上会折返重叠，所以保持为两条线" : "";
 		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
@@ -437,7 +443,7 @@ public final class RailActions {
 				others.add(member.displayName());
 			}
 		}
-		String alt = alternates.isEmpty() ? "" : "；备选路线 " + alternates.size() + " 条（目录里切换）";
+		String alt = alternates.isEmpty() ? "" : "；备选方案 " + alternates.size() + " 条：方案二 / 方案三（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		return Result.ok("接上了：与「" + String.join("」「", others) + "」首尾相连，已合成一条线「"
 				+ keeper.displayName() + "」。规划完成：" + keeper.summary + "（拐点 " + route.size() + " 个）" + alt
@@ -474,6 +480,7 @@ public final class RailActions {
 			addAllMissing(keeper.waypoints, member.waypoints);
 			addAllMissing(keeper.switches, member.switches);
 			addAllMissing(keeper.built, member.built);
+			addAllMissing(keeper.materialBoxes, member.materialBoxes);
 		}
 		keeper.corners = new ArrayList<>(route);
 		keeper.hasStart = true;
@@ -676,6 +683,7 @@ public final class RailActions {
 		back.forbidden = new ArrayList<>(target.forbidden);
 		back.soft = new ArrayList<>(target.soft);
 		back.built = new ArrayList<>(target.built);
+		back.materialBoxes = new ArrayList<>(target.materialBoxes);
 		back.waypoints = backWay;
 		back.switches = backSw;
 		back.alternates = new ArrayList<>();
@@ -688,6 +696,9 @@ public final class RailActions {
 		front.hasEnd = true;
 		front.waypoints = frontWay;
 		front.switches = frontSw;
+		if (front.materialBoxes == null) {
+			front.materialBoxes = new ArrayList<>();
+		}
 		front.alternates = new ArrayList<>();
 		front.autoSoftCache = null;
 		String status = "DONE".equals(target.status) ? "DONE" : "PLANNED";
@@ -944,6 +955,10 @@ public final class RailActions {
 	}
 
 	public static Result build(MinecraftServer server, ServerLevel level) {
+		return build(server, level, null);
+	}
+
+	public static Result build(MinecraftServer server, ServerLevel level, ServerPlayer actor) {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		if (BuildService.isRunning()) {
@@ -975,7 +990,7 @@ public final class RailActions {
 		if (plan == null) {
 			return Result.fail("按当前地形重新计算线路失败，请重新规划");
 		}
-		String error = BuildService.start(server, level, state, line, plan);
+		String error = BuildService.start(server, level, state, line, plan, actor);
 		if (error != null) {
 			return Result.fail(error);
 		}
@@ -985,6 +1000,10 @@ public final class RailActions {
 
 	/** Continues a build that was stopped midway, keeping the backup from the first part. */
 	public static Result resume(MinecraftServer server, ServerLevel level) {
+		return resume(server, level, null);
+	}
+
+	public static Result resume(MinecraftServer server, ServerLevel level, ServerPlayer actor) {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		if (BuildService.isRunning()) {
@@ -1005,7 +1024,7 @@ public final class RailActions {
 			return Result.fail("按当前地形重新计算线路失败，请重新规划");
 		}
 		int from = line.buildIndex;
-		String error = BuildService.resume(server, level, state, line, plan);
+		String error = BuildService.resume(server, level, state, line, plan, actor);
 		if (error != null) {
 			return Result.fail(error);
 		}
@@ -1120,25 +1139,33 @@ public final class RailActions {
 		}
 		line.dimension = dimension;
 		String text = RailStore.cellText(cx, cz);
-		boolean present = line.forbidden.remove(text);
-		boolean softRemoved = !present && line.soft.remove(text);
+		boolean present = line.forbidden.contains(text);
+		boolean softPresent = line.soft.contains(text);
 		String message;
 		if (forbid) {
-			if (!present) {
+			// 禁行/撤销 tool: clicking an empty cell forbids it, clicking a marked cell undoes that one mark.
+			if (present) {
+				line.forbidden.remove(text);
+				message = "已撤销禁行格子 (" + cx + ", " + cz + ")";
+			} else if (softPresent) {
+				line.soft.remove(text);
+				message = "已撤销软避让格子 (" + cx + ", " + cz + ")";
+			} else {
 				line.forbidden.add(text);
+				message = "已标记禁行格子 (" + cx + ", " + cz + ")";
 			}
-			message = "已标记禁行格子 (" + cx + ", " + cz + ")";
-		} else if (softRemoved) {
-			message = "已擦除软避让格子 (" + cx + ", " + cz + ")";
+		} else if (softPresent && !present) {
+			line.soft.remove(text);
+			message = "已撤销软避让格子 (" + cx + ", " + cz + ")";
+		} else if (present) {
+			line.forbidden.remove(text);
+			message = "已撤销禁行格子 (" + cx + ", " + cz + ")";
 		} else {
-			if (!present) {
-				return Result.ok("格子 (" + cx + ", " + cz + ") 本来就不是禁行区");
-			}
-			message = "已擦除禁行格子 (" + cx + ", " + cz + ")";
+			return Result.ok("格子 (" + cx + ", " + cz + ") 本来就不是禁行区");
 		}
 		afterForbiddenChange(line);
 		RailStore.save(server, state);
-		message += "；现有禁行 " + line.forbidden.size() + " 格" + replanHint(line);
+		message += "；现有禁行 " + line.forbidden.size() + " 格、软避让 " + line.soft.size() + " 格" + replanHint(line);
 		return Result.ok(message);
 	}
 
@@ -1516,40 +1543,171 @@ public final class RailActions {
 		return out;
 	}
 
+	// ---- Material boxes & audit (v6) ----
+
+	/** Human name of a plan index: 0 = 方案一, 1 = 方案二, ... */
+	public static String planName(int index) {
+		return "方案" + (char) ('一' + index);
+	}
+
+	/** Toggles one container (chest / barrel / shulker box) as a material source of the active line. */
+	public static Result toggleMaterialBox(MinecraftServer server, ServerLevel level, int x, int y, int z) {
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里登记材料箱");
+		}
+		BlockPos pos = new BlockPos(x, y, z);
+		if (!(level.getBlockEntity(pos) instanceof Container)) {
+			return Result.fail("(" + x + ", " + y + ", " + z + ") 不是箱子 / 木桶 / 潜影盒，不能登记为材料箱");
+		}
+		if (line.materialBoxes == null) {
+			line.materialBoxes = new ArrayList<>();
+		}
+		String text = MaterialAudit.posText(pos);
+		boolean removed = line.materialBoxes.remove(text);
+		if (!removed) {
+			line.materialBoxes.add(text);
+		}
+		if (line.dimension.isEmpty()) {
+			line.dimension = dimension;
+		}
+		RailStore.save(server, state);
+		return Result.ok((removed ? "已取消材料箱 " : "已登记材料箱 ") + "(" + x + ", " + y + ", " + z + ")；本线现有材料箱 "
+				+ line.materialBoxes.size() + " 个");
+	}
+
+	/** Registers every container within {@code radius} blocks (horizontal) of the line's start (or the player). */
+	public static Result addNearbyMaterialBoxes(MinecraftServer server, ServerLevel level, ServerPlayer player,
+			int radius) {
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里登记材料箱");
+		}
+		if (line.materialBoxes == null) {
+			line.materialBoxes = new ArrayList<>();
+		}
+		int centreX = line.hasStart ? line.startX : player.getBlockX();
+		int centreZ = line.hasStart ? line.startZ : player.getBlockZ();
+		int minCx = (centreX - radius) >> 4;
+		int maxCx = (centreX + radius) >> 4;
+		int minCz = (centreZ - radius) >> 4;
+		int maxCz = (centreZ + radius) >> 4;
+		int added = 0;
+		for (int cx = minCx; cx <= maxCx; cx++) {
+			for (int cz = minCz; cz <= maxCz; cz++) {
+				if (!level.hasChunk(cx, cz)) {
+					continue;
+				}
+				for (BlockEntity be : level.getChunk(cx, cz).getBlockEntities().values()) {
+					if (!(be instanceof Container)) {
+						continue;
+					}
+					BlockPos pos = be.getBlockPos();
+					long dx = pos.getX() - centreX;
+					long dz = pos.getZ() - centreZ;
+					if (dx * dx + dz * dz > (long) radius * radius) {
+						continue;
+					}
+					String text = MaterialAudit.posText(pos);
+					if (!line.materialBoxes.contains(text)) {
+						line.materialBoxes.add(text);
+						added++;
+					}
+				}
+			}
+		}
+		if (added > 0 && line.dimension.isEmpty()) {
+			line.dimension = dimension;
+		}
+		RailStore.save(server, state);
+		String where = line.hasStart ? "起点" : "你身边";
+		if (line.materialBoxes.isEmpty()) {
+			return Result.ok(where + " " + radius + " 格内没有找到未登记的箱子 / 木桶 / 潜影盒");
+		}
+		return Result.ok((added > 0 ? "已登记" + where + " " + radius + " 格内的 " + added + " 个容器"
+				: where + " " + radius + " 格内的容器都已经登记过了") + "；本线现有材料箱 " + line.materialBoxes.size() + " 个");
+	}
+
+	/** Clears all registered material boxes of the active line (only the registration, never the blocks). */
+	public static Result clearMaterialBoxes(MinecraftServer server) {
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		int count = line.materialBoxes == null ? 0 : line.materialBoxes.size();
+		if (line.materialBoxes == null) {
+			line.materialBoxes = new ArrayList<>();
+		}
+		line.materialBoxes.clear();
+		RailStore.save(server, state);
+		return Result.ok(count == 0 ? "本来就没有登记材料箱" : "已清除全部材料箱登记（" + count + " 个，箱子本身没动）");
+	}
+
+	/** Exact material list of the active line vs material boxes and the player's backpack. */
+	public static Result materialReport(MinecraftServer server, ServerLevel level, ServerPlayer player) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先等施工结束（或暂停）再看材料清单");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (line.corners == null || line.corners.size() < 2) {
+			return Result.fail("先规划一次线路，才有材料清单");
+		}
+		String dimension = level.dimension().identifier().toString();
+		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+			return Result.fail("这条线在另一个维度，请到那个维度里查看材料");
+		}
+		LinePlan plan = LinePlan.compute(line.corners, new McTerrain(level));
+		if (plan == null) {
+			return Result.fail("按当前地形重新计算线路失败");
+		}
+		List<int[]> chunks = MaterialAudit.chunksOf(plan);
+		Map<Item, Integer> need = MaterialAudit.count(level, plan, line.displayName(), switchList(line), chunks, 0);
+		Map<Item, Integer> boxes = MaterialAudit.countBoxes(level, line.materialBoxes);
+		Map<Item, Integer> inventory = MaterialAudit.countInventory(player);
+		String report = MaterialAudit.reportText(need, boxes, inventory);
+		String missing = MaterialAudit.missingText(need, boxes, inventory);
+		String tail = missing.isEmpty() ? "。材料够了，可以开工" : "。还缺：" + missing;
+		return Result.ok(report + "；材料箱 " + (line.materialBoxes == null ? 0 : line.materialBoxes.size()) + " 个"
+				+ tail);
+	}
+
 	// ---- Candidate routes (v4) ----
 
 	/** Makes candidate {@code idx} (0 = current, 1..n = alternates) the line's primary route. */
 	public static Result selectRoute(MinecraftServer server, ServerLevel level, int idx) {
 		if (BuildService.isRunning()) {
-			return Result.fail("正在施工中，先停止施工再切换备选路线");
+			return Result.fail("正在施工中，先停止施工再切换方案");
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		if ("IDLE".equals(line.status)) {
-			return Result.fail("起终点或禁行区改过了，先重新规划再选备选路线");
+			return Result.fail("起终点或禁行区改过了，先重新规划再选方案");
 		}
 		if (idx == 0) {
-			return Result.ok("当前显示的就是主路线（候选 1）");
+			return Result.ok("当前显示的就是方案一");
 		}
 		if (line.alternates == null || line.alternates.size() < idx) {
-			return Result.fail("没有候选 " + idx + "：先重新规划一次，会自动给出最多 2 条备选");
+			return Result.fail("没有" + planName(idx) + "：先重新规划一次，会给出更直 / 更短两条备选");
 		}
 		List<List<Point>> all = new ArrayList<>();
 		all.add(line.corners);
 		all.addAll(line.alternates);
-		if (idx > all.size()) {
-			return Result.fail("没有候选 " + idx + "（共 " + all.size() + " 条候选）");
+		if (idx >= all.size()) {
+			return Result.fail("没有" + planName(idx) + "（共 " + all.size() + " 个方案）");
 		}
-		List<Point> chosen = all.get(idx - 1);
+		List<Point> chosen = all.get(idx);
 		List<List<Point>> others = new ArrayList<>();
 		for (int i = 0; i < all.size(); i++) {
-			if (i != idx - 1) {
+			if (i != idx) {
 				others.add(all.get(i));
 			}
 		}
 		LinePlan plan = LinePlan.compute(chosen, new McTerrain(level));
 		if (plan == null) {
-			return Result.fail("候选路线纵断面计算失败，换一条试试");
+			return Result.fail("该方案纵断面计算失败，换一个方案试试");
 		}
 		int stale = pruneStaleSwitches(line, plan);
 		line.corners = new ArrayList<>(chosen);
@@ -1560,7 +1718,7 @@ public final class RailActions {
 		line.buildIndex = 0;
 		RailStore.save(server, state);
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
-		return Result.ok("已切换到候选 " + idx + " 为主路线：" + line.summary + staleNote);
+		return Result.ok("已切换到" + planName(idx) + "：" + line.summary + staleNote);
 	}
 
 	// ---- Multiple lines ----

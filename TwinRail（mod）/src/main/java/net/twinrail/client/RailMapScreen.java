@@ -22,6 +22,7 @@ import net.twinrail.network.MapStatePayload;
 import net.twinrail.plan.Geometry;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.Point;
+import net.twinrail.service.RailActions;
 
 /**
  * Full-screen planning map: 16x16 grid, pan and zoom, click to set start/end/forbidden cells, and buttons for
@@ -34,12 +35,11 @@ public final class RailMapScreen extends Screen {
 	private static final int MODE_START = 1;
 	private static final int MODE_END = 2;
 	private static final int MODE_FORBID = 3;
-	private static final int MODE_ERASE = 4;
-	private static final int MODE_SWITCH = 5;
-	private static final int MODE_WAYPOINT = 6;
-	private static final int MODE_SOFT = 7;
-	private static final int MODE_SPLIT = 8;
-	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行", "擦除", "道岔", "途经", "软避", "断线" };
+	private static final int MODE_SWITCH = 4;
+	private static final int MODE_WAYPOINT = 5;
+	private static final int MODE_SOFT = 6;
+	private static final int MODE_SPLIT = 7;
+	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行/撤销", "道岔", "途经", "软避", "断线" };
 	private static final int ROW1_Y = 6;
 	private static final int ROW2_Y = 28;
 	private static final int ROW3_Y = 50;
@@ -103,6 +103,8 @@ public final class RailMapScreen extends Screen {
 	private int armedAction = -1;
 	private Button armedButton;
 	private String armedOriginal;
+	/** Directory's "clear all material boxes" button waits for a second click. */
+	private Button armedBoxButton;
 	private boolean renameOpen;
 	private boolean directoryOpen;
 	private final List<Button> directoryButtons = new ArrayList<>();
@@ -143,12 +145,11 @@ public final class RailMapScreen extends Screen {
 		modeButtons[0] = addButton("平移", MODE_PAN);
 		modeButtons[1] = addButton("起点", MODE_START);
 		modeButtons[2] = addButton("终点", MODE_END);
-		modeButtons[3] = addButton("禁行", MODE_FORBID);
-		modeButtons[4] = addButton("擦除", MODE_ERASE);
-		modeButtons[5] = addButton("道岔", MODE_SWITCH);
-		modeButtons[6] = addButton("途经", MODE_WAYPOINT);
-		modeButtons[7] = addButton("软避", MODE_SOFT);
-		modeButtons[8] = addButton("断线", MODE_SPLIT);
+		modeButtons[3] = addButton("禁行/撤销", MODE_FORBID);
+		modeButtons[4] = addButton("道岔", MODE_SWITCH);
+		modeButtons[5] = addButton("途经", MODE_WAYPOINT);
+		modeButtons[6] = addButton("软避", MODE_SOFT);
+		modeButtons[7] = addButton("断线", MODE_SPLIT);
 		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
@@ -379,7 +380,8 @@ public final class RailMapScreen extends Screen {
 		addRenderableWidget(b5);
 		y += 20;
 		String[][] moreItems = { { "✏ 改名当前线路", "0", "0" }, { "⌨ 坐标设起终点", "1", "0" },
-				{ "把范围内水面标为软避让", "3", "0" }, { "清空途经点", "4", "0" }, { "清空软避让", "5", "0" } };
+				{ "把范围内水面标为软避让", "3", "0" }, { "清空途经点", "4", "0" }, { "清空软避让", "5", "0" },
+				{ "📋 材料清单（精确试算）", "12", "0" }, { "📦 登记起点 16 格内的箱子", "10", "0" } };
 		for (String[] item : moreItems) {
 			final int type = Integer.parseInt(item[1]);
 			final int arg = Integer.parseInt(item[2]);
@@ -389,12 +391,31 @@ public final class RailMapScreen extends Screen {
 			addRenderableWidget(b);
 			y += 20;
 		}
+		armedBoxButton = null;
+		Button clearBoxes = Button.builder(Component.literal("🗑 清除全部材料箱"), button -> {
+			if (armedBoxButton != button) {
+				if (armedBoxButton != null) {
+					armedBoxButton.setMessage(Component.literal("🗑 清除全部材料箱"));
+				}
+				armedBoxButton = button;
+				button.setMessage(Component.literal("再点确认清除全部材料箱!"));
+				this.message = "危险操作：再点一次才清除全部材料箱（只清登记，不动箱子）";
+				this.messageOk = true;
+				return;
+			}
+			armedBoxButton = null;
+			// keep the directory open so the refreshed state is visible
+			send(MapActionPayload.CLEAR_MATERIAL_BOX, 0, 0);
+		}).bounds(contentX, y, w, 18).build();
+		directoryButtons.add(clearBoxes);
+		addRenderableWidget(clearBoxes);
+		y += 20;
 		int candidates = state == null ? 0
 				: (state.alt1X().length > 0 ? 1 : 0) + (state.alt2X().length > 0 ? 1 : 0);
 		for (int i = 0; i <= candidates; i++) {
 			final int arg = i;
-			Button b = Button.builder(Component.literal(i == 0 ? "候选 1（当前主路线）" : "候选 " + (i + 1)),
-					button -> onDirectoryAction(6, arg)).bounds(contentX, y, w, 18).build();
+			Button b = Button.builder(Component.literal(i == 0 ? "方案一（当前主路线）"
+					: RailActions.planName(i)), button -> onDirectoryAction(6, arg)).bounds(contentX, y, w, 18).build();
 			directoryButtons.add(b);
 			addRenderableWidget(b);
 			y += 20;
@@ -436,6 +457,8 @@ public final class RailMapScreen extends Screen {
 			case 4 -> send(MapActionPayload.CLEAR_WAYPOINTS, 0, 0);
 			case 5 -> send(MapActionPayload.CLEAR_SOFT, 0, 0);
 			case 6 -> send(MapActionPayload.SELECT_ROUTE, arg, 0);
+			case 10 -> send(MapActionPayload.NEAR_MATERIAL_BOX, 0, 0);
+			case 12 -> send(MapActionPayload.MATERIAL_REPORT, 0, 0);
 			case 8 -> {
 				closeDirectory();
 				send(MapActionPayload.SELECT_LINE, arg, 0);
@@ -450,6 +473,7 @@ public final class RailMapScreen extends Screen {
 
 	private void closeDirectory() {
 		directoryOpen = false;
+		armedBoxButton = null;
 		for (Button b : directoryButtons) {
 			removeWidget(b);
 		}
@@ -1478,9 +1502,9 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格（平移模式点线路=选中并改名；断线模式点线路=从那里断开并标出联络线）；滚轮缩放；"
-					+ "◀▶/[ ] 切线路，目录里有线路列表；"
-					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=备选 粉菱=联络线 其他线各自配色";
+			second = "左键按模式点格（禁行/撤销：点空格标记禁行，点已标记格逐个撤销禁行或软避让；平移模式点线路=选中并改名；"
+					+ "断线模式点线路=断开并标联络线）；目录里有材料清单与材料箱登记；"
+					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=方案二/三 粉菱=联络线 其他线各自配色";
 			color = 0xFF8A9BAC;
 		}
 		g.text(font, second, 8, line2, color);
@@ -1557,7 +1581,6 @@ public final class RailMapScreen extends Screen {
 			case MODE_START -> send(MapActionPayload.SET_START, cx, cz);
 			case MODE_END -> send(MapActionPayload.SET_END, cx, cz);
 			case MODE_FORBID -> send(MapActionPayload.FORBID, cx, cz);
-			case MODE_ERASE -> send(MapActionPayload.ERASE, cx, cz);
 			case MODE_SWITCH -> send(MapActionPayload.TOGGLE_SWITCH, cx, cz);
 			case MODE_WAYPOINT -> send(MapActionPayload.TOGGLE_WAYPOINT, cx, cz);
 			case MODE_SOFT -> send(MapActionPayload.TOGGLE_SOFT, cx, cz);
@@ -1583,13 +1606,13 @@ public final class RailMapScreen extends Screen {
 			lastMouseY = my;
 			return true;
 		}
-		if ((mode == MODE_FORBID || mode == MODE_ERASE) && inViewport(mx, my)) {
+		if (mode == MODE_FORBID && inViewport(mx, my)) {
 			int cx = cellAtX(mx);
 			int cz = cellAtZ(my);
 			long key = cellKey(cx, cz);
 			if (key != lastPaintCell) {
 				lastPaintCell = key;
-				send(mode == MODE_FORBID ? MapActionPayload.FORBID : MapActionPayload.ERASE, cx, cz);
+				send(MapActionPayload.FORBID, cx, cz);
 			}
 			return true;
 		}
@@ -1667,7 +1690,7 @@ public final class RailMapScreen extends Screen {
 			recenterOnPlayer();
 			return true;
 		}
-		if (key >= 49 && key <= 57) { // 1..9: switch mode
+		if (key >= 49 && key <= 56) { // 1..8: switch mode
 			setMode(key - 49);
 			return true;
 		}

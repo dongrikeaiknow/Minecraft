@@ -3,6 +3,7 @@ package net.twinrail.build;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -54,6 +56,8 @@ public final class BuildService {
 		final Snapshot snapshot = new Snapshot();
 		final List<int[]> chunks = new ArrayList<>();
 		ServerBossEvent boss;
+		/** Player who ordered the build; null for console/creative. Used for taking materials chunk by chunk. */
+		ServerPlayer actor;
 		int index;
 		int changed;
 		int lastProgressTick;
@@ -117,6 +121,12 @@ public final class BuildService {
 	/** Starts building; returns null on success or a message explaining why it could not start. */
 	public static String start(MinecraftServer server, ServerLevel level, RailStore.State state,
 			RailStore.LineData line, LinePlan plan) {
+		return start(server, level, state, line, plan, null);
+	}
+
+	/** Starts building; a survival actor has to own the required materials (material boxes first, then backpack). */
+	public static String start(MinecraftServer server, ServerLevel level, RailStore.State state,
+			RailStore.LineData line, LinePlan plan, ServerPlayer actor) {
 		if (job != null) {
 			return "已经在施工了（/rail status 查看进度，/rail stop 停止）";
 		}
@@ -124,6 +134,11 @@ public final class BuildService {
 		if (!collectChunks(j)) {
 			return "线路上没有可放置的方块";
 		}
+		String materialError = checkMaterials(level, line, plan, j.chunks, 0, actor);
+		if (materialError != null) {
+			return materialError;
+		}
+		j.actor = actor;
 		j.snapshot.line = line.displayName();
 		j.snapshot.dimension = level.dimension().identifier().toString();
 		Snapshot.archiveExisting(server);
@@ -134,6 +149,11 @@ public final class BuildService {
 	/** Continues a stopped build from the last finished chunk, reusing the existing backup. */
 	public static String resume(MinecraftServer server, ServerLevel level, RailStore.State state,
 			RailStore.LineData line, LinePlan plan) {
+		return resume(server, level, state, line, plan, null);
+	}
+
+	public static String resume(MinecraftServer server, ServerLevel level, RailStore.State state,
+			RailStore.LineData line, LinePlan plan, ServerPlayer actor) {
 		if (job != null) {
 			return "已经在施工了（/rail status 查看进度，/rail stop 停止）";
 		}
@@ -153,10 +173,68 @@ public final class BuildService {
 			return "线路上没有可放置的方块";
 		}
 		int from = Math.max(0, Math.min(line.buildIndex, j.chunks.size()));
+		String materialError = checkMaterials(level, line, plan, j.chunks, from, actor);
+		if (materialError != null) {
+			return materialError;
+		}
+		j.actor = actor;
 		for (int i = 0; i < from; i++) {
 			recordBuilt(line, j.chunks.get(i));
 		}
 		return begin(server, level, state, line, j, from);
+	}
+
+	/**
+	 * Survival gate: counts the blocks still to be placed (dry-run from the given chunk index), compares them
+	 * with the registered material boxes plus the player's backpack, and takes the items when everything is there.
+	 * Creative players (or console actors) skip the check. Returns null when the build may start.
+	 */
+	private static String checkMaterials(ServerLevel level, RailStore.LineData line, LinePlan plan,
+			List<int[]> chunks, int fromIndex, ServerPlayer actor) {
+		if (actor == null || actor.hasInfiniteMaterials()) {
+			return null;
+		}
+		if (line.materialBoxes == null) {
+			line.materialBoxes = new ArrayList<>();
+		}
+		Map<Item, Integer> need = MaterialAudit.count(level, plan, line.displayName(), parseSwitches(line), chunks,
+				fromIndex);
+		if (need.isEmpty()) {
+			return null;
+		}
+		Map<Item, Integer> boxes = MaterialAudit.countBoxes(level, line.materialBoxes);
+		Map<Item, Integer> inventory = MaterialAudit.countInventory(actor);
+		String missing = MaterialAudit.missingText(need, boxes, inventory);
+		if (!missing.isEmpty()) {
+			return "材料不足，还没开工：" + missing + "。补齐到背包或材料箱后再试（已登记材料箱 "
+					+ line.materialBoxes.size() + " 个；/rail materials 可看完整清单）";
+		}
+		return null;
+	}
+
+	/**
+	 * Pays for one chunk right before building it: counts what this chunk will place (dry-run), checks it against
+	 * material boxes + the actor's backpack and takes the items. Returns an error message or null.
+	 */
+	private static String payForChunk(Job j, int cx, int cz) {
+		if (j.actor == null || j.actor.hasInfiniteMaterials()) {
+			return null;
+		}
+		Map<Item, Integer> need = MaterialAudit.countChunk(j.level, j.plan, cx, cz);
+		if (need.isEmpty()) {
+			return null;
+		}
+		if (j.line.materialBoxes == null) {
+			j.line.materialBoxes = new ArrayList<>();
+		}
+		Map<Item, Integer> boxes = MaterialAudit.countBoxes(j.level, j.line.materialBoxes);
+		Map<Item, Integer> inventory = MaterialAudit.countInventory(j.actor);
+		String missing = MaterialAudit.missingText(need, boxes, inventory);
+		if (!missing.isEmpty()) {
+			return missing;
+		}
+		MaterialAudit.take(j.level, j.actor, j.line.materialBoxes, need);
+		return null;
 	}
 
 	private static void recordBuilt(RailStore.LineData line, int[] chunk) {
@@ -275,6 +353,11 @@ public final class BuildService {
 			int cx = c[0];
 			int cz = c[1];
 			j.level.getChunk(cx, cz, ChunkStatus.FULL, true);
+			String shortage = payForChunk(j, cx, cz);
+			if (shortage != null) {
+				stop(server, "材料不足：" + shortage);
+				return;
+			}
 			try {
 				Builder.buildChunk(j.level, j.plan, j.railKeys, cx, cz, new Sink(j, cx, cz));
 			} catch (Protected p) {

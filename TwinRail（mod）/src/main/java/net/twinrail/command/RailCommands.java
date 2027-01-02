@@ -46,9 +46,11 @@ public final class RailCommands {
 				.then(literal("replan").executes(context -> report(context.getSource(),
 						RailActions.plan(context.getSource().getServer(), context.getSource().getLevel()))))
 				.then(literal("build").executes(context -> report(context.getSource(),
-						RailActions.build(context.getSource().getServer(), context.getSource().getLevel()))))
+						RailActions.build(context.getSource().getServer(), context.getSource().getLevel(),
+								context.getSource().getPlayer()))))
 				.then(literal("resume").executes(context -> report(context.getSource(),
-						RailActions.resume(context.getSource().getServer(), context.getSource().getLevel()))))
+						RailActions.resume(context.getSource().getServer(), context.getSource().getLevel(),
+								context.getSource().getPlayer()))))
 				.then(literal("stop").executes(context -> report(context.getSource(),
 						RailActions.stop(context.getSource().getServer()))))
 				.then(literal("forbid")
@@ -72,6 +74,25 @@ public final class RailCommands {
 										.executes(context -> report(context.getSource(),
 												RailActions.lineRename(context.getSource().getServer(),
 														StringArgument.getString(context, "name")))))))
+				.then(literal("materials").executes(context -> {
+					ServerPlayer player = context.getSource().getPlayer();
+					if (player == null) {
+						return report(context.getSource(), RailActions.Result.fail("这个命令要在游戏里由玩家执行"));
+					}
+					return report(context.getSource(), RailActions.materialReport(context.getSource().getServer(),
+							context.getSource().getLevel(), player));
+				}))
+				.then(literal("matbox")
+						.then(literal("near").executes(context -> {
+							ServerPlayer player = context.getSource().getPlayer();
+							if (player == null) {
+								return report(context.getSource(), RailActions.Result.fail("这个命令要在游戏里由玩家执行"));
+							}
+							return report(context.getSource(), RailActions.addNearbyMaterialBoxes(
+									context.getSource().getServer(), context.getSource().getLevel(), player, 16));
+						}))
+						.then(literal("clear").executes(context -> report(context.getSource(),
+								RailActions.clearMaterialBoxes(context.getSource().getServer())))))
 				.then(literal("status").executes(context -> {
 					context.getSource().sendSuccess(() -> Component.literal(
 							RailActions.status(context.getSource().getServer())), false);

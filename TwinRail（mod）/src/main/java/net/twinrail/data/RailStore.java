@@ -57,6 +57,8 @@ public final class RailStore {
 		public String materials = "";
 		/** Chunks already finished by the last build; used by resume after a stop. */
 		public int buildIndex;
+		/** Registered material box positions ("x,y,z") in the line's dimension; used for survival material checks. */
+		public List<String> materialBoxes = new ArrayList<>();
 		/** Chunk cells ("cx,cz") already constructed, shown on the map as the built line. */
 		public List<String> built = new ArrayList<>();
 
@@ -218,6 +220,9 @@ public final class RailStore {
 				if (line.built == null) {
 					line.built = new ArrayList<>();
 				}
+				if (line.materialBoxes == null) {
+					line.materialBoxes = new ArrayList<>();
+				}
 				if (line.code == null) {
 					line.code = "";
 				}
@@ -246,6 +251,7 @@ public final class RailStore {
 				dedupe(line.waypoints);
 				dedupe(line.switches);
 				dedupe(line.built);
+				dedupe(line.materialBoxes);
 			}
 			return state;
 		} catch (Exception e) {

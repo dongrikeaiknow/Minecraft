@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -37,13 +38,14 @@ public final class PlannerItem extends Item {
 			result = BuildService.isRunning() ? RailActions.stop(level.getServer())
 					: RailActions.clearPos(level.getServer());
 		} else {
-			result = act(level, context.getClickedPos());
+			result = act(level, context.getClickedPos(), player);
 		}
 		send(player, result);
 		return InteractionResult.SUCCESS;
 	}
 
-	private static RailActions.Result act(ServerLevel level, BlockPos pos) {
+	private static RailActions.Result act(ServerLevel level, BlockPos pos, Player actor) {
+		ServerPlayer serverActor = actor instanceof ServerPlayer sp ? sp : null;
 		MinecraftServer server = level.getServer();
 		RailStore.LineData line = TwinRail.state(server).activeLine();
 		if (BuildService.isRunning()) {
@@ -69,12 +71,12 @@ public final class PlannerItem extends Item {
 		}
 		switch (line.status) {
 			case "PLANNED", "UNDONE":
-				return RailActions.build(server, level);
+				return RailActions.build(server, level, serverActor);
 			case "DONE":
 				return new RailActions.Result(true,
 						"这条线已经铺完了。潜行+右键清空起终点重新标；潜行+左键可撤销刚才的施工");
 			case "STOPPED":
-				return RailActions.resume(server, level);
+				return RailActions.resume(server, level, serverActor);
 			case "BLOCKED":
 				return new RailActions.Result(true, "上次施工被玩家方块挡住了：移开后先潜行+左键撤销，再右键重新铺");
 			default:

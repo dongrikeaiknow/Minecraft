@@ -41,6 +41,12 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	public static final int SPLIT_LINE = 24;
 	/** Create a fresh blank line and make it active, so a new route does not replace the current one. */
 	public static final int NEW_LINE = 25;
+	/** Register containers within 16 blocks of the line start as material boxes. */
+	public static final int NEAR_MATERIAL_BOX = 26;
+	/** Clear all material box registrations of the active line. */
+	public static final int CLEAR_MATERIAL_BOX = 27;
+	/** Show the exact material list vs material boxes and backpack. */
+	public static final int MATERIAL_REPORT = 28;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -73,9 +79,9 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case FORBID -> result = RailActions.setForbidden(server, level, payload.cx, payload.cz, true);
 				case ERASE -> result = RailActions.setForbidden(server, level, payload.cx, payload.cz, false);
 				case PLAN -> result = RailActions.plan(server, level);
-				case BUILD -> result = RailActions.build(server, level);
+				case BUILD -> result = RailActions.build(server, level, player);
 				case PAUSE -> result = RailActions.stop(server);
-				case RESUME -> result = RailActions.resume(server, level);
+				case RESUME -> result = RailActions.resume(server, level, player);
 				case CLEAR_FORBID -> result = RailActions.clearForbidden(server);
 				case CLEAR_POS -> result = RailActions.clearPos(server);
 				case UNDO -> result = RailActions.undo(server, level);
@@ -94,6 +100,9 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case SELECT_LINE -> result = RailActions.selectLine(server, payload.cx);
 				case SPLIT_LINE -> result = RailActions.splitAt(server, level, payload.cx, payload.cz);
 				case NEW_LINE -> result = RailActions.lineNew(server, "");
+				case NEAR_MATERIAL_BOX -> result = RailActions.addNearbyMaterialBoxes(server, level, player, 16);
+				case CLEAR_MATERIAL_BOX -> result = RailActions.clearMaterialBoxes(server);
+				case MATERIAL_REPORT -> result = RailActions.materialReport(server, level, player);
 				default -> result = RailActions.Result.fail("未知操作");
 			}
 			MapStatePayload.send(player, result.message(), result.ok());
