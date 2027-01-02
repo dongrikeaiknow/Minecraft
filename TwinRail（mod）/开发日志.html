@@ -1,0 +1,2123 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="TwinRail 双线铁路模组开发日志：从 v0.1.0 到 v1.5.5 的版本时间线、工作记忆、构建交付流程与后续计划。">
+<title>TwinRail 开发日志 · v1.5.5</title>
+<script>
+(function(){try{var s=localStorage.getItem('cute-theme');document.documentElement.dataset.theme=s||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}})();
+</script>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --font-display:ui-rounded,"SF Pro Rounded","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --font-body:ui-rounded,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,"Cascadia Mono",Consolas,"PingFang SC",monospace;
+  --bg-1:#FFF9F5;--bg-2:#FDF2F7;--bg-3:#F1F7FF;
+  --card:#FFFFFF;--card-solid:#FFFFFF;--text:#4B3F47;--text-2:#8E7C86;
+  --line:#F3DCE4;--line-strong:#EBCBD8;
+  --pink:#FF9CB8;--blue:#9CCDFF;--mint:#A8E6C4;--yellow:#FFDCA8;--lilac:#B49BE8;
+  --accent:#FF8FB0;--accent-deep:#E96A92;--on-accent:#FFFFFF;
+  --chip-bg:#FFF1F6;--hover-wash:rgba(255,156,184,.12);--icon-bg:rgba(255,255,255,.78);
+  --nav-bg:rgba(255,250,252,.86);--nav-line:#F8E2EA;
+  --shadow:0 12px 30px rgba(255,168,192,.16);
+  --shadow-hover:0 18px 38px rgba(255,168,192,.24);
+  --radius-xl:34px;--radius-lg:26px;--radius-md:18px;
+  --marker:rgba(255,220,168,.68);--focus:#F07AA2;
+}
+html[data-theme="dark"]{
+  --bg-1:#231D28;--bg-2:#2B2230;--bg-3:#1F2733;
+  --card:#2E2634;--card-solid:#2E2634;--text:#F6EEF2;--text-2:#C2B2BF;
+  --line:#443547;--line-strong:#5A455B;
+  --pink:#FF9CB8;--blue:#9CCDFF;--mint:#A8E6C4;--yellow:#FFDCA8;--lilac:#C3ACF2;
+  --accent:#FF9CB8;--accent-deep:#FFB3C9;--on-accent:#2A1C24;
+  --chip-bg:#3A2E40;--hover-wash:rgba(255,156,184,.16);--icon-bg:rgba(46,38,52,.85);
+  --nav-bg:rgba(36,30,41,.88);--nav-line:#433546;
+  --shadow:0 14px 32px rgba(0,0,0,.28);
+  --shadow-hover:0 20px 42px rgba(0,0,0,.36);
+  --marker:rgba(255,220,168,.30);--focus:#FFB3C9;
+}
+html{scroll-behavior:smooth;scroll-padding-top:92px;-webkit-text-size-adjust:100%}
+body{
+  margin:0;min-height:100vh;position:relative;overflow-x:hidden;
+  font-family:var(--font-body);font-size:16px;line-height:1.68;color:var(--text);
+  background:var(--bg-1);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
+  background:
+    radial-gradient(620px 420px at 8% 6%,rgba(255,156,184,.34),transparent 62%),
+    radial-gradient(680px 460px at 92% 10%,rgba(156,205,255,.34),transparent 64%),
+    radial-gradient(720px 500px at 50% 100%,rgba(168,230,196,.26),transparent 62%),
+    linear-gradient(170deg,var(--bg-1),var(--bg-2) 50%,var(--bg-3));
+}
+body::after{
+  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+  background-image:radial-gradient(rgba(255,156,184,.35) 1.2px,transparent 1.2px);
+  background-size:28px 28px;
+  mask-image:linear-gradient(180deg,rgba(0,0,0,.55),transparent 42%);
+  -webkit-mask-image:linear-gradient(180deg,rgba(0,0,0,.55),transparent 42%);
+}
+::selection{background:var(--marker);color:var(--text)}
+a{color:inherit}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:8px}
+.sr-only{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip-link{position:fixed;left:16px;top:-100px;z-index:999;padding:12px 18px;border-radius:999px;background:var(--accent-deep);color:var(--on-accent);font-weight:800;text-decoration:none;transition:top .25s ease}
+.skip-link:focus{top:12px}
+.shell{width:min(1120px,calc(100% - 48px));margin-inline:auto}
+main{display:block}
+code{font-family:var(--font-mono);font-size:.86em;background:var(--chip-bg);border:1px solid var(--line);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+
+/* ---------- 顶栏 ---------- */
+.topbar{position:sticky;top:0;z-index:100;background:var(--nav-bg);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-bottom:1px solid var(--nav-line)}
+.nav-inner{width:min(1120px,calc(100% - 48px));margin:0 auto;min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.brand{display:inline-flex;align-items:center;gap:9px;min-height:44px;text-decoration:none;font-family:var(--font-display);font-size:19px;font-weight:900;color:var(--text);white-space:nowrap}
+.brand-mark{font-size:21px;line-height:1;display:inline-block;transform-origin:50% 85%}
+.brand:hover .brand-mark{animation:wiggle .45s ease}
+@keyframes wiggle{0%,100%{transform:rotate(0)}30%{transform:rotate(-10deg)}60%{transform:rotate(8deg)}}
+.nav-links{display:flex;align-items:center;gap:2px}
+.nav-link{min-height:44px;display:inline-flex;align-items:center;padding:0 13px;border-radius:999px;font-size:14px;font-weight:700;color:var(--text-2);text-decoration:none;transition:color .25s,background .25s,transform .25s cubic-bezier(.34,1.4,.64,1)}
+.nav-link:hover{color:var(--text);background:var(--hover-wash);transform:scale(1.05)}
+.nav-link[aria-current="true"]{color:var(--text);background:var(--hover-wash)}
+.nav-actions{display:flex;align-items:center;gap:4px;flex:none}
+.nav-actions .cpk-nav-feedback{height:40px;min-height:40px}
+.icon-btn{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;flex:none;border-radius:999px;border:1px solid var(--line);background:var(--icon-bg);color:var(--text);font-size:17px;line-height:1;cursor:pointer;transition:transform .25s cubic-bezier(.34,1.4,.64,1),background .25s}
+.icon-btn:hover{transform:scale(1.08) rotate(-6deg);background:var(--chip-bg)}
+.icon-btn:active{transform:scale(.92)}
+#burger{display:none}
+#mobileMenu{position:absolute;left:0;right:0;top:100%;padding:0 24px;max-height:0;opacity:0;overflow:hidden;visibility:hidden;pointer-events:none;transition:max-height .35s cubic-bezier(.34,1.4,.64,1),opacity .25s,visibility .25s,padding .25s}
+#mobileMenu.open{max-height:420px;opacity:1;visibility:visible;pointer-events:auto;padding-bottom:14px}
+.mobile-card{padding:10px 12px;background:var(--card-solid);border:1px solid var(--line);border-radius:var(--radius-md);box-shadow:var(--shadow);display:flex;flex-direction:column;gap:2px}
+.mobile-card .nav-link{justify-content:flex-start;border-radius:12px}
+@media(max-width:820px){.nav-links{display:none}#burger{display:inline-grid}}
+@media(min-width:821px){#mobileMenu{display:none}}
+
+/* ---------- 开场 ---------- */
+.hero{position:relative;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(300px,.88fr);align-items:center;gap:38px;padding:58px 0 34px;min-height:560px}
+.hero-copy{position:relative;z-index:2;min-width:0}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:4px 14px;border-radius:999px;background:var(--chip-bg);border:1px solid var(--line);color:var(--text-2);font-size:13px;font-weight:700;letter-spacing:.05em}
+.hero-title{font-family:var(--font-display);font-size:clamp(38px,5.4vw,68px);line-height:1.1;font-weight:900;letter-spacing:-.02em;margin:18px 0 0;color:var(--text);text-wrap:balance}
+.hl{position:relative;display:inline-block;padding:0 .08em;z-index:0;background:linear-gradient(180deg,transparent 56%,var(--marker) 56%,var(--marker) 93%,transparent 93%);border-radius:6px}
+.hero-deck{margin:18px 0 0;max-width:56ch;font-size:17px;color:var(--text-2);line-height:1.75}
+.hero-deck strong{color:var(--text);font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.chip{display:inline-flex;align-items:center;min-height:32px;padding:4px 13px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;font-weight:700;color:var(--text-2);box-shadow:0 4px 12px rgba(255,168,192,.08)}
+.hero-meta{margin:20px 0 0;font-size:13px;color:var(--text-2)}
+.hero-art{position:relative;display:grid;place-items:center;min-height:360px}
+.hero-orbit{position:absolute;inset:8% 2% auto 2%;height:78%;border:1.5px dashed var(--line-strong);border-radius:50%;transform:rotate(-10deg);pointer-events:none}
+.release-card{position:relative;z-index:2;width:min(100%,360px);padding:26px 26px 22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-xl);box-shadow:var(--shadow);transform:rotate(-1.2deg);transition:transform .35s cubic-bezier(.34,1.4,.64,1),box-shadow .35s}
+.release-card:hover{transform:rotate(0) translateY(-4px);box-shadow:var(--shadow-hover)}
+.rc-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--text-2)}
+.rc-stamp{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:linear-gradient(135deg,var(--pink),var(--lilac));color:#fff;font-size:12px;font-weight:900;letter-spacing:.06em;transform:rotate(3deg);box-shadow:0 6px 14px rgba(255,156,184,.35)}
+html[data-theme="dark"] .rc-stamp{color:#2A1C24}
+.rc-version{display:flex;align-items:baseline;gap:6px;margin-top:16px;font-family:var(--font-display);font-weight:900;color:var(--text);line-height:1}
+.rc-version span:first-child{font-size:20px;color:var(--text-2);font-weight:800}
+.rc-version .num{font-size:clamp(44px,5vw,58px);letter-spacing:-.03em}
+.rc-caption{margin:8px 0 0;font-size:14px;color:var(--text-2)}
+.rc-list{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:8px;border-top:1px dashed var(--line-strong);padding-top:14px}
+.rc-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--text-2)}
+.rc-list b{color:var(--text);font-weight:800;font-family:var(--font-mono);font-size:12.5px}
+.hero-tag{position:absolute;z-index:3;padding:8px 13px;border-radius:999px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);font-size:12.5px;font-weight:800;color:var(--text);white-space:nowrap;animation:floatTag 5.5s ease-in-out infinite}
+.hero-tag-a{left:12%;top:-14px}
+.hero-tag-b{right:4%;bottom:-18px;animation-delay:-2.6s}
+@keyframes floatTag{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+@media(max-width:900px){
+  .hero{grid-template-columns:1fr;min-height:0;padding-top:38px}
+  .hero-art{min-height:0;padding:26px 0 28px}
+  .hero-tag-a{left:0;top:0}
+  .hero-tag-b{right:0;bottom:0}
+}
+@media(max-width:480px){.hero-tag{display:none}}
+
+/* ---------- 区块通用 ---------- */
+section{padding:34px 0;scroll-margin-top:92px}
+.sec-head{max-width:68ch;margin-bottom:22px}
+.sec-kicker{display:inline-flex;align-items:center;gap:7px;margin:0 0 8px;font-size:12.5px;font-weight:800;letter-spacing:.1em;color:var(--accent-deep)}
+html[data-theme="dark"] .sec-kicker{color:var(--pink)}
+.sec-title{font-family:var(--font-display);font-size:clamp(26px,3.2vw,36px);line-height:1.22;font-weight:900;letter-spacing:-.01em;margin:0;color:var(--text)}
+.sec-desc{margin:10px 0 0;color:var(--text-2);font-size:15px}
+.reveal{opacity:1}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .hero-tag,.brand-mark{animation:none!important}
+}
+
+/* ---------- 概览数字 ---------- */
+.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.stat-card{padding:22px 22px 20px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow);transition:transform .3s cubic-bezier(.34,1.4,.64,1),box-shadow .3s}
+.stat-card:hover{transform:translateY(-4px);box-shadow:var(--shadow-hover)}
+.stat-icon{font-size:20px;line-height:1}
+.stat-num{display:flex;align-items:baseline;gap:5px;margin-top:10px;font-family:var(--font-display);font-weight:900;color:var(--text);line-height:1.05}
+.stat-num b{font-size:clamp(28px,3vw,36px);letter-spacing:-.02em}
+.stat-num em{font-style:normal;font-size:13px;font-weight:800;color:var(--text-2)}
+.stat-label{margin:6px 0 0;font-size:13.5px;color:var(--text-2)}
+@media(max-width:880px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.stat-grid{grid-template-columns:1fr}}
+
+/* ---------- 时间线 ---------- */
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.filter-chips{display:flex;flex-wrap:wrap;gap:8px}
+.filter-chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text-2);font-size:13.5px;font-weight:800;cursor:pointer;transition:transform .25s cubic-bezier(.34,1.4,.64,1),background .25s,color .25s,border-color .25s}
+.filter-chip:hover{transform:translateY(-2px);color:var(--text)}
+.filter-chip[aria-pressed="true"]{background:linear-gradient(135deg,var(--pink),var(--lilac));border-color:transparent;color:#fff;box-shadow:0 8px 18px rgba(255,156,184,.30)}
+html[data-theme="dark"] .filter-chip[aria-pressed="true"]{color:#2A1C24}
+.filter-chip small{font-size:11.5px;font-weight:800;opacity:.78}
+.search-box{position:relative;flex:1 1 220px;max-width:290px}
+.search-box input{width:100%;min-height:42px;padding:8px 16px 8px 38px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:14px;box-shadow:0 4px 14px rgba(255,168,192,.08)}
+.search-box input::placeholder{color:var(--text-2);opacity:.85}
+.search-box svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--text-2);pointer-events:none}
+.result-note{margin:0 0 14px;font-size:13px;color:var(--text-2)}
+.timeline{list-style:none;margin:0;padding:0;position:relative;display:grid;gap:16px}
+.timeline::before{content:"";position:absolute;left:15px;top:14px;bottom:14px;border-left:2px dashed var(--line-strong)}
+.tl-item{position:relative;padding-left:46px}
+.tl-dot{position:absolute;left:7px;top:24px;width:18px;height:18px;border-radius:50%;background:var(--card);border:3px solid var(--pink);box-shadow:0 0 0 4px var(--bg-2)}
+.tl-item[data-phase="map"] .tl-dot{border-color:var(--blue)}
+.tl-item[data-phase="route"] .tl-dot{border-color:var(--mint)}
+.tl-item[data-phase="merge"] .tl-dot{border-color:var(--lilac)}
+.tl-card{padding:20px 24px 18px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow);transition:transform .3s cubic-bezier(.34,1.4,.64,1),box-shadow .3s}
+.tl-card:hover{transform:translateY(-3px);box-shadow:var(--shadow-hover)}
+.tl-item.latest .tl-card{border-color:var(--pink);background:linear-gradient(160deg,var(--card) 60%,var(--chip-bg))}
+.tl-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tl-ver{display:inline-flex;align-items:center;padding:4px 11px;border-radius:999px;background:linear-gradient(135deg,var(--pink),var(--lilac));color:#fff;font-family:var(--font-mono);font-size:12.5px;font-weight:800;letter-spacing:.01em}
+html[data-theme="dark"] .tl-ver{color:#2A1C24}
+.tl-phase{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;background:var(--chip-bg);border:1px solid var(--line);font-size:12px;font-weight:800;color:var(--text-2)}
+.tl-date{margin-left:auto;font-size:12.5px;font-weight:700;color:var(--text-2);font-variant-numeric:tabular-nums}
+.tl-title{margin:10px 0 0;font-family:var(--font-display);font-size:18px;line-height:1.4;font-weight:800;color:var(--text)}
+.tl-points{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:7px}
+.tl-points li{position:relative;padding-left:16px;font-size:14.3px;line-height:1.7;color:var(--text-2)}
+.tl-points li::before{content:"";position:absolute;left:2px;top:.68em;width:6px;height:6px;border-radius:50%;background:var(--pink);opacity:.75}
+.tl-points li strong{color:var(--text);font-weight:800}
+.empty-state{display:none;padding:30px 24px;text-align:center;color:var(--text-2);background:var(--card);border:1px dashed var(--line-strong);border-radius:var(--radius-lg)}
+.empty-state.show{display:block}
+@media(max-width:640px){
+  .toolbar{align-items:stretch}
+  .search-box{max-width:none}
+  .tl-item{padding-left:34px}
+  .timeline::before{left:9px}
+  .tl-dot{left:1px;width:16px;height:16px}
+  .tl-card{padding:18px 18px 16px}
+  .tl-date{margin-left:0;width:100%}
+}
+
+/* ---------- 工作记忆 ---------- */
+.mem-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.mem-card{padding:24px 24px 22px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
+.mem-card h3{display:flex;align-items:center;gap:9px;margin:0 0 14px;font-family:var(--font-display);font-size:18px;font-weight:900;color:var(--text)}
+.mem-badge{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:12px;background:var(--chip-bg);border:1px solid var(--line);font-size:17px;flex:none}
+.mem-card h3 small{margin-left:auto;font-size:12px;font-weight:800;color:var(--text-2);letter-spacing:.04em}
+.kv{display:grid;gap:9px;margin:0}
+.kv div{display:grid;grid-template-columns:82px minmax(0,1fr);gap:10px;align-items:start;padding:8px 0;border-bottom:1px dashed var(--line)}
+.kv div:last-child{border-bottom:0;padding-bottom:0}
+.kv dt{font-size:12.5px;font-weight:800;color:var(--text-2);padding-top:2px}
+.kv dd{margin:0;font-size:13.5px;line-height:1.65;color:var(--text);overflow-wrap:anywhere}
+.steps{margin:0;padding:0;list-style:none;counter-reset:step;display:grid;gap:10px}
+.steps li{position:relative;padding-left:34px;font-size:13.8px;line-height:1.65;color:var(--text-2);counter-increment:step}
+.steps li::before{content:counter(step);position:absolute;left:0;top:2px;width:23px;height:23px;border-radius:50%;display:grid;place-items:center;background:var(--chip-bg);border:1px solid var(--line-strong);font-size:12px;font-weight:900;color:var(--accent-deep)}
+html[data-theme="dark"] .steps li::before{color:var(--pink)}
+.steps li strong{color:var(--text);font-weight:800}
+.plain-list{margin:0;padding:0;list-style:none;display:grid;gap:9px}
+.plain-list li{position:relative;padding-left:18px;font-size:13.8px;line-height:1.68;color:var(--text-2)}
+.plain-list li::before{content:"";position:absolute;left:1px;top:.66em;width:7px;height:7px;border-radius:2px;background:var(--blue);opacity:.85}
+.plain-list li strong{color:var(--text);font-weight:800}
+@media(max-width:860px){.mem-grid{grid-template-columns:1fr}}
+
+/* ---------- 接下来 ---------- */
+.next-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:18px}
+.next-card{padding:26px 26px 24px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow)}
+.next-card h3{display:flex;align-items:center;gap:9px;margin:0 0 6px;font-family:var(--font-display);font-size:19px;font-weight:900;color:var(--text)}
+.next-sub{margin:0 0 16px;font-size:13px;color:var(--text-2)}
+.parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;padding:0;list-style:none}
+.parts li{padding:12px 14px;border-radius:var(--radius-md);background:var(--chip-bg);border:1px solid var(--line)}
+.parts b{display:flex;align-items:center;gap:6px;font-size:13.5px;font-weight:900;color:var(--text)}
+.parts span{display:block;margin-top:3px;font-size:12.5px;color:var(--text-2);line-height:1.55}
+.note-box{margin-top:14px;padding:13px 16px;border-radius:var(--radius-md);border:1px dashed var(--line-strong);background:var(--chip-bg);font-size:13.2px;line-height:1.68;color:var(--text-2)}
+.note-box strong{color:var(--text)}
+.roadmap-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.roadmap-list li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px dashed var(--line);font-size:13.8px;line-height:1.65;color:var(--text-2)}
+.roadmap-list li:last-child{border-bottom:0;padding-bottom:0}
+.roadmap-list .tag{flex:none;margin-top:1px;padding:1px 8px;border-radius:999px;background:var(--chip-bg);border:1px solid var(--line);font-size:11.5px;font-weight:800;color:var(--text-2)}
+.roadmap-list li.now .tag{background:linear-gradient(135deg,var(--pink),var(--lilac));border-color:transparent;color:#fff}
+html[data-theme="dark"] .roadmap-list li.now .tag{color:#2A1C24}
+@media(max-width:860px){.next-grid{grid-template-columns:1fr}}
+@media(max-width:460px){.parts{grid-template-columns:1fr}}
+
+/* ---------- 页脚 ---------- */
+footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);color:var(--text-2);font-size:13px}
+.foot-inner{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center}
+.foot-inner p{margin:0}
+.foot-dots{letter-spacing:.35em;opacity:.7}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#top">跳到正文</a>
+
+<header class="topbar">
+  <div class="nav-inner">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true">🛤️</span><span>TwinRail 开发日志</span></a>
+    <nav class="nav-links" aria-label="主导航">
+      <a class="nav-link" href="#overview">概览</a>
+      <a class="nav-link" href="#timeline">版本时间线</a>
+      <a class="nav-link" href="#memory">工作记忆</a>
+      <a class="nav-link" href="#next">接下来</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="icon-btn" id="burger" type="button" aria-label="展开导航菜单" aria-expanded="false" aria-controls="mobileMenu">☰</button>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深色或浅色模式" title="切换深色或浅色模式">🌓</button>
+    </div>
+  </div>
+  <div id="mobileMenu">
+    <div class="mobile-card">
+      <a class="nav-link" href="#overview">概览</a>
+      <a class="nav-link" href="#timeline">版本时间线</a>
+      <a class="nav-link" href="#memory">工作记忆</a>
+      <a class="nav-link" href="#next">接下来</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="top" class="hero shell" aria-labelledby="heroTitle">
+    <div class="hero-copy">
+      <p class="eyebrow">TwinRail · 双线铁路 · 开发日志</p>
+      <h1 class="hero-title" id="heroTitle">从能通车，<br>到<span class="hl">会自己串线</span>。</h1>
+      <p class="hero-deck">这是 TwinRail 的版本时间线与工作记忆：<strong>记录每一次发版改了什么、为什么改、怎么构建交付</strong>，也记下踩过的坑和接下来想做的事。</p>
+      <div class="chips" aria-label="项目关键词">
+        <span class="chip">NeoForge 26.4</span>
+        <span class="chip">Minecraft 26.4</span>
+        <span class="chip">Java 25</span>
+        <span class="chip">分支 twinrail</span>
+      </div>
+      <p class="hero-meta">页面更新于 2027-01-02 · 记录从 2026-12-31 的 v0.1.0 到 2027-01-01 的 v1.5.5</p>
+    </div>
+    <div class="hero-art" aria-label="最新版本信息">
+      <div class="hero-orbit" aria-hidden="true"></div>
+      <article class="release-card">
+        <div class="rc-top"><span>LATEST · 最新版本</span><span class="rc-stamp">最新</span></div>
+        <div class="rc-version"><span>v</span><span class="num">1.5.5</span></div>
+        <p class="rc-caption">桥面护栏栅栏连接修复</p>
+        <ul class="rc-list">
+          <li><span>提交</span><b>bce4562</b></li>
+          <li><span>分支</span><b>twinrail</b></li>
+          <li><span>安装包</span><b>twinrail-1.5.5-neoforge-26.4.jar</b></li>
+          <li><span>离线自测</span><b>PlanSelfTest OK</b></li>
+        </ul>
+      </article>
+      <span class="hero-tag hero-tag-a">30 条版本记录</span>
+      <span class="hero-tag hero-tag-b">双线 · 石砖 · 高架</span>
+    </div>
+  </section>
+
+  <section id="overview" class="shell" aria-labelledby="overviewTitle">
+    <div class="sec-head">
+      <p class="sec-kicker">01 · 一眼看完</p>
+      <h2 class="sec-title" id="overviewTitle">两天不到，从命令跑通到 v1.5.5</h2>
+      <p class="sec-desc">模组只负责规划并铺设主干线双单向轨道；支线、枢纽、道岔接线、房屋接入与分类机电路全部留给玩家用原版红石自建。</p>
+    </div>
+    <div class="stat-grid">
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true">🧾</span>
+        <p class="stat-num"><b id="verCount">30</b><em>条</em></p>
+        <p class="stat-label">有记录的发版条目</p>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true">🚩</span>
+        <p class="stat-num"><b>v1.5.5</b></p>
+        <p class="stat-label">当前最新版本</p>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true">🌿</span>
+        <p class="stat-num"><b>twinrail</b></p>
+        <p class="stat-label">工作分支（独立工作树）</p>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true">🧱</span>
+        <p class="stat-num"><b>bce4562</b></p>
+        <p class="stat-label">最新提交（已推送远端）</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="timeline" class="shell" aria-labelledby="timelineTitle">
+    <div class="sec-head">
+      <p class="sec-kicker">02 · 版本时间线</p>
+      <h2 class="sec-title" id="timelineTitle">每个版本都在解决一个具体问题</h2>
+      <p class="sec-desc">按时间从新到旧排列。可以按阶段筛选，也可以直接搜版本号、关键词或文件名。</p>
+    </div>
+    <div class="toolbar">
+      <div class="filter-chips" role="group" aria-label="按阶段筛选版本" id="filterChips"></div>
+      <label class="search-box">
+        <span class="sr-only">搜索版本记录</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.4-3.4"></path></svg>
+        <input type="search" id="logSearch" placeholder="搜版本、关键词、文件名…" autocomplete="off">
+      </label>
+    </div>
+    <p class="result-note" id="resultNote" aria-live="polite"></p>
+    <ol class="timeline" id="timelineList"></ol>
+    <p class="empty-state" id="emptyState">没有找到匹配的版本记录，换个关键词或切回「全部」试试。</p>
+  </section>
+
+  <section id="memory" class="shell" aria-labelledby="memoryTitle">
+    <div class="sec-head">
+      <p class="sec-kicker">03 · 工作记忆</p>
+      <h2 class="sec-title" id="memoryTitle">我写下来、下次还会用到的那些事</h2>
+      <p class="sec-desc">项目坐标、构建交付流程、代码地图和踩过的坑——进度日志与工作日记太散，这里收成四张卡片。</p>
+    </div>
+    <div class="mem-grid">
+      <article class="mem-card">
+        <h3><span class="mem-badge" aria-hidden="true">📍</span>项目坐标<small>WORKTREE</small></h3>
+        <dl class="kv">
+          <div><dt>工作树根</dt><dd><code>D:\dsh-data\GitHub-Repositories\worktree\TwinRail（mod）</code></dd></div>
+          <div><dt>模组目录</dt><dd><code>TwinRail（mod）/</code>（工作树根目录下同名文件夹）</dd></div>
+          <div><dt>分支</dt><dd><code>twinrail</code>，已推送 <code>origin/twinrail</code>；当前 <code>bce4562</code>（v1.5.5）</dd></div>
+          <div><dt>进度档案</dt><dd><code>ROADMAP.md</code> 只保留在 TwinRail（mod）里；工作日记在 workbuddy 工作区</dd></div>
+          <div><dt>测试实例</dt><dd>PCL 26.4 实例的 <code>mods/</code>，只换 <code>twinrail-*.jar</code>，不碰 <code>mintbound-*.jar</code></dd></div>
+        </dl>
+      </article>
+      <article class="mem-card">
+        <h3><span class="mem-badge" aria-hidden="true">🔧</span>构建与交付<small>RITUAL</small></h3>
+        <ol class="steps">
+          <li><strong>编译</strong>：JDK 25 + 借用主仓库 <code>.tools/cp.txt</code>，输出到工作树 <code>.bt/classes</code>；不把测试类混进 jar。</li>
+          <li><strong>自测</strong>：编译 <code>src/test/java/net/twinrail/PlanSelfTest.java</code> 并运行，看到 <code>PlanSelfTest OK</code>。</li>
+          <li><strong>打包</strong>：<code>jar --create</code> 同时装 <code>.bt/classes</code> 与 <code>src/main/resources</code>（必须含 <code>assets/</code>、<code>data/</code>、<code>META-INF/</code>）。</li>
+          <li><strong>安装</strong>：新 jar 拷进实例 <code>mods/</code>，删掉上一版 twinrail，备份到 <code>.tools/dist/</code>。</li>
+          <li><strong>交付</strong>：改 <code>neoforge.mods.toml</code> 版本与 <code>ROADMAP.md</code>，在工作树里限定路径提交，<code>git push origin twinrail</code> 并确认远端一致。</li>
+        </ol>
+      </article>
+      <article class="mem-card">
+        <h3><span class="mem-badge" aria-hidden="true">🗂️</span>架构地图<small>CODE MAP</small></h3>
+        <ul class="plain-list">
+          <li><strong>plan</strong>：<code>LinePlan</code> 纵断面与双线、<code>AStarPlanner</code> 16 格网格 A*、<code>HeightPlanner</code> CLEARANCE=5、<code>Geometry</code> 偏移/拐点/折返检测。</li>
+          <li><strong>build</strong>：<code>Builder</code> 分遍施工（清障→基础→轨道/火把→里程牌）、<code>BuildService</code> 每 tick ≤2 区块 + Boss 条 + 续建、<code>Snapshot</code> 撤销。</li>
+          <li><strong>data</strong>：<code>RailStore</code> 读写 <code>state.json</code>（多线路、道岔、联络线、已建格）；<code>TerrainStore</code> 缓存底图 <code>terrain.json</code> 并后台扫 mca。</li>
+          <li><strong>network</strong>：<code>MapActionPayload</code> 操作、<code>MapStatePayload</code> 状态、<code>LineRenamePayload</code> 改正式编号；record 变更要同步 encode/decode/send。</li>
+          <li><strong>client</strong>：<code>RailMapScreen</code> 规划图（双线、标签、目录、过滤）；<code>ClientWorldOverlay</code> 世界内禁行红框。</li>
+          <li><strong>service / command</strong>：<code>RailActions</code> 统一动作逻辑；<code>RailCommands</code> 后备命令与物品共用它。</li>
+        </ul>
+      </article>
+      <article class="mem-card">
+        <h3><span class="mem-badge" aria-hidden="true">🪤</span>踩过的坑<small>LESSONS</small></h3>
+        <ul class="plain-list">
+          <li><strong>26.4 命令参数</strong>：不能用 brigadier 原生 <code>StringArgumentType</code>，用 <code>StringArgument.Greedy.INSTANCE.toBrigadier()</code>，否则进存档报「数据包中出现了错误」。</li>
+          <li><strong>26.4 鼠标编号</strong>：左/中/右是 1/2/3，不是 GLFW 的 0/1/2；用 <code>isLeftMouse()</code> 等判断。</li>
+          <li><strong>写入标志</strong>：<code>UPDATE_SKIP_ALL_SIDEEFFECTS</code> 含 <code>UPDATE_KNOWN_SHAPE</code>，栅栏等连接属性不会自动算，需要自己写入正确的 BlockState。</li>
+          <li><strong>区块 NBT</strong>：26.4 调色板带属性的条目是 <code>{id, properties}</code>，不是 <code>Name</code>；<code>TerrainStore</code> 解码按此处理。</li>
+          <li><strong>分支隔离</strong>：主工作区可能停在别的分支，TwinRail 提交一律在 twinrail 工作树里，限定 <code>TwinRail（mod）</code> 路径，别动 mintbound。</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section id="next" class="shell" aria-labelledby="nextTitle">
+    <div class="sec-head">
+      <p class="sec-kicker">04 · 接下来</p>
+      <h2 class="sec-title" id="nextTitle">等实测，也记下第五版的想法</h2>
+      <p class="sec-desc">第一至第四版已经全部完成；第五版「以后想做再做」，不催进度，想到哪儿记到哪儿。</p>
+    </div>
+    <div class="next-grid">
+      <article class="next-card">
+        <h3><span class="mem-badge" aria-hidden="true">🧩</span>四类构件，以后都能换成自定义方块</h3>
+        <p class="next-sub">用户 2027-01-01 提出：把桥面与高架拆成四个可替换部分。</p>
+        <ul class="parts">
+          <li><b>🧱 轨下地基</b><span>桥面、填方、地面底层——现在统一石砖。</span></li>
+          <li><b>🚧 两侧护栏</b><span>桥面两侧护栏——现在统一云杉栅栏。</span></li>
+          <li><b>💡 上方灯</b><span>护栏上的铜灯、桥/隧道红石火把——注意支撑依赖。</span></li>
+          <li><b>🏛️ 下方柱子</b><span>高架桥墩——可扩展为整个下部支撑（含填方、隧道衬砌）。</span></li>
+        </ul>
+        <div class="note-box"><strong>当时的补充意见：</strong>「柱子」改成「下部支撑」更灵活；灯与护栏有支撑依赖，换成非栅栏方块时灯需要自动找有支撑的位置。</div>
+      </article>
+      <article class="next-card">
+        <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
+        <p class="next-sub">来自 ROADMAP「第五版 · 以后想做再做」与当前进度。</p>
+        <ul class="roadmap-list">
+          <li class="now"><span class="tag">待实测</span><span>v1.5.5 桥面护栏：旧线路再点一次「开始施工」刷新栅栏连接状态。</span></li>
+          <li><span class="tag">想做</span><span>方块自定义配置（桥、隧道、护栏、灯、柱子等材质可换）。</span></li>
+          <li><span class="tag">想做</span><span>车站、乘降所模板（当前明确不做，留给以后）。</span></li>
+          <li><span class="tag">想做</span><span>地图墙 / 线路图物品。</span></li>
+          <li><span class="tag">想做</span><span>多人权限细化（仅 OP 可改规划和施工）、游戏内配置界面。</span></li>
+          <li><span class="tag">想做</span><span>世界生成时自动规划（不采用 Mixin 的版本）。</span></li>
+        </ul>
+        <div class="note-box"><strong>这份日志怎么更新：</strong>每次发版先记一笔 <code>ROADMAP.md</code> 和进度日志，再在页面底部 <code>&lt;script id="devlog-data"&gt;</code> 的 <code>entries</code> 顶部插一条（字段：<code>v / date / time / phase / title / points</code>），更新右下角档案里的版本与改版日志，最后用 HTML-template 的 <code>tools/fingerprint.py --write</code> 重算两枚指纹。</div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="shell foot-inner">
+    <p>来源：TwinRail 的 <code>ROADMAP.md</code>、进度日志与工作日记 · 整理于 2027-01-02</p>
+    <p class="foot-dots" aria-hidden="true">🛤️ · 🚧 · 🧱 · 🚂</p>
+  </div>
+</footer>
+
+<script id="devlog-data" type="application/json">
+{
+  "entries": [
+    {
+      "v": "1.5.5",
+      "date": "2027-01-01",
+      "time": "22:30",
+      "phase": "merge",
+      "title": "桥面护栏栅栏终于连起来了",
+      "points": [
+        "根因：Builder.WRITE 含 UPDATE_KNOWN_SHAPE，setBlock 不做邻接形状更新，云杉栅栏的 NORTH/EAST/SOUTH/WEST 连接属性一直是 false，护栏成了一根根立柱。",
+        "新增 setupFences(plan) 预收集正反两线桥面护栏格，fenceState() 按相邻计划护栏格与原版 FenceBlock.connectsTo 计算四个方向的连接属性。",
+        "已建好的旧桥面再点一次「开始施工」即可刷新；提交 bce4562。"
+      ]
+    },
+    {
+      "v": "1.5.4",
+      "date": "2027-01-01",
+      "time": "22:20",
+      "phase": "merge",
+      "title": "水面代价降到陆地约 3 倍，火把统一节奏并清掉旧外侧火把",
+      "points": [
+        "自动水面扫描不再并入软避让（原来每格再加 1500）；waterPenalty 改为 32/40/24，一格水 = 48 ≈ 陆地 16 的 3 倍，备选 3.5× / 2.5×，爬升惩罚不变。",
+        "新增 Pass 1.5 clearSideTorches 清掉紧挨轨道、非两轨中间列的红石火把；placeMedianTorch 按世界坐标 x%8 / z%8 统一两线相位。",
+        "提交 86989d2；旧线路需重新「开始施工」才会清理。"
+      ]
+    },
+    {
+      "v": "1.5.3",
+      "date": "2027-01-01",
+      "time": "21:53",
+      "phase": "merge",
+      "title": "红石火把只放在两条轨道中间",
+      "points": [
+        "根因：正线左侧是两线中间、反线左侧是外侧，反线每次都在外侧放成功。",
+        "placeSideTorch 要求候选格再往外一格必须是另一条线的轨道列（hasRailColumn），只留中间一列，否则跳过不退外侧；地面段仍是轨下暗藏火把。",
+        "提交 16fbe73。"
+      ]
+    },
+    {
+      "v": "1.5.2",
+      "date": "2027-01-01",
+      "time": "21:50",
+      "phase": "merge",
+      "title": "底图显示所有探索过的区域，最小缩放放到 1px/格",
+      "points": [
+        "新增 TerrainStore：按维度把 16×16 区块顶面地图色持久化到 terrain.json；ChunkEvent.Load 记录新探索区块，后台扫 r.X.Z.mca 补全旧区块（只读、不生成区块）。",
+        "MapStatePayload 改发全维度底图（上限 20000 格）；MIN_ZOOM 4→1，zoom<2 时网格步长 16 格。",
+        "提交 38ec381（当晚 21:52 补推成功）。"
+      ]
+    },
+    {
+      "v": "1.5.1",
+      "date": "2027-01-01",
+      "time": "21:30",
+      "phase": "merge",
+      "title": "地图双线分开画、目录加新建线路、防丢线",
+      "points": [
+        "drawRouteTracks 改为屏幕空间平行双线（正线右侧蓝、反线左侧青、已建绿），拐角用两段法线交点接合。",
+        "目录新增「＋ 新建线路」→ NEW_LINE=25；plan 替换旧路线时提醒可新建线路保留旧线。",
+        "MapStatePayload.send / RailMapScreen.applyState 加异常保护；RailStore.load 解析失败先备份 state.json.bad。提交 31cf214。"
+      ]
+    },
+    {
+      "v": "1.5.0",
+      "date": "2027-01-01",
+      "time": "21:20",
+      "phase": "merge",
+      "title": "修折返路线崩溃，地图显示线路名",
+      "points": [
+        "Geometry.offsetLeft 在折返点改正交桥接；新增 selfOverlaps 拦截折返/自交，规划与合并给出友好提示。",
+        "地图画线路名筹码（当前线蓝、其他线各自配色）；activeLine 自动补 nextCode、load 兜底空编号，markWaterSoft 去重。",
+        "提交 45cd1b7。"
+      ]
+    },
+    {
+      "v": "1.4.1",
+      "date": "2027-01-01",
+      "time": "21:12",
+      "phase": "merge",
+      "title": "合并方向不限，支持新线两端桥接两条线",
+      "points": [
+        "findEndLink 允许任一端点匹配；新增 concatRoutes 自动翻转其中一段保持路线连续。",
+        "新线两端分别接两条不同线时三线合并；两端共享同一条线保持独立不合并；联络线仍阻断。提交 653d52e。"
+      ]
+    },
+    {
+      "v": "1.4.0",
+      "date": "2027-01-01",
+      "time": "21:05",
+      "phase": "merge",
+      "title": "自动串联、默认/正式双编号与联络线断线",
+      "points": [
+        "LineData 增加 code 与 formalName，显示为「1 号线 · 京沪线」；旧存档 name 加载时迁移。",
+        "加载时 autoChain 自动串联同维线；第 9 个工具「断线」→ SPLIT_LINE 切成两段并写 junction 阻止再次合并，地图画粉色菱形。",
+        "提交 9da8dfc。"
+      ]
+    },
+    {
+      "v": "1.3.0",
+      "date": "2027-01-01",
+      "time": "20:56",
+      "phase": "merge",
+      "title": "线路接龙：第二条线起点落在第一条线尾就自动合并",
+      "points": [
+        "plan() 找到尾部等于新起点的线，joinRoute 拼接后用 mergeIntoParent 写回并删掉第二条线。",
+        "BuildService 用 Job.owned 允许覆盖自有区块里模组方块（石砖/轨道/火把/栅栏/告示牌/铜灯），玩家方块仍受保护。提交 6427574。"
+      ]
+    },
+    {
+      "v": "1.2.2",
+      "date": "2027-01-01",
+      "time": "20:48",
+      "phase": "route",
+      "title": "设起终点不再清线路，打包补上 data/",
+      "points": [
+        "setPos 保留 corners/summary/materials，只清 alternates；selectRoute 加 IDLE 保护。",
+        "打包把 data/（合成配方）一起打进 jar；剔除误混入的 PlanSelfTest.class。提交 498d73e。"
+      ]
+    },
+    {
+      "v": "1.2.1",
+      "date": "2027-01-01",
+      "time": "14:25",
+      "phase": "route",
+      "title": "清空保留线路、工具回到外层、二次确认",
+      "points": [
+        "清空起终点/禁行改为二次确认；8 个工具按钮放回外层第一行，动作按钮与目录在下面两行。",
+        "进存档报「数据包中出现了错误」：26.4 命令参数不能用 brigadier 原生 StringArgumentType，改用 StringArgument.Greedy.INSTANCE.toBrigadier()；并排查出 mintbound 的同类违规告知维护者。提交 ff6c42e。"
+      ]
+    },
+    {
+      "v": "1.2.0",
+      "date": "2027-01-01",
+      "time": "14:10",
+      "phase": "route",
+      "title": "连续轨道线、多线路显示、点线改名",
+      "points": [
+        "废弃逐格方块，drawTrackLine 连线绘制（正向蓝、反向青、已建绿）；其他线路 6 色循环显示。",
+        "平移模式左键点线命中：当前线直接改名，其他线先切换再改。提交 01c2b58。"
+      ]
+    },
+    {
+      "v": "1.1.1",
+      "date": "2027-01-01",
+      "time": "13:55",
+      "phase": "route",
+      "title": "全部工具收进目录，目录加入线路列表",
+      "points": [
+        "顶行 8 个模式按钮移入目录（4×2），数字键 1–8 保留快捷键；目录新增线路区，点哪条修哪条 → SELECT_LINE=23。",
+        "MapStatePayload 末尾追加 lineNames；发现 v1.1.0 提交误落 mintbound，改临时 worktree cherry-pick 到 twinrail，确立「只走 worktree + 限定路径」流程。提交 33d360c。"
+      ]
+    },
+    {
+      "v": "1.1.0",
+      "date": "2026-12-31",
+      "time": "13:40",
+      "phase": "route",
+      "title": "第四版收官：途经点、软避让、卫星底图、备选路线",
+      "points": [
+        "途经点（最多 16 个，分段 A*）、软避让黄格 +1500/步、水面自动建议（不入存档）、已生成区块 MapColor 卫星底图（≤12000 格）。",
+        "MapStatePayload 大扩容 + 7 个 map_action；AStarPlanner 加 Params 与软格重载；备选路线最多 2 条（更直 / 更短）。与 v1.0.0 同批交付，jar 为 1.1.0。"
+      ]
+    },
+    {
+      "v": "1.0.0",
+      "date": "2026-12-31",
+      "time": "13:40",
+      "phase": "map",
+      "title": "第三版收尾：道岔预留、500 格里程牌、坐标输入框",
+      "points": [
+        "地图「道岔」模式点格循环 右开口→左开口→取消，弯道拒绝；setupSwitches 铺普通轨 + 保留轨下火把、护栏开 2 格口、路堑/隧道开洞。",
+        "每 500 格右侧立橡木告示牌（黑字线路名 + 里程）；目录面板可输入坐标。"
+      ]
+    },
+    {
+      "v": "0.9.1",
+      "date": "2026-12-31",
+      "time": "12:10",
+      "phase": "map",
+      "title": "修「目录」点击报未知操作",
+      "points": [
+        "第二行按钮回调走 onAction(action) 分发，本地动作（-4）不再发给服务器。"
+      ]
+    },
+    {
+      "v": "0.9.0",
+      "date": "2026-12-31",
+      "time": "12:05",
+      "phase": "map",
+      "title": "第二行只留常用按钮，其余收进目录",
+      "points": [
+        "第二行改为 ◀ 上一条线 / 下一条线 ▶ / 目录；目录面板含改名当前线路、3×3 / 5×5 禁行。",
+        "面板打开时吞掉地图点击与按键；改名输入框与面板互斥打开。"
+      ]
+    },
+    {
+      "v": "0.8.1",
+      "date": "2026-12-31",
+      "time": "12:02",
+      "phase": "map",
+      "title": "窄窗口按钮被挤出屏幕 → 贪心换行兜底",
+      "points": [
+        "窗口逻辑宽约 430、按钮行宽 568，改名按钮出屏；layoutExtraButtons 改贪心换行，地图区顶部随行数下移。"
+      ]
+    },
+    {
+      "v": "0.8.0",
+      "date": "2026-12-31",
+      "time": "11:52",
+      "phase": "map",
+      "title": "改名输入框、可接岔段、方向箭头",
+      "points": [
+        "LineRenamePayload + EditBox 改名；switchRunBlocks(minRun=12) 找可接岔直线段，地图缩放≥6 用亮绿标出（上限 4000 格）。",
+        "正向线每 64 格画白色方向箭头。"
+      ]
+    },
+    {
+      "v": "0.7.0",
+      "date": "2026-12-31",
+      "time": "11:40",
+      "phase": "map",
+      "title": "Boss 条施工进度、3×3/5×5 禁行、打开地图自动框选",
+      "points": [
+        "ServerBossEvent 蓝条按区块推进度；第二行加线路切换与 3×3 / 5×5 禁行。",
+        "首次收到状态自动 frameRoute 居中；角 A 橙框预览矩形覆盖范围。"
+      ]
+    },
+    {
+      "v": "0.6.0",
+      "date": "2026-12-31",
+      "time": "11:30",
+      "phase": "map",
+      "title": "世界内禁行红线框 + 地图显示已建线路",
+      "points": [
+        "ClientWorldOverlay 用红色立柱线框画禁行格（只画相机周围 6 格内）；LineData.built 记录已完成区块，地图已建格绿色、悬停标 [已建]。"
+      ]
+    },
+    {
+      "v": "0.5.2",
+      "date": "2026-12-31",
+      "time": "11:18",
+      "phase": "map",
+      "title": "修规划图左键没反应",
+      "points": [
+        "26.4 鼠标按键编号是 1=左 / 2=中 / 3=右（不是 GLFW 0/1/2），改用 isLeftMouse() / isMiddleMouse() / isRightMouse()。"
+      ]
+    },
+    {
+      "v": "0.5.1",
+      "date": "2026-12-31",
+      "time": "11:09",
+      "phase": "map",
+      "title": "修进存档报数据包错误（第一次）",
+      "points": [
+        "/rail line new/rename 不再直接用 brigadier StringArgumentType.greedyString()，改用 net.minecraft.commands.arguments.StringArgument（后续在 v1.2.1 彻底修正为 Greedy.INSTANCE.toBrigadier()）。"
+      ]
+    },
+    {
+      "v": "0.5.0",
+      "date": "2026-12-31",
+      "time": "11:05",
+      "phase": "map",
+      "title": "双线规划图 RailMapScreen 上线",
+      "points": [
+        "新物品 rail_map（地图 + 4 纸合成）与全屏地图界面；map_action / map_state 网络包注册。",
+        "LineData 加 forbidden / materials / buildIndex；AStarPlanner 加禁行谓词；RailActions 做走廊校验、路线差异、材料估算；支持 resume 续建。自测新增 forbiddenDetour。"
+      ]
+    },
+    {
+      "v": "0.4.1",
+      "date": "2026-12-31",
+      "time": "10:53",
+      "phase": "start",
+      "title": "左右轨道高度对齐",
+      "points": [
+        "LinePlan 改为共用纵断面：以正向线为基准，反向线按空间最近正向块取高度；新增 pairedHeights 自测（L 形弯道 + 单侧高地逐块校验）。"
+      ]
+    },
+    {
+      "v": "0.4.0",
+      "date": "2026-12-31",
+      "time": "10:48",
+      "phase": "start",
+      "title": "起终点也上高架，护栏与火把按列避让",
+      "points": [
+        "起终点固定高架高度（地面/水面 + 5）；HeightPlanner 提高贴地、填方、路堑代价，自测平地与山水线全部为桥。",
+        "护栏与轨旁火把按列避让（railKey >>> 12），修弯道/坡道栅栏插到另一条线；放砖后 clearOnTop 清花/草/雪/树苗。"
+      ]
+    },
+    {
+      "v": "0.3.1",
+      "date": "2026-12-31",
+      "time": "",
+      "phase": "start",
+      "title": "全线统一石砖",
+      "points": [
+        "地面 3 格宽底层、填方、轨下支撑与红石火把暗腔外壳从圆石改回石砖，只保留 BRICKS 一种基础材质。"
+      ]
+    },
+    {
+      "v": "0.3.0",
+      "date": "2026-12-31",
+      "time": "10:37",
+      "phase": "start",
+      "title": "纵断面改为高架为主",
+      "points": [
+        "HeightPlanner 加 CLEARANCE=5，轨面高于地面 5 格最优；挖方代价调高、坡道代价降低。",
+        "平地 129 格自测：平 26、填 6、桥 97。"
+      ]
+    },
+    {
+      "v": "0.2.0",
+      "date": "2026-12-31",
+      "time": "10:23",
+      "phase": "start",
+      "title": "线路规划仪（twinrail:planner）",
+      "points": [
+        "右键＝设起点 → 设终点并自动规划 → 开始施工；潜行 + 右键停/清，潜行 + 左键撤销。",
+        "物品与命令共用 RailActions，坐标与状态逻辑不变。"
+      ]
+    },
+    {
+      "v": "0.1.0",
+      "date": "2026-12-31",
+      "time": "",
+      "phase": "start",
+      "title": "先能通车：命令、选线、铺轨、撤销",
+      "points": [
+        "/rail pos start|end|clear、plan、build、stop、status、undo 全套命令；A* 选线 + 双单向线 + 纵断面，三遍施工写入，逐方块快照撤销。",
+        "离线 PlanSelfTest 通过（平地、山地 + 水、坡道）。"
+      ]
+    }
+  ]
+}
+</script>
+
+<script>
+(function () {
+  'use strict';
+
+  var PHASES = {
+    all: { label: '全部', name: '全部阶段' },
+    start: { label: '起步', name: '起步 v0.1–v0.4' },
+    map: { label: '规划图', name: '规划图 v0.5–v1.0' },
+    route: { label: '第四版', name: '第四版 v1.1–v1.2' },
+    merge: { label: '串联与打磨', name: '串联与打磨 v1.3–v1.5' }
+  };
+
+  var data = { entries: [] };
+  try {
+    var raw = document.getElementById('devlog-data');
+    if (raw) data = JSON.parse(raw.textContent);
+  } catch (err) {
+    data = { entries: [] };
+  }
+  var entries = Array.isArray(data.entries) ? data.entries : [];
+
+  /* ---------- 主题 / 导航 ---------- */
+  var themeBtn = document.getElementById('themeBtn');
+  function setTheme(mode) {
+    document.documentElement.dataset.theme = mode;
+    try { localStorage.setItem('cute-theme', mode); } catch (err) {}
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function () {
+      setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    });
+  }
+
+  var burger = document.getElementById('burger');
+  var mobileMenu = document.getElementById('mobileMenu');
+  function setMenu(open) {
+    if (!burger || !mobileMenu) return;
+    mobileMenu.classList.toggle('open', open);
+    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+    burger.setAttribute('aria-label', open ? '收起导航菜单' : '展开导航菜单');
+    burger.textContent = open ? '✕' : '☰';
+  }
+  if (burger) {
+    burger.addEventListener('click', function () {
+      setMenu(!mobileMenu.classList.contains('open'));
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#mobileMenu a'), function (link) {
+    link.addEventListener('click', function () { setMenu(false); });
+  });
+
+  /* ---------- 渲染时间线 ---------- */
+  var listEl = document.getElementById('timelineList');
+  var noteEl = document.getElementById('resultNote');
+  var emptyEl = document.getElementById('emptyState');
+  var state = { phase: 'all', query: '' };
+
+  function el(tag, className, text) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function dateText(item) {
+    return item.time ? item.date + ' ' + item.time : item.date;
+  }
+
+  function timelineCard(item, latest) {
+    var li = el('li', 'tl-item' + (latest ? ' latest' : ''));
+    li.dataset.phase = item.phase || 'start';
+    li.appendChild(el('span', 'tl-dot'));
+
+    var card = el('article', 'tl-card');
+    var top = el('div', 'tl-top');
+    top.appendChild(el('span', 'tl-ver', 'v' + item.v));
+    var phase = PHASES[item.phase] || PHASES.start;
+    top.appendChild(el('span', 'tl-phase', phase.name));
+    top.appendChild(el('span', 'tl-date', dateText(item)));
+    card.appendChild(top);
+
+    card.appendChild(el('h3', 'tl-title', item.title || ''));
+    var points = Array.isArray(item.points) ? item.points : [];
+    if (points.length) {
+      var ul = el('ul', 'tl-points');
+      points.forEach(function (point) {
+        ul.appendChild(el('li', null, point));
+      });
+      card.appendChild(ul);
+    }
+    li.appendChild(card);
+    return li;
+  }
+
+  function matches(item) {
+    if (state.phase !== 'all' && item.phase !== state.phase) return false;
+    if (!state.query) return true;
+    var haystack = ['v' + item.v, item.date || '', item.time || '', item.title || '']
+      .concat(item.points || []).join(' ').toLowerCase();
+    return haystack.indexOf(state.query) !== -1;
+  }
+
+  function renderTimeline() {
+    if (!listEl) return;
+    var shown = entries.filter(matches);
+    listEl.textContent = '';
+    var frag = document.createDocumentFragment();
+    shown.forEach(function (item) {
+      frag.appendChild(timelineCard(item, item === entries[0]));
+    });
+    listEl.appendChild(frag);
+    if (emptyEl) emptyEl.classList.toggle('show', shown.length === 0);
+    if (noteEl) {
+      var label = PHASES[state.phase] ? PHASES[state.phase].name : '全部阶段';
+      var suffix = state.query ? '，关键词「' + state.query + '」' : '';
+      noteEl.textContent = '显示 ' + shown.length + ' / ' + entries.length + ' 条版本记录 · ' + label + suffix;
+    }
+  }
+
+  var chipsEl = document.getElementById('filterChips');
+  if (chipsEl) {
+    Object.keys(PHASES).forEach(function (key) {
+      var count = key === 'all'
+        ? entries.length
+        : entries.filter(function (item) { return item.phase === key; }).length;
+      var btn = el('button', 'filter-chip');
+      btn.type = 'button';
+      btn.dataset.phase = key;
+      btn.setAttribute('aria-pressed', key === 'all' ? 'true' : 'false');
+      btn.appendChild(document.createTextNode(PHASES[key].label));
+      btn.appendChild(el('small', null, String(count)));
+      btn.addEventListener('click', function () {
+        state.phase = key;
+        Array.prototype.forEach.call(chipsEl.children, function (child) {
+          child.setAttribute('aria-pressed', child === btn ? 'true' : 'false');
+        });
+        renderTimeline();
+      });
+      chipsEl.appendChild(btn);
+    });
+  }
+
+  var searchEl = document.getElementById('logSearch');
+  if (searchEl) {
+    searchEl.addEventListener('input', function () {
+      state.query = searchEl.value.trim().toLowerCase();
+      renderTimeline();
+    });
+  }
+
+  var countEl = document.getElementById('verCount');
+  if (countEl && entries.length) countEl.textContent = String(entries.length);
+  renderTimeline();
+
+  /* ---------- 当前导航 ---------- */
+  if ('IntersectionObserver' in window) {
+    var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav-links .nav-link'));
+    var sections = navLinks.map(function (link) {
+      return document.querySelector(link.getAttribute('href'));
+    }).filter(Boolean);
+    var navObserver = new IntersectionObserver(function (list) {
+      list.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        var id = '#' + entry.target.id;
+        navLinks.forEach(function (link) {
+          if (link.getAttribute('href') === id) link.setAttribute('aria-current', 'true');
+          else link.removeAttribute('aria-current');
+        });
+      });
+    }, { rootMargin: '-40% 0px -50% 0px' });
+    sections.forEach(function (node) { navObserver.observe(node); });
+  }
+})();
+</script>
+<!-- ============================================================
+     页面档案：元数据（cpk-meta）+ 工具包（cute-page-kit）
+     想改日志 / 版本号 / 仓库登记，只动这一块即可。
+     ============================================================ -->
+<script id="cpk-meta" type="application/json">
+{
+  "schema": 1,
+  "kind": "single",
+  "pageId": "twinrail:devlog",
+  "title": "TwinRail 开发日志 · v1.5.5",
+  "stem": "A",
+  "stemName": "奶油云朵",
+  "packages": [],
+  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.5.5 的版本时间线、工作记忆、构建交付流程与第五版设想。",
+  "version": "1.0",
+  "updated": "2027-01-02",
+  "sections": [
+    {
+      "id": "overview",
+      "name": "一眼看完"
+    },
+    {
+      "id": "timeline",
+      "name": "版本时间线"
+    },
+    {
+      "id": "memory",
+      "name": "工作记忆"
+    },
+    {
+      "id": "next",
+      "name": "接下来"
+    }
+  ],
+  "changelog": [
+    {
+      "version": "1.0",
+      "date": "2027-01-02",
+      "title": "v1.0 初版：整理 TwinRail 从 v0.1.0 到 v1.5.5 的开发日志与工作记忆",
+      "items": [
+        "按版本时间线收录 30 条记录，覆盖 v0.1.0 到 v1.5.5；支持按阶段筛选与关键词搜索。",
+        "新增工作记忆四张卡：项目坐标、构建与交付、架构地图、踩过的坑。",
+        "新增「接下来」：待实测 v1.5.5、四类构件自定义方块设想与第五版清单。",
+        "页面底部 devlog-data 数据块独立存放版本记录，方便后续每次发版只改一处。"
+      ]
+    }
+  ],
+  "file": {
+    "name": "开发日志.html",
+    "sha256": "ef247d33bd9cf4d4583de9d23d587dce0c7e1c330c960cc4735d9ddb90468277",
+    "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
+    "repo": "dongrikeaiknow/Minecraft",
+    "path": "TwinRail（mod）/开发日志.html",
+    "commit": "bce4562"
+  },
+  "page": {
+    "sha256": "1643440d00e7a909b88f1bead08184b00e6a6744fabb053d0a5b746a0ede6fcb"
+  },
+  "feedback": {
+    "repo": "dongrikeaiknow/Minecraft",
+    "fallbackRepo": "dongrikeaiknow/issues",
+    "shareRepos": [
+      "dongrikeaiknow/dongrikeaiknow.github.io"
+    ]
+  }
+}
+</script>
+<script id="cute-page-kit">
+/*!
+ * 可爱风页面 · 页面档案工具包 (cute-page-kit)
+ * 版本：1.3.0 ｜ 2026-12-23
+ *
+ * 一个纯前端、零依赖、零密钥的小组件：给任意单文件 HTML 加两样东西：
+ *   1) 顶栏的「反馈」按钮：直接打开反馈表单（自动整理定位信息 → 优先打开「本文件所属仓库」
+ *      的 GitHub 新建 Issue 页；没有专属仓库、或文件属于分享库时，统一去 dongrikeaiknow/issues）
+ *   2) 右下角的「页面档案」：改版日志 + 页面名片 + 文件指纹（含复制引用、查看本页已有反馈）
+ *
+ * 用法：
+ *   1. 页面里放一份 JSON 元数据块：script[type="application/json"][id="cpk-meta"]
+ *   2. 在 body 结束标签前内联本文件（保证单文件可运行）
+ *   3. 打开页面，顶栏出现「反馈」按钮，右下角出现「页面档案」按钮
+ *
+ * 设计约定：
+ *   - 不引任何外部资源；图标全是内联 SVG
+ *   - 颜色一律取宿主页面的 CSS 变量（--card / --text / --text-2 / --line / --pink …），
+ *     所以深浅色切换时自动跟随；组件不单独维护一套暗色皮肤
+ *   - 不覆盖宿主页面的 id / class；新增样式只用 cpk- 前缀（#cpk-root 内部 + 顶栏按钮）
+ *   - 纯函数（路由、Issue 文案、URL）在无 document 的环境下可通过 module.exports 单测
+ */
+(function () {
+  'use strict';
+
+  /* ============================================================
+   * 一、纯函数层（可单测）
+   * ============================================================ */
+
+  var DEFAULT_FALLBACK_REPO = 'dongrikeaiknow/issues';
+  var DEFAULT_SHARE_REPOS = ['dongrikeaiknow/dongrikeaiknow.github.io'];
+  var REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+  var ROUTE_REASON_TEXT = {
+    repo: '文件已登记专属仓库，反馈投到该仓库的 Issues',
+    'explicit-fallback': '文件指定使用统一反馈库',
+    none: '文件尚未登记专属仓库，按约定投到统一反馈库',
+    share: '文件属于分享库，按约定投到统一反馈库',
+    invalid: '登记的仓库名格式有误，按约定投到统一反馈库'
+  };
+
+  /**
+   * 决定一条反馈去哪里。
+   * 规则（优先级从高到低）：
+   *   1. feedback.repo（显式指定）→ file.repo（文件所属仓库）
+   *   2. 没登记 / 格式不对 / 等于统一反馈库 → 统一反馈库
+   *   3. 属于分享库（如 xxx.github.io）→ 统一反馈库（分享库只负责分享，不收意见）
+   *   4. 其余 → 该文件所属仓库
+   * @param {object} meta 页面 meta
+   * @returns {{repo:string, source:'file'|'fallback', reason:string}}
+   */
+  function resolveTarget(meta) {
+    meta = meta || {};
+    var fb = meta.feedback || {};
+    var file = meta.file || {};
+    var fallback = fb.fallbackRepo || DEFAULT_FALLBACK_REPO;
+    var share = Array.isArray(fb.shareRepos) && fb.shareRepos.length ? fb.shareRepos : DEFAULT_SHARE_REPOS;
+    var explicit = String(fb.repo || file.repo || '').trim();
+    if (!explicit) return { repo: fallback, source: 'fallback', reason: 'none' };
+    if (!REPO_RE.test(explicit)) return { repo: fallback, source: 'fallback', reason: 'invalid' };
+    if (explicit === fallback) return { repo: fallback, source: 'fallback', reason: 'explicit-fallback' };
+    if (share.indexOf(explicit) !== -1) return { repo: fallback, source: 'fallback', reason: 'share' };
+    return { repo: explicit, source: 'file', reason: 'repo' };
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+
+  /** 2026-12-23 20:05（UTC+08:00）——用本地时区，不依赖任何库 */
+  function formatWhen(when) {
+    var d = when instanceof Date ? when : new Date(when || Date.now());
+    if (isNaN(d.getTime())) return String(when || '');
+    var tzMin = -d.getTimezoneOffset();
+    var sign = tzMin >= 0 ? '+' : '-';
+    var abs = Math.abs(tzMin);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) +
+      ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) +
+      '（UTC' + sign + pad2(Math.floor(abs / 60)) + ':' + pad2(abs % 60) + '）';
+  }
+
+  /** Issue 标题：[反馈] 页面标题 · 反馈类型 */
+  function buildIssueTitle(meta, type) {
+    meta = meta || {};
+    var base = String(meta.title || (meta.file && meta.file.name) || '未命名页面').replace(/\s+/g, ' ').trim();
+    return ('[反馈] ' + base + ' · ' + type).slice(0, 150);
+  }
+
+  /**
+   * 把「用户写的话 + 这一页的定位信息」整理成一段 Markdown 正文。
+   * input: { type, section, text, url }
+   */
+  function composeIssue(meta, target, input, when) {
+    meta = meta || {};
+    input = input || {};
+    var f = meta.file || {};
+    var p = meta.page || {};
+    var pk = Array.isArray(meta.packages) && meta.packages.length ? meta.packages.join('、') : '不加包';
+    var lines = [];
+    lines.push('### 反馈内容', '', String(input.text || '').trim(), '', '### 定位信息', '');
+    lines.push('- 反馈类型：' + (input.type || '未选择'));
+    lines.push('- 反馈位置：' + (input.section || '整个页面'));
+    lines.push('- 文件：' + (f.name || '（未填写）') + (f.location ? '（' + f.location + '）' : ''));
+    if (meta.issueId) lines.push('- 所属期：' + meta.issueId);
+    lines.push('- 页面：' + (meta.title || '（未命名）'));
+    lines.push('- 页面 ID：`' + (meta.pageId || '（未填写）') + '`');
+    lines.push('- 版本：v' + (meta.version || '1.0') + (meta.updated ? '（' + meta.updated + ' 更新）' : ''));
+    if (meta.kind === 'collection') lines.push('- 页面类型：全样本册外壳（内含 12 个样张）');
+    else if (meta.kind === 'page') {
+      lines.push('- 页面类型：独立页面 · 风格：' + (meta.stemName || '未标注') +
+        (Array.isArray(meta.packages) && meta.packages.length ? ' / 包：' + pk : ''));
+    } else lines.push('- 主干 / 包：' + (meta.stemName || '未标注') + ' / ' + pk);
+    lines.push('- 所属仓库：' + (f.repo ? '`' + f.repo + '`' : '未登记'));
+    if (f.path) lines.push('- 文件在仓库中的位置：`' + f.path + '`');
+    if (f.commit) lines.push('- Commit SHA：`' + f.commit + '`');
+    if (f.sha256) lines.push('- 原文件 SHA-256：`' + f.sha256 + '`');
+    if (p.sha256) lines.push('- 页面片段 SHA-256：`' + p.sha256 + '`');
+    lines.push('- 反馈去向：`' + (target && target.repo ? target.repo : '未确定') + '`');
+    lines.push('- 去向规则：' + (ROUTE_REASON_TEXT[(target && target.reason) || ''] || '—'));
+    lines.push('- 提交时间：' + formatWhen(when || new Date()));
+    lines.push('- 页面地址：' + (input.url || '未记录'));
+    lines.push('', '---', '*这条反馈由页面内的「反馈」表单整理。提交前请确认其中没有不想公开的内容。*');
+    return lines.join('\n');
+  }
+
+  /** 新 Issue 预填链接（不传 body 时就只预填标题） */
+  function buildIssueUrl(repo, title, body) {
+    var u = 'https://github.com/' + repo + '/issues/new?title=' + encodeURIComponent(title || '');
+    if (body) u += '&body=' + encodeURIComponent(body);
+    return u;
+  }
+
+  /** 只看「这一页」的已有反馈：在目标反馈库里按页面 ID 搜索 Issue */
+  function buildPageIssuesUrl(repo, pageId) {
+    var base = 'https://github.com/' + repo + '/issues';
+    var id = String(pageId || '').replace(/"/g, '').trim();
+    if (!id) return base;
+    return base + '?q=' + encodeURIComponent('is:issue "' + id + '"');
+  }
+
+  /** 复制出去的页面引用：人看得懂，也足以分辨「哪一份文件、哪一页、哪个版本」 */
+  function buildCiteText(meta) {
+    meta = meta || {};
+    var f = meta.file || {};
+    var p = meta.page || {};
+    var pk = Array.isArray(meta.packages) && meta.packages.length ? meta.packages.join('、') : '不加包';
+    var style = meta.kind === 'collection'
+      ? (meta.stemName || '全样本册')
+      : meta.kind === 'page'
+        ? '独立页面 · ' + (meta.stemName || '未标注')
+        : '主干：' + (meta.stemName || '未标注') + ' / ' + pk;
+    var lines = [];
+    lines.push('《' + (meta.title || '未命名页面') + '》');
+    lines.push('风格：' + style);
+    lines.push('页面 ID：' + (meta.pageId || '未填写'));
+    lines.push('版本：v' + (meta.version || '1.0') + (meta.updated ? '（' + meta.updated + ' 更新）' : ''));
+    if (f.name) lines.push('文件：' + f.name + (f.location ? '（' + f.location + '）' : ''));
+    if (f.sha256) lines.push('文件 SHA-256：' + f.sha256);
+    if (p.sha256) lines.push('页面内容 SHA-256：' + p.sha256);
+    return lines.join('\n');
+  }
+
+  /**
+   * GitHub 对超长 URL 不友好：正文过长时只预填标题，正文交给剪贴板。
+   * @returns {{url:string, bodyIncluded:boolean, urlLength:number}}
+   */
+  function prepareSubmission(repo, title, body, limit) {
+    var max = typeof limit === 'number' ? limit : 7000;
+    var full = buildIssueUrl(repo, title, body);
+    if (full.length <= max) return { url: full, bodyIncluded: true, urlLength: full.length };
+    var shortUrl = buildIssueUrl(repo, title, '');
+    return { url: shortUrl, bodyIncluded: false, urlLength: shortUrl.length };
+  }
+
+  /* Node 单测入口：没有 document 时只导出纯函数，不碰 UI */
+  if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
+    module.exports = {
+      DEFAULT_FALLBACK_REPO: DEFAULT_FALLBACK_REPO,
+      DEFAULT_SHARE_REPOS: DEFAULT_SHARE_REPOS,
+      resolveTarget: resolveTarget,
+      formatWhen: formatWhen,
+      buildIssueTitle: buildIssueTitle,
+      composeIssue: composeIssue,
+      buildIssueUrl: buildIssueUrl,
+      buildPageIssuesUrl: buildPageIssuesUrl,
+      buildCiteText: buildCiteText,
+      prepareSubmission: prepareSubmission,
+      ROUTE_REASON_TEXT: ROUTE_REASON_TEXT
+    };
+    return;
+  }
+  if (typeof document === 'undefined') return;
+  if (window.__CUTE_PAGE_KIT__) return;
+  window.__CUTE_PAGE_KIT__ = true;
+
+  /* ============================================================
+   * 二、读取 meta
+   * ============================================================ */
+
+  function readMeta() {
+    var el = document.getElementById('cpk-meta');
+    if (el) {
+      try {
+        var obj = JSON.parse(el.textContent);
+        if (obj && typeof obj === 'object') return obj;
+      } catch (err) { /* 下面走兜底 */ }
+    }
+    // 兜底：没有 meta 也能用，只是定位信息少一些
+    return {
+      pageId: 'page:' + (location.pathname || 'local'),
+      title: (document.title || '未命名页面').trim(),
+      version: '1.0',
+      file: { name: '（未登记文件信息）' },
+      sections: [],
+      changelog: [{ version: '1.0', date: '', title: '当前版本', items: ['这一页还没有写入改版日志。'] }]
+    };
+  }
+
+  var META = readMeta();
+  var TYPES = ['没看懂', '有错', '想加内容', '风格建议', '其他'];
+
+  var VERSION = String(META.version || '1.0');
+  var CHANGELOG = Array.isArray(META.changelog) && META.changelog.length
+    ? META.changelog
+    : [{ version: VERSION, date: META.updated || '', title: '当前版本', items: ['—'] }];
+  var SECTIONS = Array.isArray(META.sections) && META.sections.length
+    ? META.sections
+    : [{ id: 'top', name: '整个页面' }];
+
+  /* ============================================================
+   * 三、样式（全部限定在 #cpk-root 内）
+   * ============================================================ */
+
+  var CSS = [
+    /* 顶栏「反馈」按钮：宿主导航里的新成员，样式与颜色全部跟着宿主主题变量走 */
+    '.cpk-nav-feedback,.cpk-nav-feedback-mobile{',
+    '  --cpk-nv-accent:var(--accent,var(--pink,var(--coral,var(--strawberry,var(--berry,var(--ribbon,var(--petal,var(--water,var(--n1,var(--stamp,var(--c4,#FF9CB8)))))))))));',
+    '  --cpk-nv-card:var(--card,var(--paper,var(--panel,#FFFFFF)));',
+    '  --cpk-nv-line:var(--line,var(--border,var(--dot,rgba(120,100,110,.24))));',
+    '  --cpk-nv-text:var(--text,var(--ink,#4B3F47));',
+    '  --cpk-nv-soft:var(--cpk-nv-card);',
+    '  --cpk-nv-hi:var(--cpk-nv-card);',
+    '  box-sizing:border-box;',
+    '}',
+    '@supports (background: color-mix(in srgb, red 10%, white)){',
+    '  .cpk-nav-feedback,.cpk-nav-feedback-mobile{',
+    '    --cpk-nv-soft:color-mix(in srgb,var(--cpk-nv-accent) 16%,var(--cpk-nv-card));',
+    '    --cpk-nv-line:color-mix(in srgb,var(--cpk-nv-accent) 42%,var(--cpk-nv-line));',
+    '    --cpk-nv-hi:color-mix(in srgb,var(--cpk-nv-card) 88%, #FFFFFF);',
+    '  }',
+    '}',
+    '.cpk-nav-feedback{display:inline-flex; align-items:center; justify-content:center; gap:6px; height:40px; min-height:40px; margin:0 0 0 2px; padding:0 14px; border:1.5px solid var(--cpk-nv-line); border-radius:999px; background-color:var(--cpk-nv-card); background-image:linear-gradient(var(--cpk-nv-soft),var(--cpk-nv-soft)); color:var(--cpk-nv-text); font:inherit; font-size:13px; font-weight:800; letter-spacing:.01em; line-height:1; white-space:nowrap; cursor:pointer; transition:transform .25s cubic-bezier(.34,1.4,.64,1), box-shadow .25s, border-color .2s; -webkit-tap-highlight-color:transparent;}',
+    '.cpk-nav-feedback:hover{transform:translateY(-1px) scale(1.04); border-color:var(--cpk-nv-accent); box-shadow:0 6px 16px rgba(90,60,80,.14);}',
+    '.cpk-nav-feedback:active{transform:translateY(0) scale(.96);}',
+    '.cpk-nav-feedback:focus-visible,.cpk-nav-feedback-mobile:focus-visible{outline:2.5px solid var(--cpk-nv-accent); outline-offset:2px;}',
+    '.cpk-nav-feedback svg,.cpk-nav-feedback-mobile svg{flex:none; display:block;}',
+    '.cpk-nav-feedback-mobile{display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; min-height:46px; margin:4px 0 0; padding:0 14px; border:1.5px solid var(--cpk-nv-line); border-radius:14px; background-color:var(--cpk-nv-card); background-image:linear-gradient(var(--cpk-nv-soft),var(--cpk-nv-soft)); color:var(--cpk-nv-text); font:inherit; font-size:14px; font-weight:800; letter-spacing:.01em; line-height:1; text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent;}',
+    '.cpk-nav-feedback-mobile .cpk-nav-label{display:inline-flex; align-items:center; gap:8px;}',
+    '.cpk-nav-feedback-mobile .cpk-nav-arrow{margin-left:auto; font-size:15px; opacity:.7;}',
+    '@media(min-width:769px){ html[data-cpk-kind="collection"] .cpk-nav-feedback-mobile{display:none !important;} }',
+    '@media(max-width:768px){ html[data-cpk-kind="collection"] .cpk-nav-feedback{display:none !important;} }',
+    /* 各主干的顶栏按钮只改形态，不改主干的圆角 / 阴影 / 字体性格 */
+    'html[data-cpk-stem="B"] .cpk-nav-feedback{border-width:2px; border-radius:10px; box-shadow:3px 4px 0 rgba(74,64,56,.10);}',
+    'html[data-cpk-stem="B"] .cpk-nav-feedback:hover{transform:translate(-1px,-2px) rotate(-.5deg); box-shadow:4px 6px 0 rgba(74,64,56,.12);}',
+    'html[data-cpk-stem="C"] .cpk-nav-feedback{box-shadow:0 5px 12px -5px rgba(160,120,200,.5), inset -2px -2px 5px rgba(160,120,200,.14), inset 2px 2px 5px var(--cpk-nv-hi);}',
+    'html[data-cpk-stem="D"] .cpk-nav-feedback,html[data-cpk-stem="D"] .cpk-nav-feedback-mobile{border:3px solid var(--outline,#2B2B45); border-radius:0; background-image:none; background-color:var(--panel,#FFFFFF); color:var(--text,#2B2B45); font-family:ui-monospace,"Cascadia Mono",Consolas,"PingFang SC",monospace; letter-spacing:.02em; box-shadow:3px 3px 0 var(--outline,#2B2B45);}',
+    'html[data-cpk-stem="D"] .cpk-nav-feedback:hover{transform:translate(-1px,-1px); box-shadow:4px 4px 0 var(--outline,#2B2B45);}',
+    'html[data-cpk-stem="D"] .cpk-nav-feedback:active{transform:translate(2px,2px); box-shadow:1px 1px 0 var(--outline,#2B2B45);}',
+    'html[data-cpk-stem="E"] .cpk-nav-feedback,html[data-cpk-stem="E"] .cpk-nav-feedback-mobile{border:2px solid var(--ink,#22222A); border-radius:2px; background-image:none; background-color:var(--paper,#FBFAF7); color:var(--ink,#22222A); font-family:ui-monospace,"Cascadia Mono",Consolas,"PingFang SC",monospace; letter-spacing:.03em; box-shadow:3px 3px 0 var(--dot,rgba(34,34,42,.18));}',
+    'html[data-cpk-stem="E"] .cpk-nav-feedback:hover{transform:translateY(-2px); box-shadow:4px 5px 0 var(--dot,rgba(34,34,42,.18));}',
+    'html[data-cpk-stem="F"] .cpk-nav-feedback{border-color:var(--line-strong,var(--cpk-nv-line)); background-image:radial-gradient(circle at 12% 8%,var(--gloss,rgba(255,255,255,.35)) 0,transparent 38%),linear-gradient(155deg,var(--cpk-nv-card),var(--card-2,var(--cpk-nv-card))); box-shadow:var(--shadow,0 10px 22px -14px rgba(45,143,186,.4));}',
+    '#cpk-root{',
+    '  --cpk-card:var(--card,var(--paper,var(--panel,#FFFFFF)));',
+    '  --cpk-base:var(--bg-1,var(--bg,var(--desk,var(--paper,#FFFFFF))));',
+    '  --cpk-text:var(--text,var(--ink,#4B3F47));',
+    '  --cpk-muted:var(--text-2,var(--text2,var(--muted,var(--ink-2,#8B7F8A))));',
+    '  --cpk-line:var(--line,var(--border,var(--dot,rgba(120,100,110,.24))));',
+    '  --cpk-accent:var(--accent,var(--pink,var(--berry,var(--ribbon,var(--petal,var(--water,var(--coral,var(--strawberry,var(--stamp,var(--c1,#FF9CB8)))))))))));',
+    '  --cpk-r:30px;',
+    '  --cpk-r-s:16px;',
+    '  --cpk-line-strong:var(--cpk-line);',
+    '  --cpk-soft:var(--cpk-card);',
+    '  --cpk-tint:var(--cpk-card);',
+    '  --cpk-hi:var(--cpk-card);',
+    '  font-family:inherit; color:var(--cpk-text); line-height:1.6; text-align:left;',
+    '}',
+    '#cpk-root *{box-sizing:border-box}',
+    '#cpk-root [hidden]{display:none !important}',
+    '#cpk-root :focus-visible{outline:2.5px solid var(--cpk-accent); outline-offset:2px}',
+    '@supports (background: color-mix(in srgb, red 10%, white)){',
+    '  #cpk-root{',
+    '    --cpk-line-strong:color-mix(in srgb, var(--cpk-accent) 55%, var(--cpk-line));',
+    '    --cpk-soft:color-mix(in srgb, var(--cpk-accent) 20%, var(--cpk-card));',
+    '    --cpk-tint:color-mix(in srgb, var(--cpk-accent) 9%, var(--cpk-card));',
+    '    --cpk-hi:color-mix(in srgb, var(--cpk-card) 88%, #FFFFFF);',
+    '  }',
+    '}',
+    /* 主干适配 */
+    '#cpk-root[data-stem="B"]{--cpk-r:18px}',
+    '#cpk-root[data-stem="C"]{--cpk-r:38px; --cpk-r-s:18px}',
+    '#cpk-root[data-stem="D"]{--cpk-r:4px; --cpk-r-s:2px; --cpk-accent:var(--c4,var(--outline,#FF6B81))}',
+    '#cpk-root[data-stem="E"]{--cpk-r:2px; --cpk-r-s:2px; --cpk-accent:var(--stamp,#E5484D); font-family:ui-monospace,"Cascadia Mono",Consolas,"PingFang SC",monospace; letter-spacing:.02em}',
+    '#cpk-root[data-stem="F"]{--cpk-r:30px}',
+    /* 启动按钮 */
+    '#cpk-root .cpk-launch{position:fixed; right:18px; bottom:18px; z-index:2147482900; display:inline-flex; align-items:center; gap:8px; min-height:44px; margin:0; padding:0 16px 0 13px; border:1px solid var(--cpk-line); border-radius:999px; background-color:var(--cpk-base); background-image:linear-gradient(var(--cpk-card),var(--cpk-card)); color:var(--cpk-text); font:inherit; font-size:13.5px; font-weight:800; letter-spacing:.01em; line-height:1; cursor:pointer; box-shadow:0 8px 22px rgba(90,60,80,.16); transition:transform .28s cubic-bezier(.34,1.4,.64,1), box-shadow .28s, opacity .2s, visibility .2s; -webkit-tap-highlight-color:transparent;}',
+    '#cpk-root .cpk-launch:hover{transform:translateY(-2px) scale(1.045); box-shadow:0 12px 28px rgba(90,60,80,.22)}',
+    '#cpk-root .cpk-launch:active{transform:translateY(0) scale(.965)}',
+    '#cpk-root .cpk-launch svg{flex:none; display:block}',
+    '#cpk-root.cpk-behind .cpk-launch{visibility:hidden; opacity:0; pointer-events:none}',
+    '#cpk-root[data-stem="B"] .cpk-launch{box-shadow:3px 4px 0 rgba(74,64,56,.14)}',
+    '#cpk-root[data-stem="B"] .cpk-launch:hover{box-shadow:5px 7px 0 rgba(74,64,56,.16); transform:translate(-2px,-3px) rotate(-.6deg)}',
+    '#cpk-root[data-stem="C"] .cpk-launch{border-color:rgba(150,120,190,.16); box-shadow:0 10px 18px -8px rgba(160,120,200,.5), inset -3px -3px 8px rgba(160,120,200,.10), inset 4px 4px 8px var(--cpk-hi)}',
+    '#cpk-root[data-stem="D"] .cpk-launch{border:3px solid var(--outline,#2B2B45); border-radius:0; box-shadow:4px 4px 0 var(--outline,#2B2B45)}',
+    '#cpk-root[data-stem="D"] .cpk-launch:hover{transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--outline,#2B2B45)}',
+    '#cpk-root[data-stem="D"] .cpk-launch:active{transform:translate(2px,2px); box-shadow:2px 2px 0 var(--outline,#2B2B45)}',
+    '#cpk-root[data-stem="E"] .cpk-launch{border:2px solid var(--ink,#22222A); border-radius:2px; box-shadow:3px 3px 0 rgba(34,34,42,.2)}',
+    '#cpk-root[data-stem="E"] .cpk-launch:hover{transform:translateY(-2px); box-shadow:4px 5px 0 rgba(34,34,42,.2)}',
+    '#cpk-root[data-stem="F"] .cpk-launch{border-color:var(--line-strong,var(--cpk-line)); background-image:radial-gradient(circle at 12% 8%,var(--gloss,rgba(255,255,255,.35)) 0,transparent 38%),linear-gradient(155deg,var(--cpk-card),var(--card-2,var(--cpk-card))); box-shadow:var(--shadow,0 14px 26px -18px rgba(45,143,186,.6))}',
+    /* 遮罩与对话框 */
+    '#cpk-root .cpk-overlay{position:fixed; inset:0; z-index:2147483000; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(38,28,40,.44); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px)}',
+    '#cpk-root .cpk-dialog{width:min(660px,100%); max-height:min(86vh,780px); display:flex; flex-direction:column; overflow:hidden; margin:0; padding:0; border:1px solid var(--cpk-line); border-radius:var(--cpk-r); background-color:var(--cpk-base); background-image:linear-gradient(var(--cpk-card),var(--cpk-card)); color:var(--cpk-text); box-shadow:0 22px 60px rgba(40,20,40,.28); outline:none; animation:cpk-pop .32s cubic-bezier(.34,1.4,.64,1) both}',
+    '@keyframes cpk-pop{from{opacity:0; transform:translateY(16px) scale(.97)} to{opacity:1; transform:none}}',
+    '#cpk-root[data-stem="B"] .cpk-dialog{border:2px solid var(--cpk-line); box-shadow:5px 7px 0 rgba(74,64,56,.16)}',
+    '#cpk-root[data-stem="C"] .cpk-dialog{border:1px solid var(--edge,rgba(150,120,190,.14)); box-shadow:0 14px 26px -10px rgba(160,120,200,.38), inset -6px -6px 14px rgba(160,120,200,.10), inset 8px 8px 16px var(--cpk-hi)}',
+    '#cpk-root[data-stem="D"] .cpk-dialog{border:3px solid var(--outline,#2B2B45); border-radius:4px; box-shadow:6px 6px 0 var(--outline,#2B2B45)}',
+    '#cpk-root[data-stem="E"] .cpk-dialog{border:2px solid var(--ink,#22222A); border-radius:2px; width:min(600px,100%); box-shadow:0 12px 30px rgba(34,34,42,.2)}',
+    '#cpk-root[data-stem="F"] .cpk-dialog{border:1.5px solid var(--line-strong,var(--cpk-line)); background-image:radial-gradient(circle at 12% 8%,var(--gloss,rgba(255,255,255,.2)) 0,transparent 34%),linear-gradient(155deg,var(--cpk-card),var(--card-2,var(--cpk-card))); box-shadow:var(--shadow-hover,0 28px 64px -24px rgba(10,40,60,.45))}',
+    /* 头部 */
+    '#cpk-root .cpk-head{position:relative; flex:none; padding:24px 26px 0}',
+    '#cpk-root .cpk-eyebrow{display:flex; align-items:center; gap:8px; padding-right:52px; font-size:11.5px; font-weight:700; letter-spacing:.16em; color:var(--cpk-muted); line-height:1.5}',
+    '#cpk-root .cpk-eyebrow-dot{flex:none; width:7px; height:7px; border-radius:50%; background:var(--cpk-accent); box-shadow:0 0 0 4px var(--cpk-soft)}',
+    '#cpk-root .cpk-close{position:absolute; right:18px; top:16px; width:44px; height:44px; display:grid; place-items:center; margin:0; padding:0; border:1px solid transparent; border-radius:50%; background:transparent; color:var(--cpk-muted); font:inherit; font-size:0; line-height:0; cursor:pointer; transition:background-color .2s, color .2s, transform .3s cubic-bezier(.34,1.4,.64,1)}',
+    '#cpk-root .cpk-close:hover{background:var(--cpk-soft); color:var(--cpk-text); transform:rotate(8deg) scale(1.06)}',
+    '#cpk-root .cpk-title{margin:8px 0 4px; padding:0 8px 0 0; font-size:clamp(19px,2.6vw,23px); line-height:1.35; font-weight:900; letter-spacing:.005em; color:var(--cpk-text); text-wrap:balance}',
+    '#cpk-root .cpk-sub{margin:0; padding:0; font-size:12.5px; line-height:1.6; color:var(--cpk-muted)}',
+    /* 标签页 */
+    '#cpk-root .cpk-tabs{flex:none; align-self:flex-start; display:inline-flex; gap:4px; margin:16px 26px 0; padding:4px; border-radius:999px; background:rgba(120,100,120,.10); background:color-mix(in srgb,var(--cpk-line) 34%,transparent)}',
+    '#cpk-root .cpk-tab{min-height:42px; margin:0; padding:0 20px; border:1px solid transparent; border-radius:999px; background:transparent; color:var(--cpk-muted); font:inherit; font-size:13.5px; font-weight:800; line-height:1; cursor:pointer; transition:background-color .22s, color .22s, box-shadow .22s, transform .2s}',
+    '#cpk-root .cpk-tab:hover{color:var(--cpk-text)}',
+    '#cpk-root .cpk-tab[aria-selected="true"]{background:var(--cpk-card); background:linear-gradient(var(--cpk-soft),var(--cpk-soft)); color:var(--cpk-text); border-color:var(--cpk-line-strong); box-shadow:0 3px 10px rgba(90,60,80,.10)}',
+    /* 面板 */
+    '#cpk-root .cpk-panel{flex:1 1 auto; min-height:0; overflow-y:auto; padding:18px 26px 24px; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--cpk-line) transparent}',
+    '#cpk-root .cpk-panel::-webkit-scrollbar{width:8px}',
+    '#cpk-root .cpk-panel::-webkit-scrollbar-thumb{background:var(--cpk-line); border-radius:99px}',
+    '#cpk-root .cpk-lead{margin:0 0 16px; padding:0; font-size:13px; line-height:1.7; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-logs{display:flex; flex-direction:column; gap:20px}',
+    '#cpk-root .cpk-log{position:relative; margin:0; padding:2px 0 2px 18px; border-left:3px solid var(--cpk-line)}',
+    '#cpk-root .cpk-log:first-child{border-left-color:var(--cpk-accent)}',
+    '#cpk-root .cpk-log::before{content:""; position:absolute; left:-7px; top:5px; width:11px; height:11px; border-radius:50%; background:var(--cpk-card); border:3px solid var(--cpk-line)}',
+    '#cpk-root .cpk-log:first-child::before{border-color:var(--cpk-accent); background:var(--cpk-accent)}',
+    '#cpk-root .cpk-logmeta{display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:0 0 4px; padding:0; font-size:12px; line-height:1.6; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-ver{font-size:12.5px; font-weight:800; letter-spacing:.02em; color:var(--cpk-text)}',
+    '#cpk-root .cpk-badge{display:inline-flex; align-items:center; min-height:24px; padding:0 10px; border:1px solid var(--cpk-line-strong); border-radius:999px; background:var(--cpk-soft); color:var(--cpk-text); font-size:11.5px; font-weight:700; line-height:1}',
+    '#cpk-root .cpk-log h3{margin:0 0 6px; padding:0; font-size:15.5px; line-height:1.45; font-weight:800; color:var(--cpk-text)}',
+    '#cpk-root .cpk-log ul{margin:0; padding:0 0 0 1.15em; display:flex; flex-direction:column; gap:6px; font-size:13.5px; line-height:1.7; color:var(--cpk-text); list-style:disc}',
+    '#cpk-root .cpk-log li{margin:0; padding:0 0 0 2px}',
+    '#cpk-root .cpk-log li::marker{color:var(--cpk-accent)}',
+    /* 页面名片 + 文件指纹（页面档案面板） */
+    '#cpk-root .cpk-kicker{font-size:11.5px; font-weight:800; letter-spacing:.14em; line-height:1.5; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-idcard{position:relative; margin:0 0 14px; padding:15px 16px 15px 20px; border:1px solid var(--cpk-line); border-radius:var(--cpk-r-s); background-color:var(--cpk-card); background-image:linear-gradient(135deg,var(--cpk-card) 0%,var(--cpk-tint) 100%); overflow:hidden}',
+    '#cpk-root .cpk-idcard::before{content:""; position:absolute; left:0; top:15px; bottom:15px; width:4px; border-radius:0 4px 4px 0; background:var(--cpk-accent); opacity:.82}',
+    '#cpk-root .cpk-idcard-top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 8px}',
+    '#cpk-root .cpk-idcard-ver{flex:none; font-size:12px; font-weight:700; line-height:1.5; color:var(--cpk-muted); white-space:nowrap}',
+    '#cpk-root .cpk-idcard-sum{margin:0 0 11px; padding:0; font-size:15px; line-height:1.7; font-weight:700; color:var(--cpk-text)}',
+    '#cpk-root .cpk-tags{display:flex; flex-wrap:wrap; gap:6px}',
+    '#cpk-root .cpk-tag{display:inline-flex; align-items:center; min-height:26px; padding:2px 10px; border:1px solid var(--cpk-line-strong); border-radius:999px; background:var(--cpk-card); color:var(--cpk-text); font-size:11.5px; font-weight:700; line-height:1.4}',
+    '#cpk-root .cpk-fp{margin:0 0 18px; padding:13px 15px 12px; border:1.5px dashed var(--cpk-line-strong); border-radius:var(--cpk-r-s); background:var(--cpk-card); background:var(--cpk-tint)}',
+    '#cpk-root .cpk-fp-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 8px}',
+    '#cpk-root .cpk-mini{display:inline-flex; align-items:center; justify-content:center; min-height:36px; margin:0; padding:0 13px; border:1.5px solid var(--cpk-line-strong); border-radius:999px; background:var(--cpk-card); color:var(--cpk-text); font:inherit; font-size:12px; font-weight:800; line-height:1; white-space:nowrap; cursor:pointer; transition:transform .25s cubic-bezier(.34,1.4,.64,1), border-color .2s, box-shadow .25s;}',
+    '#cpk-root .cpk-mini:hover{transform:translateY(-1px) scale(1.04); border-color:var(--cpk-accent); box-shadow:0 4px 12px rgba(90,60,80,.12)}',
+    '#cpk-root .cpk-mini:active{transform:scale(.96)}',
+    '#cpk-root .cpk-facts{margin:0; padding:0; display:flex; flex-direction:column; gap:7px}',
+    '#cpk-root .cpk-fact{display:grid; grid-template-columns:6.6em minmax(0,1fr); gap:8px; align-items:start; margin:0; padding:0}',
+    '#cpk-root .cpk-fact dt{margin:0; padding:0; font-size:12px; font-weight:700; line-height:1.65; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-fact dd{margin:0; padding:0; min-width:0; font-size:12.5px; line-height:1.65; color:var(--cpk-text); overflow-wrap:anywhere}',
+    '#cpk-root .cpk-hash{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:11.5px; line-height:1.6; letter-spacing:0; word-break:break-all; overflow-wrap:anywhere}',
+    '#cpk-root .cpk-fp-note{margin:9px 0 0; padding:0; font-size:11.5px; line-height:1.65; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-issues-row{margin:7px 0 0; padding:0}',
+    '#cpk-root .cpk-subhead{margin:17px 0 10px; padding:0; font-size:12px; font-weight:800; letter-spacing:.12em; line-height:1.5; color:var(--cpk-muted)}',
+    '#cpk-root #cpk-cite-status{min-height:0; margin:4px 0 0}',
+    /* 反馈 */
+    '#cpk-root .cpk-route{margin:0 0 16px; padding:12px 14px; border:1.5px dashed var(--cpk-line-strong); border-radius:var(--cpk-r-s); background:var(--cpk-card); background:var(--cpk-tint); font-size:12.8px; line-height:1.7; color:var(--cpk-text)}',
+    '#cpk-root .cpk-route strong{font-weight:800}',
+    '#cpk-root .cpk-route code{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace; font-size:.94em; padding:1px 6px; border-radius:6px; background:var(--cpk-card); word-break:break-all}',
+    '#cpk-root .cpk-route small{display:block; margin-top:3px; font-size:12px; line-height:1.65; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-form{margin:0; padding:0}',
+    '#cpk-root .cpk-field{margin:0 0 14px; padding:0}',
+    '#cpk-root .cpk-fieldset{border:0; min-width:0}',
+    '#cpk-root .cpk-label{display:block; margin:0 0 7px; padding:0; font-size:13px; font-weight:800; line-height:1.5; color:var(--cpk-text)}',
+    '#cpk-root .cpk-labelrow{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 6px}',
+    '#cpk-root .cpk-labelrow .cpk-label{margin:0}',
+    '#cpk-root .cpk-count{flex:none; font-size:12px; line-height:1.5; color:var(--cpk-muted); font-variant-numeric:tabular-nums}',
+    '#cpk-root .cpk-chips{display:flex; flex-wrap:wrap; gap:8px}',
+    '#cpk-root .cpk-chip{position:relative; display:inline-flex; margin:0; cursor:pointer}',
+    '#cpk-root .cpk-chip input{position:absolute; width:1px; height:1px; margin:0; padding:0; opacity:0; pointer-events:none}',
+    '#cpk-root .cpk-chip span{display:inline-flex; align-items:center; min-height:42px; padding:0 14px; border:1.5px solid var(--cpk-line); border-radius:999px; background:var(--cpk-card); color:var(--cpk-text); font-size:13px; font-weight:600; line-height:1; transition:border-color .2s, background-color .2s, transform .25s cubic-bezier(.34,1.4,.64,1)}',
+    '#cpk-root .cpk-chip:hover span{border-color:var(--cpk-line-strong); transform:translateY(-1px)}',
+    '#cpk-root .cpk-chip input:checked + span{background:var(--cpk-soft); border-color:var(--cpk-accent); font-weight:800}',
+    '#cpk-root .cpk-chip input:focus-visible + span{outline:2.5px solid var(--cpk-accent); outline-offset:2px}',
+    '#cpk-root .cpk-select{display:block; width:100%; height:44px; margin:0; padding:0 12px; border:1.5px solid var(--cpk-line); border-radius:var(--cpk-r-s); background:var(--cpk-card); color:var(--cpk-text); font:inherit; font-size:13.5px; line-height:1.4; cursor:pointer}',
+    '#cpk-root .cpk-select:hover{border-color:var(--cpk-line-strong)}',
+    '#cpk-root .cpk-textarea{display:block; width:100%; min-height:128px; margin:0; padding:12px 14px; border:1.5px solid var(--cpk-line); border-radius:var(--cpk-r-s); background:var(--cpk-card); color:var(--cpk-text); font:inherit; font-size:14px; line-height:1.7; resize:vertical; transition:border-color .2s, box-shadow .2s}',
+    '#cpk-root .cpk-textarea::placeholder{color:var(--cpk-muted); opacity:.92}',
+    '#cpk-root .cpk-textarea:hover{border-color:var(--cpk-line-strong)}',
+    '#cpk-root .cpk-select:focus, #cpk-root .cpk-textarea:focus{outline:2px solid transparent; outline-offset:1px; border-color:var(--cpk-accent); box-shadow:0 0 0 3px var(--cpk-soft)}',
+    '#cpk-root .cpk-select:focus-visible, #cpk-root .cpk-textarea:focus-visible{outline:2.5px solid var(--cpk-accent); outline-offset:2px}',
+    '#cpk-root .cpk-actions{display:flex; gap:10px; margin:4px 0 0}',
+    '#cpk-root .cpk-btn{flex:1 1 0; display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:46px; margin:0; padding:0 16px; border:1.5px solid var(--cpk-line); border-radius:var(--cpk-r-s); background:var(--cpk-card); color:var(--cpk-text); font:inherit; font-size:13.5px; font-weight:800; letter-spacing:.01em; line-height:1.2; cursor:pointer; transition:transform .25s cubic-bezier(.34,1.4,.64,1), box-shadow .25s, background-color .2s, border-color .2s}',
+    '#cpk-root .cpk-btn:hover{transform:translateY(-2px); box-shadow:0 6px 16px rgba(90,60,80,.14)}',
+    '#cpk-root .cpk-btn:active{transform:translateY(0) scale(.97)}',
+    '#cpk-root .cpk-btn--primary{flex-grow:1.35; border-color:var(--cpk-line-strong); background:var(--cpk-card); background:var(--cpk-soft)}',
+    '#cpk-root .cpk-btn--primary:hover{border-color:var(--cpk-accent)}',
+    '#cpk-root .cpk-btn--ghost:hover{border-color:var(--cpk-line-strong)}',
+    '#cpk-root .cpk-status{min-height:20px; margin:8px 0 0; padding:0; font-size:12.5px; line-height:1.6; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-status[data-tone="ok"], #cpk-root .cpk-status[data-tone="warn"]{color:var(--cpk-text); font-weight:700}',
+    '#cpk-root .cpk-hint{margin:6px 0 0; padding:0; font-size:12px; line-height:1.7; color:var(--cpk-muted)}',
+    '#cpk-root .cpk-hint b{color:var(--cpk-text); font-weight:800}',
+    '#cpk-root .cpk-formfoot{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 16px; margin:8px 0 0}',
+    '#cpk-root .cpk-link{display:inline-flex; align-items:center; min-height:38px; margin:0; padding:0 2px; border:0; background:none; color:var(--cpk-text); font:inherit; font-size:12.5px; font-weight:700; line-height:1.4; text-decoration:underline; text-decoration-style:dotted; text-underline-offset:4px; cursor:pointer}',
+    '#cpk-root .cpk-link:hover{text-decoration-style:solid}',
+    /* 主干特例：D 的直角 + 描边；E 的窄栏票据感 */
+    '#cpk-root[data-stem="D"] .cpk-tabs, #cpk-root[data-stem="D"] .cpk-tab, #cpk-root[data-stem="D"] .cpk-chip span, #cpk-root[data-stem="D"] .cpk-btn, #cpk-root[data-stem="D"] .cpk-close, #cpk-root[data-stem="D"] .cpk-badge, #cpk-root[data-stem="D"] .cpk-route, #cpk-root[data-stem="D"] .cpk-route code, #cpk-root[data-stem="D"] .cpk-tag, #cpk-root[data-stem="D"] .cpk-mini, #cpk-root[data-stem="D"] .cpk-fp{border-radius:2px}',
+    '#cpk-root[data-stem="D"] .cpk-tabs{background:rgba(120,140,190,.14); border:2px solid var(--outline,#2B2B45); padding:3px}',
+    '#cpk-root[data-stem="D"] .cpk-tab[aria-selected="true"]{border:2px solid var(--outline,#2B2B45); box-shadow:2px 2px 0 var(--outline,#2B2B45)}',
+    '#cpk-root[data-stem="D"] .cpk-btn{border-width:2px; border-color:var(--outline,#2B2B45); box-shadow:3px 3px 0 var(--outline,#2B2B45)}',
+    '#cpk-root[data-stem="D"] .cpk-btn:hover{box-shadow:4px 4px 0 var(--outline,#2B2B45); transform:translate(-1px,-1px)}',
+    '#cpk-root[data-stem="D"] .cpk-btn:active{box-shadow:1px 1px 0 var(--outline,#2B2B45); transform:translate(2px,2px)}',
+    '#cpk-root[data-stem="E"] .cpk-tabs, #cpk-root[data-stem="E"] .cpk-tab, #cpk-root[data-stem="E"] .cpk-chip span, #cpk-root[data-stem="E"] .cpk-btn, #cpk-root[data-stem="E"] .cpk-close, #cpk-root[data-stem="E"] .cpk-badge, #cpk-root[data-stem="E"] .cpk-route, #cpk-root[data-stem="E"] .cpk-route code, #cpk-root[data-stem="E"] .cpk-tag, #cpk-root[data-stem="E"] .cpk-mini, #cpk-root[data-stem="E"] .cpk-fp{border-radius:2px}',
+    '#cpk-root[data-stem="E"] .cpk-tabs{background:transparent; border:1.5px dashed var(--cpk-line-strong); padding:3px}',
+    '#cpk-root[data-stem="E"] .cpk-tab[aria-selected="true"]{border:1.5px solid var(--cpk-accent)}',
+    /* 响应式 */
+    '@media (max-width:520px){',
+    '  #cpk-root .cpk-launch{right:12px; bottom:12px; padding:0 14px 0 11px; font-size:13px}',
+    '  #cpk-root .cpk-overlay{padding:10px}',
+    '  #cpk-root .cpk-dialog{width:100%; max-height:90vh; border-radius:22px}',
+    '  #cpk-root .cpk-head{padding:18px 18px 0}',
+    '  #cpk-root .cpk-eyebrow{padding-right:44px; font-size:11px; letter-spacing:.12em}',
+    '  #cpk-root .cpk-close{right:10px; top:10px}',
+    '  #cpk-root .cpk-title{font-size:19px; margin-top:6px}',
+    '  #cpk-root .cpk-tabs{margin:14px 18px 0}',
+    '  #cpk-root .cpk-tab{padding:0 18px}',
+    '  #cpk-root .cpk-panel{padding:16px 18px 20px}',
+    '  #cpk-root .cpk-actions{flex-direction:column}',
+    '  #cpk-root .cpk-btn{flex:1 1 auto; width:100%; min-height:48px}',
+    '  #cpk-root .cpk-textarea{min-height:112px; font-size:16px}',
+    '  #cpk-root .cpk-select{font-size:16px}',
+    '  #cpk-root .cpk-fact{grid-template-columns:1fr; gap:0}',
+    '  #cpk-root .cpk-fp{padding:12px 13px 11px}',
+    '}',
+    '@media (prefers-reduced-motion:reduce){',
+    '  #cpk-root *, #cpk-root *::before, #cpk-root *::after{animation:none !important; transition:none !important}',
+    '}',
+    '@media print{#cpk-root{display:none !important}}'
+  ].join('\n');
+
+  /* ============================================================
+   * 四、界面骨架（静态部分；用户内容一律 textContent 写入）
+   * ============================================================ */
+
+  var HTML = [
+    '<button type="button" class="cpk-launch" id="cpk-launch" aria-haspopup="dialog" aria-controls="cpk-overlay" aria-expanded="false" title="页面档案：改版日志、页面名片与文件指纹">',
+    '  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h6.6L18 8v12.5H7z"/><path d="M13.4 3.5V8H18"/><path d="M9.6 12.4h5.2M9.6 16h3.4"/></svg>',
+    '  <span>页面档案</span>',
+    '</button>',
+    '<div class="cpk-overlay" id="cpk-overlay" hidden>',
+    '  <section class="cpk-dialog" role="dialog" aria-modal="true" aria-labelledby="cpk-title" aria-describedby="cpk-sub">',
+    '    <div class="cpk-head">',
+    '      <div class="cpk-eyebrow"><span class="cpk-eyebrow-dot" aria-hidden="true"></span><span id="cpk-eyebrow-label">页面档案</span> · v<span data-cpk-version></span></div>',
+    '      <button type="button" class="cpk-close" id="cpk-close" aria-label="关闭页面档案"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>',
+    '      <h2 class="cpk-title" id="cpk-title"></h2>',
+    '      <p class="cpk-sub" id="cpk-sub"></p>',
+    '    </div>',
+    '    <div class="cpk-panel" id="cpk-panel-log" aria-label="页面档案内容">',
+    '      <p class="cpk-lead">这一页是什么、改过什么、怎么认出它，都记在这里。想提意见，点顶栏的「反馈」就好。</p>',
+    '      <div class="cpk-idcard">',
+    '        <div class="cpk-idcard-top"><span class="cpk-kicker">页面名片</span><span class="cpk-idcard-ver" data-cpk-stamp></span></div>',
+    '        <p class="cpk-idcard-sum" data-cpk-summary></p>',
+    '        <div class="cpk-tags" data-cpk-tags></div>',
+    '      </div>',
+    '      <div class="cpk-fp" aria-label="文件指纹">',
+    '        <div class="cpk-fp-head"><span class="cpk-kicker">文件指纹</span><button type="button" class="cpk-mini" id="cpk-copy-cite">复制引用</button></div>',
+    '        <dl class="cpk-facts">',
+    '          <div class="cpk-fact"><dt>文件</dt><dd data-cpk-fname></dd></div>',
+    '          <div class="cpk-fact"><dt>所在位置</dt><dd data-cpk-floc></dd></div>',
+    '          <div class="cpk-fact"><dt>文件 SHA-256</dt><dd class="cpk-hash" data-cpk-fsha></dd></div>',
+    '          <div class="cpk-fact"><dt>页面内容 SHA-256</dt><dd class="cpk-hash" data-cpk-psha></dd></div>',
+    '        </dl>',
+    '        <p class="cpk-fp-note">文件指纹认的是整份文件；页面内容指纹认的是这一页的正文。</p>',
+    '        <p class="cpk-status" id="cpk-cite-status" role="status" aria-live="polite"></p>',
+    '        <p class="cpk-issues-row"><a class="cpk-link" data-cpk-issues href="#" target="_blank" rel="noopener noreferrer">查看本页已有反馈 ↗</a></p>',
+    '      </div>',
+    '      <h3 class="cpk-subhead">改版日志</h3>',
+    '      <div class="cpk-logs" data-cpk-logs></div>',
+    '    </div>',
+    '    <div class="cpk-panel" id="cpk-panel-fb" aria-label="反馈表单" hidden>',
+    '      <div class="cpk-route" data-cpk-route></div>',
+    '      <form class="cpk-form" id="cpk-form" novalidate>',
+    '        <fieldset class="cpk-field cpk-fieldset">',
+    '          <legend class="cpk-label">这是什么类型的反馈？</legend>',
+    '          <div class="cpk-chips" data-cpk-types></div>',
+    '        </fieldset>',
+    '        <div class="cpk-field">',
+    '          <label class="cpk-label" for="cpk-section">说在页面哪儿</label>',
+    '          <select class="cpk-select" id="cpk-section"></select>',
+    '        </div>',
+    '        <div class="cpk-field">',
+    '          <div class="cpk-labelrow"><label class="cpk-label" for="cpk-text">想说的</label><span class="cpk-count" data-cpk-count>0 / 3000</span></div>',
+    '          <textarea class="cpk-textarea" id="cpk-text" rows="5" maxlength="3000" placeholder="哪里卡住了？哪句话读着别扭？或者你希望这里多点什么？"></textarea>',
+    '        </div>',
+    '        <div class="cpk-actions">',
+    '          <button type="submit" class="cpk-btn cpk-btn--primary" id="cpk-submit">去 GitHub 提交 <span aria-hidden="true">↗</span></button>',
+    '          <button type="button" class="cpk-btn cpk-btn--ghost" id="cpk-copy">复制反馈文本</button>',
+    '        </div>',
+    '        <p class="cpk-status" id="cpk-status" role="status" aria-live="polite"></p>',
+    '        <p class="cpk-hint">点「去 GitHub 提交」会打开新标签页；GitHub 会先让你登录，在新页面里点绿色 <b>Create</b> 才算提交成功。反馈是公开的，别写隐私信息。</p>',
+    '        <div class="cpk-formfoot">',
+    '          <a class="cpk-link" data-cpk-issues href="#" target="_blank" rel="noopener noreferrer">先看看本页已有反馈 ↗</a>',
+    '          <button type="button" class="cpk-link" id="cpk-clear">清空草稿</button>',
+    '        </div>',
+    '      </form>',
+    '    </div>',
+    '  </section>',
+    '</div>'
+  ].join('\n');
+
+  /* ============================================================
+   * 五、渲染与交互
+   * ============================================================ */
+
+  function init() {
+    if (!document.body || document.getElementById('cpk-root')) return;
+    document.documentElement.setAttribute('data-cpk-stem', (META && META.stem) || 'A');
+    document.documentElement.setAttribute('data-cpk-kind', (META && META.kind) || 'page');
+
+    var root = document.createElement('div');
+    root.id = 'cpk-root';
+    root.className = 'cpk';
+    root.setAttribute('data-stem', META.stem || 'A');
+
+    var style = document.createElement('style');
+    style.id = 'cpk-style';
+    style.textContent = CSS;
+    document.head.appendChild(style);
+
+    root.innerHTML = HTML;
+    document.body.appendChild(root);
+
+    var $ = function (sel) { return root.querySelector(sel); };
+    var $$ = function (sel) { return Array.prototype.slice.call(root.querySelectorAll(sel)); };
+
+    var launch = $('#cpk-launch');
+    var overlay = $('#cpk-overlay');
+    var dialog = $('.cpk-dialog');
+    var closeBtn = $('#cpk-close');
+    var titleEl = $('#cpk-title');
+    var subEl = $('#cpk-sub');
+    var eyebrowLabel = $('#cpk-eyebrow-label');
+    var panelLog = $('#cpk-panel-log');
+    var panelFb = $('#cpk-panel-fb');
+    var form = $('#cpk-form');
+    var submitBtn = $('#cpk-submit');
+    var copyBtn = $('#cpk-copy');
+    var clearBtn = $('#cpk-clear');
+    var copyCiteBtn = $('#cpk-copy-cite');
+    var citeStatus = $('#cpk-cite-status');
+    var textArea = $('#cpk-text');
+    var sectionSel = $('#cpk-section');
+    var countEl = $('[data-cpk-count]');
+    var statusEl = $('#cpk-status');
+    var issueLinks = $$('[data-cpk-issues]');
+    var routeBox = $('[data-cpk-route]');
+    var typeWrap = $('[data-cpk-types]');
+    var logBox = $('[data-cpk-logs]');
+
+    var target = resolveTarget(META);
+    var draftKey = 'cpk:draft:' + (META.pageId || 'default');
+    var lastFocus = null;
+    var prevOverflow = null;
+    var isOpen = false;
+    var saveTimer = null;
+
+    /* ---- 标题与版本 ---- */
+    var baseTitle = META.title || document.title || '未命名页面';
+    $$('[data-cpk-version]').forEach(function (el) { el.textContent = VERSION; });
+    $$('[data-cpk-stamp]').forEach(function (el) {
+      el.textContent = 'v' + VERSION + (META.updated ? ' · ' + META.updated : '');
+    });
+    var subParts = [];
+    if (META.kind === 'collection') {
+      subParts.push(META.stemName || '全样本册');
+    } else if (META.kind === 'page') {
+      subParts.push('独立页面 · 风格：' + (META.stemName || '未标注'));
+      if (Array.isArray(META.packages) && META.packages.length) subParts.push('叠加：' + META.packages.join('、'));
+    } else {
+      subParts.push('主干：' + (META.stemName || '未标注'));
+      if (Array.isArray(META.packages) && META.packages.length) subParts.push('叠加：' + META.packages.join('、'));
+      else subParts.push('不加包');
+    }
+    subParts.push('版本 v' + VERSION + (META.updated ? ' · ' + META.updated : ''));
+    var baseSub = subParts.join(' · ');
+
+    /* ---- 改版日志 ---- */
+    (function renderLogs() {
+      logBox.textContent = '';
+      CHANGELOG.forEach(function (entry, index) {
+        var art = document.createElement('article');
+        art.className = 'cpk-log';
+        var metaRow = document.createElement('div');
+        metaRow.className = 'cpk-logmeta';
+        var ver = document.createElement('span');
+        ver.className = 'cpk-ver';
+        ver.textContent = 'v' + (entry.version || '1.0');
+        metaRow.appendChild(ver);
+        if (entry.date) {
+          var date = document.createElement('span');
+          date.textContent = entry.date;
+          metaRow.appendChild(date);
+        }
+        if (index === 0) {
+          var badge = document.createElement('span');
+          badge.className = 'cpk-badge';
+          badge.textContent = '当前版本';
+          metaRow.appendChild(badge);
+        }
+        var h3 = document.createElement('h3');
+        h3.textContent = entry.title || '更新';
+        var ul = document.createElement('ul');
+        (entry.items || []).forEach(function (item) {
+          var li = document.createElement('li');
+          li.textContent = item;
+          ul.appendChild(li);
+        });
+        art.appendChild(metaRow);
+        art.appendChild(h3);
+        art.appendChild(ul);
+        logBox.appendChild(art);
+      });
+    })();
+
+    /* ---- 页面名片 ---- */
+    (function renderIdcard() {
+      $$('[data-cpk-summary]').forEach(function (el) {
+        el.textContent = META.summary || '这一页还没有写页面名片。';
+      });
+      var tags = [];
+      if (META.kind === 'collection') {
+        tags = ['全样本册外壳', '六套主干 × 六个衍生包', '12 个可交互样张'];
+      } else if (META.kind === 'page') {
+        tags = ['独立页面', '风格 · ' + (META.stemName || '未标注')];
+        if (Array.isArray(META.packages) && META.packages.length) {
+          META.packages.forEach(function (pkName) { tags.push('衍生包 · ' + pkName); });
+        }
+      } else {
+        tags.push('主干 · ' + (META.stemName || '未标注'));
+        if (Array.isArray(META.packages) && META.packages.length) {
+          META.packages.forEach(function (pkName) { tags.push('衍生包 · ' + pkName); });
+        } else {
+          tags.push('不加包');
+        }
+        if (META.kind === 'package') tags.push('衍生包样张');
+        else tags.push('主干样张');
+      }
+      var tagWrap = $('[data-cpk-tags]');
+      tags.forEach(function (text) {
+        var span = document.createElement('span');
+        span.className = 'cpk-tag';
+        span.textContent = text;
+        tagWrap.appendChild(span);
+      });
+    })();
+
+    /* ---- 文件指纹 + 复制引用 ---- */
+    (function renderFingerprint() {
+      var f = META.file || {};
+      var p = META.page || {};
+      var fill = function (sel, value) {
+        $$(sel).forEach(function (el) { el.textContent = value || '未登记'; });
+      };
+      fill('[data-cpk-fname]', f.name);
+      fill('[data-cpk-floc]', f.location);
+      fill('[data-cpk-fsha]', f.sha256);
+      fill('[data-cpk-psha]', p.sha256);
+    })();
+
+    /* ---- 反馈去向说明 ---- */
+    (function renderRoute() {
+      routeBox.textContent = '';
+      var line1 = document.createElement('strong');
+      line1.appendChild(document.createTextNode('反馈会送到 '));
+      var code = document.createElement('code');
+      code.textContent = target.repo;
+      line1.appendChild(code);
+      routeBox.appendChild(line1);
+      var small = document.createElement('small');
+      var why = {
+        repo: '这个文件登记了专属仓库，反馈放进该仓库的 Issues。',
+        'explicit-fallback': '这个文件指定使用统一反馈库。',
+        none: '这个文件还没登记专属仓库，按约定放进统一反馈库。',
+        share: '这个文件属于分享库（只负责分享，不收反馈），按约定放进统一反馈库。',
+        invalid: '登记的仓库名格式不对，先按约定放进统一反馈库。'
+      }[target.reason] || '';
+      small.textContent = why + (target.reason === 'repo' ? '' : ' 以后给它建了独立仓库，只要改一下页面里的仓库登记，就会自动改送到那边。');
+      routeBox.appendChild(small);
+      var issuesUrl = buildPageIssuesUrl(target.repo, META.pageId);
+      issueLinks.forEach(function (link) {
+        link.href = issuesUrl;
+        link.setAttribute('aria-label', '在新标签页查看这一页在 ' + target.repo + ' 已有的反馈');
+      });
+    })();
+
+    /* ---- 表单选项 ---- */
+    TYPES.forEach(function (t, i) {
+      var label = document.createElement('label');
+      label.className = 'cpk-chip';
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = 'cpk-type';
+      input.value = t;
+      input.id = 'cpk-type-' + i;
+      input.checked = i === 0;
+      var span = document.createElement('span');
+      span.textContent = t;
+      label.appendChild(input);
+      label.appendChild(span);
+      typeWrap.appendChild(label);
+    });
+    (function fillSections() {
+      var opt = document.createElement('option');
+      opt.value = '__all__';
+      opt.textContent = '整个页面';
+      sectionSel.appendChild(opt);
+      SECTIONS.forEach(function (s) {
+        if (!s || !s.name) return;
+        var o = document.createElement('option');
+        o.value = s.id || s.name;
+        o.textContent = s.name;
+        sectionSel.appendChild(o);
+      });
+      sectionSel.value = '__all__';
+    })();
+
+    /* ---- 工具 ---- */
+    function setStatus(text, tone) {
+      statusEl.textContent = text || '';
+      if (tone) statusEl.setAttribute('data-tone', tone);
+      else statusEl.removeAttribute('data-tone');
+    }
+    function updateCount() {
+      countEl.textContent = textArea.value.length + ' / 3000';
+    }
+    function selectedType() {
+      var el = form.querySelector('input[name="cpk-type"]:checked');
+      return el ? el.value : TYPES[0];
+    }
+    function checkedTypeInput() {
+      return form.querySelector('input[name="cpk-type"]:checked') || form.querySelector('input[name="cpk-type"]');
+    }
+    function currentSection() {
+      var opt = sectionSel.options[sectionSel.selectedIndex];
+      return { id: sectionSel.value, name: opt ? opt.textContent : '整个页面' };
+    }
+    function pageUrlText() {
+      try {
+        if (location.protocol === 'file:') return '本地文件（未上传）';
+        if (location.protocol === 'about:' || location.protocol === 'blob:' || location.protocol === 'data:') return '内嵌预览（未上传）';
+        return location.origin + location.pathname;
+      } catch (err) { return '未记录'; }
+    }
+    function collect() {
+      var sec = currentSection();
+      return {
+        type: selectedType(),
+        section: sec.name,
+        sectionId: sec.id,
+        text: textArea.value.trim(),
+        url: pageUrlText()
+      };
+    }
+
+    /* ---- 草稿（只存在本机 localStorage，不发送） ---- */
+    function readDraft() {
+      try {
+        var raw = localStorage.getItem(draftKey);
+        return raw ? JSON.parse(raw) : null;
+      } catch (err) { return null; }
+    }
+    function writeDraft() {
+      try {
+        if (textArea.value.trim()) {
+          localStorage.setItem(draftKey, JSON.stringify({
+            text: textArea.value,
+            type: selectedType(),
+            section: sectionSel.value,
+            at: new Date().toISOString()
+          }));
+        } else {
+          localStorage.removeItem(draftKey);
+        }
+      } catch (err) { /* 无痕 / file:// 下可能不允许，忽略 */ }
+    }
+    function scheduleDraft() {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(function () { writeDraft(); saveTimer = null; }, 250);
+    }
+    function applyDraft() {
+      var d = readDraft();
+      if (!d) return;
+      if (typeof d.text === 'string' && !textArea.value) textArea.value = d.text;
+      if (d.type) {
+        var radio = form.querySelector('input[name="cpk-type"][value="' + String(d.type).replace(/"/g, '\\"') + '"]');
+        if (radio) radio.checked = true;
+      }
+      if (d.section) {
+        for (var i = 0; i < sectionSel.options.length; i++) {
+          if (sectionSel.options[i].value === d.section) { sectionSel.selectedIndex = i; break; }
+        }
+      }
+      updateCount();
+    }
+
+    /* ---- 复制 ---- */
+    function fallbackCopy(text) {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed; left:-9999px; top:0; opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      ta.remove();
+      return ok;
+    }
+    function copyText(text) {
+      return new Promise(function (resolve) {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(fallbackCopy(text)); });
+        } else {
+          resolve(fallbackCopy(text));
+        }
+      });
+    }
+
+    /* ---- 打开链接 ---- */
+    function openExternal(url) {
+      var a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      root.appendChild(a);
+      a.click();
+      setTimeout(function () { a.remove(); }, 0);
+    }
+
+    /* ---- 组装与提交 ---- */
+    function buildCurrentIssue() {
+      var input = collect();
+      return {
+        title: buildIssueTitle(META, input.type),
+        body: composeIssue(META, target, input, new Date()),
+        input: input
+      };
+    }
+
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var built = buildCurrentIssue();
+      if (built.input.text.length < 2) {
+        setStatus('先写一句反馈吧，哪怕只有几个字也可以。', 'warn');
+        textArea.focus();
+        return;
+      }
+      writeDraft();
+      var plan = prepareSubmission(target.repo, built.title, built.body);
+      openExternal(plan.url);
+      if (plan.bodyIncluded) {
+        setStatus('已在新标签页打开 GitHub。登录后点绿色「Create」才算提交成功。', 'ok');
+      } else {
+        setStatus('写得比较长，先把完整反馈复制给你…', '');
+        copyText(built.body).then(function (ok) {
+          if (ok) setStatus('写得比较长：已复制完整反馈文本并在新标签页打开 GitHub，请在正文处粘贴，再点「Create」。', 'ok');
+          else setStatus('写得比较长：请点「复制反馈文本」，粘贴到 GitHub 新页面的正文里，再点「Create」。', 'warn');
+        });
+      }
+    });
+
+    copyBtn.addEventListener('click', function () {
+      var built = buildCurrentIssue();
+      if (built.input.text.length < 1) {
+        setStatus('还没有可复制的内容，先写一句吧。', 'warn');
+        textArea.focus();
+        return;
+      }
+      writeDraft();
+      copyText(built.body).then(function (ok) {
+        if (ok) setStatus('已复制完整反馈文本（含定位信息），可以直接粘贴到 GitHub 正文。', 'ok');
+        else setStatus('复制没有成功，请手动选中文本复制。', 'warn');
+      });
+    });
+
+    clearBtn.addEventListener('click', function () {
+      textArea.value = '';
+      var first = form.querySelector('input[name="cpk-type"]');
+      if (first) first.checked = true;
+      sectionSel.value = '__all__';
+      try { localStorage.removeItem(draftKey); } catch (err) {}
+      updateCount();
+      setStatus('草稿已清空。', '');
+      textArea.focus();
+    });
+
+    copyCiteBtn.addEventListener('click', function () {
+      copyText(buildCiteText(META)).then(function (ok) {
+        citeStatus.setAttribute('data-tone', ok ? 'ok' : 'warn');
+        citeStatus.textContent = ok
+          ? '已复制页面引用（含文件名、页面 ID、版本和两枚 SHA-256）。'
+          : '复制没有成功，请手动选中上面的指纹复制。';
+      });
+    });
+
+    textArea.addEventListener('input', function () {
+      updateCount();
+      if (statusEl.textContent) setStatus('', '');
+      scheduleDraft();
+    });
+    sectionSel.addEventListener('change', function () { writeDraft(); });
+    typeWrap.addEventListener('change', function () { writeDraft(); });
+
+    /* ---- 面板切换：右下「页面档案」= 档案；顶栏「反馈」= 表单 ---- */
+    function setMode(which) {
+      var showFb = which === 'fb';
+      panelLog.hidden = showFb;
+      panelFb.hidden = !showFb;
+      titleEl.textContent = showFb ? '写一条反馈' : baseTitle;
+      subEl.textContent = showFb ? ('关于：' + baseTitle + ' · v' + VERSION) : baseSub;
+      eyebrowLabel.textContent = showFb ? '写反馈' : '页面档案';
+      panelFb.scrollTop = 0;
+      panelLog.scrollTop = 0;
+    }
+
+    /* ---- 打开 / 关闭 ---- */
+    function focusables() {
+      var sel = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+      return Array.prototype.slice.call(dialog.querySelectorAll(sel)).filter(function (el) {
+        return !el.hasAttribute('hidden') && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0);
+      });
+    }
+    function openDialog(tab, opener) {
+      if (isOpen) return;
+      isOpen = true;
+      lastFocus = opener || document.activeElement;
+      prevOverflow = { html: document.documentElement.style.overflow, body: document.body.style.overflow };
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      overlay.hidden = false;
+      launch.setAttribute('aria-expanded', 'true');
+      setMode(tab === 'fb' ? 'fb' : 'log');
+      updateCount();
+      closeBtn.focus();
+    }
+    function closeDialog() {
+      if (!isOpen) return;
+      isOpen = false;
+      overlay.hidden = true;
+      launch.setAttribute('aria-expanded', 'false');
+      if (prevOverflow) {
+        document.documentElement.style.overflow = prevOverflow.html;
+        document.body.style.overflow = prevOverflow.body;
+      }
+      if (lastFocus && typeof lastFocus.focus === 'function') {
+        try { lastFocus.focus(); } catch (err) {}
+      }
+    }
+    /* ---- 顶栏「反馈」按钮（桌面在主题按钮左侧，移动端在 ☰ 菜单里） ---- */
+    function closeMobileMenu() {
+      var toggles = ['mobileMenuBtn', 'menuBtn', 'burger'];
+      toggles.forEach(function (id) {
+        var t = document.getElementById(id);
+        if (!t) return;
+        if (t.getAttribute('aria-expanded') === 'true') {
+          try { t.click(); } catch (err) {}
+        }
+        t.setAttribute('aria-expanded', 'false');
+        if (id === 'burger' && /^[☰✕]$/.test(t.textContent.trim())) t.textContent = '☰';
+      });
+      var winterMenu = document.getElementById('mobileMenu');
+      if (winterMenu && winterMenu.classList.contains('md:hidden')) {
+        winterMenu.classList.add('hidden');
+      }
+      var menu = document.getElementById('mobileMenu') || document.getElementById('navLinks');
+      if (!menu || !menu.classList.contains('open')) return;
+      menu.classList.remove('open');
+      var b = document.getElementById('burger');
+      if (b) {
+        b.setAttribute('aria-expanded', 'false');
+        b.textContent = '☰';
+      }
+    }
+    function makeNavButton(isMobile) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cpk-nav-feedback' + (isMobile ? ' cpk-nav-feedback-mobile' : '');
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-controls', 'cpk-overlay');
+      btn.setAttribute('aria-label', '打开本页的反馈表单');
+      btn.title = '写一条反馈（会带上页面定位信息）';
+      var icon = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 5.5h15v10.5h-6l-4.5 3.5v-3.5h-4.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>';
+      if (isMobile) {
+        btn.innerHTML = '<span class="cpk-nav-label">' + icon + '<span>写反馈</span></span><span class="cpk-nav-arrow" aria-hidden="true">↗</span>';
+      } else {
+        btn.innerHTML = icon + '<span>反馈</span>';
+      }
+      btn.addEventListener('click', function () {
+        closeMobileMenu();
+        openDialog('fb', btn);
+      });
+      return btn;
+    }
+    function mountNavButtons() {
+      var explicit = document.querySelector('[data-cpk-nav-anchor]');
+      var themeBtn = document.getElementById('themeBtn') || document.getElementById('themeToggle');
+      var anchor = explicit || themeBtn;
+      if (anchor && anchor.parentNode) {
+        anchor.parentNode.insertBefore(makeNavButton(false), anchor);
+      }
+      var menu = document.getElementById('mobileMenu') || document.getElementById('navLinks');
+      if (menu) {
+        var host = menu;
+        if (menu.id === 'mobileMenu' && menu.firstElementChild &&
+            /^(DIV|SECTION|UL|NAV)$/.test(menu.firstElementChild.tagName)) {
+          host = menu.firstElementChild;
+        }
+        host.appendChild(makeNavButton(true));
+      }
+    }
+
+    launch.addEventListener('click', function () { openDialog('log', launch); });
+    closeBtn.addEventListener('click', closeDialog);
+    overlay.addEventListener('mousedown', function (ev) { if (ev.target === overlay) closeDialog(); });
+    mountNavButtons();
+    setMode('log');
+
+    /* ---- 全局键盘：Esc 关闭 + Tab 焦点圈在弹窗里 ---- */
+    document.addEventListener('keydown', function (ev) {
+      if (!isOpen) return;
+      if (ev.isComposing) return;
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeDialog();
+        return;
+      }
+      if (ev.key === 'Tab') {
+        var list = focusables();
+        if (!list.length) { ev.preventDefault(); return; }
+        var first = list[0];
+        var last = list[list.length - 1];
+        var active = document.activeElement;
+        if (ev.shiftKey) {
+          if (active === first || !dialog.contains(active)) { ev.preventDefault(); last.focus(); }
+        } else if (active === last || !dialog.contains(active)) {
+          ev.preventDefault();
+          first.focus();
+        }
+      }
+    }, true);
+
+    /* ---- 初次检查：有没有上次没发完的草稿 ---- */
+    updateCount();
+    var oldDraft = readDraft();
+    if (oldDraft && typeof oldDraft.text === 'string' && oldDraft.text.trim()) {
+      applyDraft();
+      setStatus('已恢复上次没发完的草稿（只存在这台设备上）。', '');
+    }
+
+    /* 暴露一点运行时信息，便于未来扩展 / 调试（不涉及任何自动发送） */
+    window.CutePageKit = {
+      version: '1.3.0',
+      meta: META,
+      target: target,
+      open: openDialog,
+      getIssueDraft: function () { return buildCurrentIssue(); }
+    };
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
+  else init();
+})();
+
+</script>
+</body>
+</html>
