@@ -140,6 +140,8 @@ public final class RailMapScreen extends Screen {
 	private final List<Button> styleButtons = new ArrayList<>();
 	/** The four style values when the panel was built; applyState rebuilds the panel when they change. */
 	private String styleSnapshot = "";
+	private int stylePage;
+	private int stylePages = 1;
 	private int styleX;
 	private int styleY;
 	private int styleW;
@@ -147,25 +149,51 @@ public final class RailMapScreen extends Screen {
 	private static final String[] STYLE_LABELS = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
 	private static final String[] STYLE_DEFAULT_LABELS = { "默认·石砖", "默认·云杉栅栏", "默认·铜灯", "默认·石砖" };
 	/** Common blocks offered per component; ids missing from the registry are skipped when the panel is built. */
-	private static final String[][] STYLE_CANDIDATES = {
-			{ "minecraft:stone_bricks", "minecraft:deepslate_bricks", "minecraft:deepslate_tiles", "minecraft:stone",
-					"minecraft:cobblestone", "minecraft:mossy_stone_bricks", "minecraft:andesite",
-					"minecraft:polished_andesite", "minecraft:tuff_bricks", "minecraft:bricks",
-					"minecraft:smooth_stone", "minecraft:polished_blackstone_bricks", "minecraft:mud_bricks",
-					"minecraft:quartz_block", "minecraft:nether_bricks" },
-			{ "minecraft:spruce_fence", "minecraft:oak_fence", "minecraft:birch_fence", "minecraft:jungle_fence",
-					"minecraft:acacia_fence", "minecraft:dark_oak_fence", "minecraft:mangrove_fence",
-					"minecraft:cherry_fence", "minecraft:pale_oak_fence", "minecraft:bamboo_fence",
-					"minecraft:crimson_fence", "minecraft:warped_fence" },
-			{ "minecraft:copper_lantern", "minecraft:lantern", "minecraft:soul_lantern", "minecraft:glowstone",
-					"minecraft:sea_lantern", "minecraft:shroomlight", "minecraft:redstone_lamp",
-					"minecraft:ochre_froglight", "minecraft:verdant_froglight", "minecraft:pearlescent_froglight",
-					"minecraft:jack_o_lantern" },
-			{ "minecraft:stone_bricks", "minecraft:deepslate_bricks", "minecraft:deepslate_tiles", "minecraft:stone",
-					"minecraft:cobblestone", "minecraft:mossy_stone_bricks", "minecraft:andesite",
-					"minecraft:polished_andesite", "minecraft:tuff_bricks", "minecraft:bricks",
-					"minecraft:smooth_stone", "minecraft:polished_blackstone_bricks", "minecraft:mud_bricks",
-					"minecraft:quartz_block", "minecraft:nether_bricks" } };
+	private static final String[] STYLE_BASE = { "minecraft:stone_bricks", "minecraft:deepslate_bricks",
+			"minecraft:deepslate_tiles", "minecraft:stone", "minecraft:cobblestone", "minecraft:mossy_stone_bricks",
+			"minecraft:andesite", "minecraft:polished_andesite", "minecraft:tuff_bricks", "minecraft:bricks",
+			"minecraft:smooth_stone", "minecraft:polished_blackstone_bricks", "minecraft:mud_bricks",
+			"minecraft:quartz_block", "minecraft:nether_bricks",
+			// logs and stems
+			"minecraft:oak_log", "minecraft:spruce_log", "minecraft:birch_log", "minecraft:jungle_log",
+			"minecraft:acacia_log", "minecraft:dark_oak_log", "minecraft:mangrove_log", "minecraft:cherry_log",
+			"minecraft:pale_oak_log", "minecraft:crimson_stem", "minecraft:warped_stem",
+			// planks
+			"minecraft:oak_planks", "minecraft:spruce_planks", "minecraft:birch_planks", "minecraft:jungle_planks",
+			"minecraft:acacia_planks", "minecraft:dark_oak_planks", "minecraft:mangrove_planks",
+			"minecraft:cherry_planks", "minecraft:pale_oak_planks", "minecraft:bamboo_planks",
+			"minecraft:crimson_planks", "minecraft:warped_planks" };
+	private static final String[] STYLE_FENCE = { "minecraft:spruce_fence", "minecraft:oak_fence",
+			"minecraft:birch_fence", "minecraft:jungle_fence", "minecraft:acacia_fence", "minecraft:dark_oak_fence",
+			"minecraft:mangrove_fence", "minecraft:cherry_fence", "minecraft:pale_oak_fence",
+			"minecraft:bamboo_fence", "minecraft:crimson_fence", "minecraft:warped_fence",
+			"minecraft:nether_brick_fence",
+			// walls
+			"minecraft:stone_brick_wall", "minecraft:mossy_stone_brick_wall", "minecraft:cobblestone_wall",
+			"minecraft:mossy_cobblestone_wall", "minecraft:andesite_wall", "minecraft:granite_wall",
+			"minecraft:diorite_wall", "minecraft:brick_wall", "minecraft:deepslate_brick_wall",
+			"minecraft:deepslate_tile_wall", "minecraft:tuff_brick_wall", "minecraft:mud_brick_wall",
+			"minecraft:sandstone_wall", "minecraft:red_sandstone_wall", "minecraft:nether_brick_wall",
+			"minecraft:red_nether_brick_wall", "minecraft:prismarine_wall", "minecraft:blackstone_wall",
+			"minecraft:polished_blackstone_wall", "minecraft:polished_blackstone_brick_wall",
+			"minecraft:end_stone_brick_wall", "minecraft:resin_brick_wall",
+			// iron and copper bars (oxidized + waxed variants)
+			"minecraft:iron_bars", "minecraft:copper_bars", "minecraft:exposed_copper_bars",
+			"minecraft:weathered_copper_bars", "minecraft:oxidized_copper_bars", "minecraft:waxed_copper_bars",
+			"minecraft:waxed_exposed_copper_bars", "minecraft:waxed_weathered_copper_bars",
+			"minecraft:waxed_oxidized_copper_bars" };
+	private static final String[] STYLE_LAMP = { "minecraft:copper_lantern", "minecraft:exposed_copper_lantern",
+			"minecraft:weathered_copper_lantern", "minecraft:oxidized_copper_lantern",
+			"minecraft:waxed_copper_lantern", "minecraft:waxed_exposed_copper_lantern",
+			"minecraft:waxed_weathered_copper_lantern", "minecraft:waxed_oxidized_copper_lantern",
+			"minecraft:lantern", "minecraft:soul_lantern", "minecraft:glowstone", "minecraft:sea_lantern",
+			"minecraft:shroomlight", "minecraft:redstone_lamp", "minecraft:ochre_froglight",
+			"minecraft:verdant_froglight", "minecraft:pearlescent_froglight", "minecraft:jack_o_lantern" };
+	private static final String[][] STYLE_CANDIDATES = { STYLE_BASE, STYLE_FENCE, STYLE_LAMP, STYLE_BASE };
+	/** Candidate grid per page (5 columns x 4 rows). */
+	private static final int STYLE_COLS = 5;
+	private static final int STYLE_ROWS = 4;
+	private static final int STYLE_PAGE_SIZE = STYLE_COLS * STYLE_ROWS;
 
 	public RailMapScreen() {
 		super(Component.literal("TwinRail 规划图"));
@@ -192,6 +220,8 @@ public final class RailMapScreen extends Screen {
 		styleOpen = false;
 		styleButtons.clear();
 		styleSnapshot = "";
+		stylePage = 0;
+		stylePages = 1;
 		modeButtons[0] = addButton("平移", MODE_PAN);
 		modeButtons[1] = addButton("起点", MODE_START);
 		modeButtons[2] = addButton("终点", MODE_END);
@@ -516,8 +546,12 @@ public final class RailMapScreen extends Screen {
 
 	// ---- Style picker (component blocks) ----
 
-	/** Opens the picker for the four component blocks: tabs per component, common blocks, and the block in hand. */
+	/** Opens the picker for the four component blocks: tabs per component, paged common blocks, and the block in hand. */
 	private void openStylePanel(int tab) {
+		openStylePanel(tab, 0);
+	}
+
+	private void openStylePanel(int tab, int page) {
 		closeStylePanel();
 		closeDirectory();
 		closeRename(false);
@@ -532,7 +566,7 @@ public final class RailMapScreen extends Screen {
 		styleX = (width - styleW) / 2;
 		styleY = extraBottomY + 8;
 		int innerW = styleW - pad * 2;
-		int colW = (innerW - gap * 3) / 4;
+		int tabW = (innerW - gap * 3) / 4;
 		Button close = Button.builder(Component.literal("关闭"), button -> closeStylePanel())
 				.bounds(styleX + styleW - pad - 46, styleY + 4, 46, 16).build();
 		styleButtons.add(close);
@@ -541,7 +575,7 @@ public final class RailMapScreen extends Screen {
 		for (int i = 0; i < STYLE_LABELS.length; i++) {
 			final int t = i;
 			Button b = Button.builder(Component.literal((i == styleTab ? "▶ " : "") + STYLE_LABELS[i]),
-					button -> switchStyleTab(t)).bounds(styleX + pad + i * (colW + gap), rowY, colW, 18).build();
+					button -> switchStyleTab(t)).bounds(styleX + pad + i * (tabW + gap), rowY, tabW, 18).build();
 			styleButtons.add(b);
 			addRenderableWidget(b);
 		}
@@ -557,21 +591,34 @@ public final class RailMapScreen extends Screen {
 				ids.add(id);
 			}
 		}
-		int count = 0;
-		for (String id : ids) {
-			final String chosen = id;
-			Button b = Button.builder(Component.literal(styleOptionLabel(id, current, styleTab)),
-					button -> applyStyle(styleTab, chosen))
-					.bounds(styleX + pad + (count % 4) * (colW + gap), rowY + (count / 4) * 20, colW, 18).build();
+		int pages = Math.max(1, (ids.size() + STYLE_PAGE_SIZE - 1) / STYLE_PAGE_SIZE);
+		stylePage = Math.max(0, Math.min(pages - 1, page));
+		stylePages = pages;
+		int colW = (innerW - gap * (STYLE_COLS - 1)) / STYLE_COLS;
+		int from = stylePage * STYLE_PAGE_SIZE;
+		int to = Math.min(ids.size(), from + STYLE_PAGE_SIZE);
+		for (int k = from; k < to; k++) {
+			final String chosen = ids.get(k);
+			int n = k - from;
+			String label = fit(styleOptionLabel(chosen, current, styleTab), colW - 6);
+			Button b = Button.builder(Component.literal(label), button -> applyStyle(styleTab, chosen))
+					.bounds(styleX + pad + (n % STYLE_COLS) * (colW + gap), rowY + (n / STYLE_COLS) * 20, colW, 18)
+					.build();
 			styleButtons.add(b);
 			addRenderableWidget(b);
-			count++;
 		}
-		rowY += ((count + 3) / 4) * 20 + 2;
+		rowY += STYLE_ROWS * 20 + 2;
+		int pageW = 64;
+		Button prev = Button.builder(Component.literal("◀ 上页"),
+				button -> openStylePanel(styleTab, stylePage - 1)).bounds(styleX + pad, rowY, pageW, 18).build();
+		prev.active = stylePage > 0;
+		styleButtons.add(prev);
+		addRenderableWidget(prev);
+		int handX = styleX + pad + pageW + gap;
+		int handW = innerW - (pageW + gap) * 2;
 		String handId = handBlockId();
-		String handLabel = handId == null ? "用手上的方块（手里先拿一个方块）"
-				: "用手上的方块：" + blockName(handId);
-		Button hand = Button.builder(Component.literal(handLabel), button -> {
+		String handLabel = handId == null ? "用手上的方块（手里先拿一个方块）" : "用手上的方块：" + blockName(handId);
+		Button hand = Button.builder(Component.literal(fit(handLabel, handW - 6)), button -> {
 			String hid = handBlockId();
 			if (hid == null) {
 				this.message = "手里先拿一个方块（主手或副手），再点这里";
@@ -579,9 +626,14 @@ public final class RailMapScreen extends Screen {
 				return;
 			}
 			applyStyle(styleTab, hid);
-		}).bounds(styleX + pad, rowY, innerW, 18).build();
+		}).bounds(handX, rowY, handW, 18).build();
 		styleButtons.add(hand);
 		addRenderableWidget(hand);
+		Button next = Button.builder(Component.literal("下页 ▶"),
+				button -> openStylePanel(styleTab, stylePage + 1)).bounds(handX + handW + gap, rowY, pageW, 18).build();
+		next.active = stylePage < pages - 1;
+		styleButtons.add(next);
+		addRenderableWidget(next);
 		rowY += 22;
 		styleH = rowY - styleY + 16;
 	}
@@ -590,6 +642,19 @@ public final class RailMapScreen extends Screen {
 		if (tab != styleTab) {
 			openStylePanel(tab);
 		}
+	}
+
+	/** Truncates a button label with an ellipsis so it fits the given pixel width. */
+	private static String fit(String text, int maxWidth) {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.font == null || mc.font.width(text) <= maxWidth) {
+			return text;
+		}
+		String s = text;
+		while (s.length() > 1 && mc.font.width(s + "…") > maxWidth) {
+			s = s.substring(0, s.length() - 1);
+		}
+		return s + "…";
 	}
 
 	/** Sends the four style values with one component replaced; clicks apply immediately, no save button. */
@@ -910,7 +975,7 @@ public final class RailMapScreen extends Screen {
 		}
 		// While the style picker is open, rebuild it when the saved component blocks changed (check marks).
 		if (styleOpen && !styleKey(styleValues()).equals(styleSnapshot)) {
-			openStylePanel(styleTab);
+			openStylePanel(styleTab, stylePage);
 		}
 	}
 
@@ -1666,6 +1731,8 @@ public final class RailMapScreen extends Screen {
 			g.fill(styleX, styleY, styleX + styleW, styleY + styleH, 0xF0101820);
 			frame(g, styleX, styleY, styleX + styleW, styleY + styleH, 0xFF4A5A6A);
 			g.text(font, "构件方块：点一下立即生效（重新施工后按新方块铺）", styleX + 10, styleY + 8, 0xFFFFE066);
+			String pageText = "第 " + (stylePage + 1) + "/" + stylePages + " 页";
+			g.text(font, pageText, styleX + styleW - 10 - 46 - 8 - font.width(pageText), styleY + 8, 0xFFB8C4D0);
 			String[] values = styleValues();
 			String cur = values[styleTab].isEmpty() ? STYLE_DEFAULT_LABELS[styleTab] + "（默认）"
 					: blockName(values[styleTab]) + "  " + values[styleTab];

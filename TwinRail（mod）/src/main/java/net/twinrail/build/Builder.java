@@ -17,7 +17,9 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CrossCollisionBlock;
 import net.minecraft.world.level.block.FenceBlock;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.PoweredRailBlock;
+import net.minecraft.world.level.block.WallBlock;
 import net.minecraft.world.level.block.RailBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
@@ -26,6 +28,7 @@ import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.level.block.state.properties.WallSide;
 import net.twinrail.plan.LinePlan;
 import net.twinrail.plan.LinePlan.TrackBlock;
 import net.twinrail.plan.Section;
@@ -354,11 +357,14 @@ public final class Builder {
 	 */
 	private static BlockState fenceState(ServerLevel level, int x, int y, int z) {
 		BlockState base = STYLE.fence;
-		if (!(base.getBlock() instanceof FenceBlock fenceBlock)) {
-			return base; // walls / bars / solid blocks: written as-is, no connection properties
+		Block block = base.getBlock();
+		boolean wall = block instanceof WallBlock;
+		boolean fence = block instanceof FenceBlock;
+		boolean bars = block instanceof IronBarsBlock;
+		if (!wall && !fence && !bars) {
+			return base; // solid blocks: written as-is, no connection properties
 		}
 		BlockState state = base;
-		FenceBlock fence = fenceBlock;
 		for (Direction d : Direction.Plane.HORIZONTAL) {
 			int nx = x + d.getStepX();
 			int nz = z + d.getStepZ();
@@ -366,15 +372,20 @@ public final class Builder {
 			if (!link && level.getChunkSource().getChunkNow(nx >> 4, nz >> 4) != null) {
 				BlockPos np = new BlockPos(nx, y, nz);
 				BlockState neighbour = level.getBlockState(np);
-				link = fence.connectsTo(neighbour, neighbour.isFaceSturdy(level, np, d.getOpposite()),
-						d.getOpposite());
+				boolean sturdy = neighbour.isFaceSturdy(level, np, d.getOpposite());
+				if (fence) {
+					link = ((FenceBlock) block).connectsTo(neighbour, sturdy, d.getOpposite());
+				} else if (bars) {
+					link = ((IronBarsBlock) block).attachsTo(neighbour, sturdy);
+				} else {
+					link = neighbour.getBlock() == block || neighbour.getBlock() instanceof WallBlock || sturdy;
+				}
 			}
-			state = state.setValue(switch (d) {
-				case NORTH -> CrossCollisionBlock.NORTH;
-				case EAST -> CrossCollisionBlock.EAST;
-				case SOUTH -> CrossCollisionBlock.SOUTH;
-				default -> CrossCollisionBlock.WEST;
-			}, link);
+			if (wall) {
+				state = state.setValue(WallBlock.PROPERTY_BY_DIRECTION.get(d), link ? WallSide.LOW : WallSide.NONE);
+			} else {
+				state = state.setValue(CrossCollisionBlock.PROPERTY_BY_DIRECTION.get(d), link);
+			}
 		}
 		return state;
 	}
