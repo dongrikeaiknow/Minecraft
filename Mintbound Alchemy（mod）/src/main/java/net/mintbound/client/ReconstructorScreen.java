@@ -31,7 +31,8 @@ import java.util.Set;
  * 左键选中/购买，右键物品或分类标签切换收藏；搜索框有字时临时忽略分类、全库搜索。
  * 只进不卖，价格条只显示买入价。
  */
-public final class ReconstructorScreen extends AbstractContainerScreen<ReconstructorMenu> {
+public final class ReconstructorScreen extends AbstractContainerScreen<ReconstructorMenu>
+		implements PriceListPayload.PriceListRefreshable {
 	private static final int W = 288;
 	private static final int H = 190;
 	private static final int COLS = 8;
@@ -160,6 +161,14 @@ public final class ReconstructorScreen extends AbstractContainerScreen<Reconstru
 
 	private boolean isFav(String key) {
 		return favCache.contains(key);
+	}
+
+	/** 价目表收包后即时刷新（界面开着时避免空格子）。 */
+	@Override
+	public void refreshPriceData() {
+		source = new ArrayList<>();
+		page = 0;
+		rebuild();
 	}
 
 	private void rebuild() {

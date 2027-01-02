@@ -920,13 +920,30 @@
 						"minecraft:black_banner",
 						"minecraft:brown_banner",
 						"minecraft:creeper_banner_pattern",
-						"minecraft:skull_banner_pattern"
+						"minecraft:skull_banner_pattern",
+						"minecraft:mojang_banner_pattern"
 					]
 				},
 				{
 					"key": "潜影盒",
 					"items": [
-						"minecraft:shulker_box"
+						"minecraft:shulker_box",
+						"minecraft:magenta_shulker_box",
+						"minecraft:orange_shulker_box",
+						"minecraft:pink_shulker_box",
+						"minecraft:red_shulker_box",
+						"minecraft:white_shulker_box",
+						"minecraft:yellow_shulker_box",
+						"minecraft:blue_shulker_box",
+						"minecraft:cyan_shulker_box",
+						"minecraft:gray_shulker_box",
+						"minecraft:green_shulker_box",
+						"minecraft:light_blue_shulker_box",
+						"minecraft:light_gray_shulker_box",
+						"minecraft:lime_shulker_box",
+						"minecraft:purple_shulker_box",
+						"minecraft:black_shulker_box",
+						"minecraft:brown_shulker_box"
 					]
 				},
 				{
@@ -1090,7 +1107,8 @@
 						"minecraft:copper_pickaxe",
 						"minecraft:golden_pickaxe",
 						"minecraft:iron_pickaxe",
-						"minecraft:diamond_pickaxe"
+						"minecraft:diamond_pickaxe",
+						"minecraft:netherite_pickaxe"
 					]
 				},
 				{
@@ -1101,7 +1119,8 @@
 						"minecraft:copper_axe",
 						"minecraft:golden_axe",
 						"minecraft:iron_axe",
-						"minecraft:diamond_axe"
+						"minecraft:diamond_axe",
+						"minecraft:netherite_axe"
 					]
 				},
 				{
@@ -1112,7 +1131,8 @@
 						"minecraft:copper_shovel",
 						"minecraft:golden_shovel",
 						"minecraft:iron_shovel",
-						"minecraft:diamond_shovel"
+						"minecraft:diamond_shovel",
+						"minecraft:netherite_shovel"
 					]
 				},
 				{
@@ -1123,7 +1143,8 @@
 						"minecraft:copper_hoe",
 						"minecraft:golden_hoe",
 						"minecraft:iron_hoe",
-						"minecraft:diamond_hoe"
+						"minecraft:diamond_hoe",
+						"minecraft:netherite_hoe"
 					]
 				},
 				{
@@ -1142,16 +1163,36 @@
 						"minecraft:fishing_rod",
 						"minecraft:carrot_on_a_stick",
 						"minecraft:bundle",
+						"minecraft:firework_star",
+						"minecraft:magenta_bundle",
+						"minecraft:orange_bundle",
+						"minecraft:pink_bundle",
+						"minecraft:red_bundle",
 						"minecraft:warped_fungus_on_a_stick",
+						"minecraft:white_bundle",
+						"minecraft:yellow_bundle",
+						"minecraft:blue_bundle",
+						"minecraft:cyan_bundle",
+						"minecraft:gray_bundle",
+						"minecraft:green_bundle",
+						"minecraft:light_blue_bundle",
+						"minecraft:light_gray_bundle",
+						"minecraft:lime_bundle",
+						"minecraft:purple_bundle",
+						"minecraft:black_bundle",
+						"minecraft:brown_bundle",
 						"minecraft:brush",
 						"minecraft:spyglass",
+						"minecraft:netherite_upgrade_smithing_template",
 						"minecraft:flint_and_steel",
 						"minecraft:saddle",
 						"minecraft:shears",
+						"minecraft:totem_of_undying",
 						"minecraft:clock",
 						"minecraft:compass",
 						"minecraft:map",
-						"minecraft:recovery_compass"
+						"minecraft:recovery_compass",
+						"minecraft:elytra"
 					]
 				}
 			]
@@ -1167,7 +1208,8 @@
 						"minecraft:copper_sword",
 						"minecraft:golden_sword",
 						"minecraft:iron_sword",
-						"minecraft:diamond_sword"
+						"minecraft:diamond_sword",
+						"minecraft:netherite_sword"
 					]
 				},
 				{
@@ -1178,13 +1220,15 @@
 						"minecraft:copper_spear",
 						"minecraft:golden_spear",
 						"minecraft:iron_spear",
-						"minecraft:diamond_spear"
+						"minecraft:diamond_spear",
+						"minecraft:netherite_spear"
 					]
 				},
 				{
 					"key": "重锤与三叉戟",
 					"items": [
-						"minecraft:mace"
+						"minecraft:mace",
+						"minecraft:trident"
 					]
 				},
 				{
@@ -1212,20 +1256,29 @@
 					"items": [
 						"minecraft:leather_helmet",
 						"minecraft:copper_helmet",
+						"minecraft:chainmail_helmet",
 						"minecraft:turtle_helmet",
 						"minecraft:golden_helmet",
 						"minecraft:iron_helmet",
-						"minecraft:diamond_helmet"
+						"minecraft:diamond_helmet",
+						"minecraft:netherite_helmet"
 					]
 				},
 				{
 					"key": "胸甲",
 					"items": [
 						"minecraft:leather_chestplate",
+						"minecraft:copper_nautilus_armor",
 						"minecraft:copper_chestplate",
+						"minecraft:chainmail_chestplate",
+						"minecraft:golden_nautilus_armor",
+						"minecraft:iron_nautilus_armor",
 						"minecraft:golden_chestplate",
 						"minecraft:iron_chestplate",
-						"minecraft:diamond_chestplate"
+						"minecraft:diamond_nautilus_armor",
+						"minecraft:netherite_nautilus_armor",
+						"minecraft:diamond_chestplate",
+						"minecraft:netherite_chestplate"
 					]
 				},
 				{
@@ -1233,9 +1286,11 @@
 					"items": [
 						"minecraft:leather_leggings",
 						"minecraft:copper_leggings",
+						"minecraft:chainmail_leggings",
 						"minecraft:golden_leggings",
 						"minecraft:iron_leggings",
-						"minecraft:diamond_leggings"
+						"minecraft:diamond_leggings",
+						"minecraft:netherite_leggings"
 					]
 				},
 				{
@@ -1243,16 +1298,21 @@
 					"items": [
 						"minecraft:leather_boots",
 						"minecraft:copper_boots",
+						"minecraft:chainmail_boots",
 						"minecraft:golden_boots",
 						"minecraft:iron_boots",
-						"minecraft:diamond_boots"
+						"minecraft:diamond_boots",
+						"minecraft:netherite_boots"
 					]
 				},
 				{
 					"key": "狼铠与马铠",
 					"items": [
 						"minecraft:leather_horse_armor",
-						"minecraft:wolf_armor"
+						"minecraft:wolf_armor",
+						"minecraft:golden_horse_armor",
+						"minecraft:diamond_horse_armor",
+						"minecraft:netherite_horse_armor"
 					]
 				},
 				{
@@ -1313,7 +1373,8 @@
 						"minecraft:rabbit_stew",
 						"minecraft:beetroot_soup",
 						"minecraft:golden_carrot",
-						"minecraft:golden_apple"
+						"minecraft:golden_apple",
+						"minecraft:enchanted_golden_apple"
 					]
 				}
 			]
@@ -1443,6 +1504,7 @@
 						"minecraft:echo_shard",
 						"minecraft:ender_eye",
 						"minecraft:creeper_head",
+						"minecraft:dragon_breath",
 						"minecraft:shulker_shell",
 						"minecraft:wither_skeleton_skull",
 						"minecraft:end_crystal",
@@ -1479,6 +1541,7 @@
 						"minecraft:glass_bottle",
 						"minecraft:sugar",
 						"minecraft:fermented_spider_eye",
+						"minecraft:experience_bottle",
 						"minecraft:blaze_powder",
 						"minecraft:glistering_melon_slice",
 						"minecraft:ghast_tear"

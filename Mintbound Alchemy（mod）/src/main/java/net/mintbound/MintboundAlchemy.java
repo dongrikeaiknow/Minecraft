@@ -45,6 +45,7 @@ import net.mintbound.net.PriceListPayload;
 
 @Mod(MintboundAlchemy.MOD_ID)
 public final class MintboundAlchemy {
+	public static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 	public static final String MOD_ID = "mintbound";
 
 	public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(MOD_ID);
@@ -173,7 +174,13 @@ public final class MintboundAlchemy {
 		IEventBus bus = NeoForge.EVENT_BUS;
 		bus.addListener(RegisterCommandsEvent.class, event -> MintCommands.register(event.getDispatcher()));
 		bus.addListener(ServerAboutToStartEvent.class, event -> Economy.load(event.getServer()));
-		bus.addListener(ServerStartedEvent.class, event -> Economy.computePrices(event.getServer()));
+		bus.addListener(ServerStartedEvent.class, event -> {
+			try {
+				Economy.computePrices(event.getServer());
+			} catch (Exception e) {
+				LOGGER.error("[mintbound] 启动定价失败，价目表将为空", e);
+			}
+		});
 		if (FMLEnvironment.getDist() == net.neoforged.api.distmarker.Dist.CLIENT) {
 			net.mintbound.client.MintboundClient.init(modBus);
 		}

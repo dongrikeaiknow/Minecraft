@@ -20,6 +20,11 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SingleItemRecipe;
+import net.minecraft.world.item.crafting.SmithingRecipeInput;
+import net.minecraft.world.item.crafting.SmithingTransformRecipe;
+import net.minecraft.world.item.crafting.SmithingTrimRecipe;
+import net.minecraft.world.item.crafting.display.RecipeDisplay;
+import net.minecraft.util.context.ContextMap;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
@@ -48,6 +53,7 @@ import java.util.Map;
  * 锚定价与配方推导全部用整数铢；配置存 <存档>/mintbound/config.json。
  */
 public final class Economy {
+	private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
 	/** 1 铜锭 = 64 铢。 */
 	public static final int ZHU_PER_COPPER = 64;
 	public static final int ZHU_PER_IRON = 512;
@@ -259,6 +265,24 @@ public final class Economy {
 			map.put("minecraft:green_concrete", 2);
 			map.put("minecraft:red_concrete", 2);
 			map.put("minecraft:black_concrete", 2);
+			map.put("minecraft:netherite_upgrade_smithing_template", 512);
+			map.put("minecraft:firework_star", 34);
+			map.put("minecraft:trident", 16384);
+			map.put("minecraft:elytra", 36864);
+			map.put("minecraft:totem_of_undying", 1024);
+			map.put("minecraft:enchanted_golden_apple", 27648);
+			map.put("minecraft:chainmail_helmet", 1024);
+			map.put("minecraft:chainmail_chestplate", 1536);
+			map.put("minecraft:chainmail_leggings", 1280);
+			map.put("minecraft:chainmail_boots", 640);
+			map.put("minecraft:golden_horse_armor", 3072);
+			map.put("minecraft:diamond_horse_armor", 16384);
+			map.put("minecraft:dragon_breath", 1024);
+			map.put("minecraft:experience_bottle", 32);
+			map.put("minecraft:copper_nautilus_armor", 256);
+			map.put("minecraft:iron_nautilus_armor", 2048);
+			map.put("minecraft:golden_nautilus_armor", 1536);
+			map.put("minecraft:diamond_nautilus_armor", 16384);
 			return map;
 		}
 	}
@@ -486,17 +510,38 @@ public final class Economy {
 		list.sort(Comparator.comparingInt(Entry::valueZhu).thenComparing(Entry::id));
 		priceZhu = best;
 		priceList = List.copyOf(list);
-		System.out.println("[mintbound] 定价完成：" + priceList.size() + " 种商品（只买不卖），货币 "
+		LOGGER.info("[mintbound] 定价完成：" + priceList.size() + " 种商品（只买不卖），货币 "
 				+ COINS.size() + " 种平价；单位 1铢=1/64铜，买价×9/8、预留卖价×7/8，三位有效位量化");
 	}
 
 	private static ItemStack resultOf(Recipe<?> recipe) {
 		try {
+			if (recipe instanceof SmithingTrimRecipe) {
+				return null; // 盔甲纹饰只改组件，同 id 不单列
+			}
+			if (recipe instanceof SmithingTransformRecipe smith) {
+				ItemStack r = smith.assemble(new SmithingRecipeInput(ItemStack.EMPTY, ItemStack.EMPTY, ItemStack.EMPTY));
+				if (!r.isEmpty()) {
+					return r;
+				}
+			}
 			if (recipe instanceof CraftingRecipe crafting) {
-				return crafting.assemble(CraftingInput.EMPTY);
+				ItemStack r = crafting.assemble(CraftingInput.EMPTY);
+				if (!r.isEmpty()) {
+					return r;
+				}
 			}
 			if (recipe instanceof SingleItemRecipe stonecutter) {
-				return stonecutter.assemble(new SingleRecipeInput(ItemStack.EMPTY));
+				ItemStack r = stonecutter.assemble(new SingleRecipeInput(ItemStack.EMPTY));
+				if (!r.isEmpty()) {
+					return r;
+				}
+			}
+			for (RecipeDisplay display : recipe.display()) {
+				ItemStack r = display.result().resolveForFirstStack(ContextMap.EMPTY);
+				if (r != null && !r.isEmpty()) {
+					return r;
+				}
 			}
 		} catch (Exception ignored) {
 			// 个别依赖输入的配方跳过

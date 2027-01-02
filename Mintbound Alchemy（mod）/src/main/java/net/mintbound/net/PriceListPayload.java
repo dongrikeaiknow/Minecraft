@@ -99,7 +99,17 @@ public record PriceListPayload(List<Entry> entries, List<TaxGroup> groups) imple
 			}
 			LAST_MAP = map;
 			GROUPS = payload.groups();
+			// 若界面已打开，立即刷新（价目表晚于界面打开到达时避免空格子）
+			var gui = net.minecraft.client.Minecraft.getInstance().gui;
+			if (gui != null && gui.screen() instanceof PriceListRefreshable r) {
+				r.refreshPriceData();
+			}
 		});
+	}
+
+	/** 已打开的价目界面实现此接口，收包后即时刷新。 */
+	public interface PriceListRefreshable {
+		void refreshPriceData();
 	}
 
 	public static void send(ServerPlayer player, List<Economy.Entry> entries) {
@@ -116,5 +126,7 @@ public record PriceListPayload(List<Entry> entries, List<TaxGroup> groups) imple
 			groups.add(new TaxGroup(g.key, List.copyOf(cats)));
 		}
 		PacketDistributor.sendToPlayer(player, new PriceListPayload(List.copyOf(copy), List.copyOf(groups)));
+		net.mintbound.MintboundAlchemy.LOGGER.info("[mintbound] 下发价目表：{} 件商品，{} 个一级分类（{}）",
+				copy.size(), groups.size(), player.getName().getString());
 	}
 }
