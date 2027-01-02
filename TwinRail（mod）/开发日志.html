@@ -334,7 +334,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
       </article>
       <article class="stat-card">
         <span class="stat-icon" aria-hidden="true">🧱</span>
-        <p class="stat-num"><b>bce4562</b></p>
+        <p class="stat-num"><b>c914805</b></p>
         <p class="stat-label">最新提交（已推送远端）</p>
       </article>
     </div>
@@ -390,10 +390,10 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <h3><span class="mem-badge" aria-hidden="true">🗂️</span>架构地图<small>CODE MAP</small></h3>
         <ul class="plain-list">
           <li><strong>plan</strong>：<code>LinePlan</code> 纵断面与双线、<code>AStarPlanner</code> 16 格网格 A*、<code>HeightPlanner</code> CLEARANCE=5、<code>Geometry</code> 偏移/拐点/折返检测。</li>
-          <li><strong>build</strong>：<code>Builder</code> 分遍施工（清障→基础→轨道/火把→里程牌）、<code>BuildService</code> 每 tick ≤2 区块 + Boss 条 + 续建、<code>Snapshot</code> 撤销。</li>
+          <li><strong>build</strong>：<code>Builder</code> 分遍施工（清障→基础→轨道/火把→里程牌）、<code>BuildStyle</code> 四类构件方块、<code>BuildService</code> 每 tick ≤2 区块 + Boss 条 + 续建 + 其他已建线路保护、<code>Snapshot</code> 撤销。</li>
           <li><strong>data</strong>：<code>RailStore</code> 读写 <code>state.json</code>（多线路、道岔、联络线、已建格）；<code>TerrainStore</code> 缓存底图 <code>terrain.json</code> 并后台扫 mca。</li>
-          <li><strong>network</strong>：<code>MapActionPayload</code> 操作、<code>MapStatePayload</code> 状态、<code>LineRenamePayload</code> 改正式编号；record 变更要同步 encode/decode/send。</li>
-          <li><strong>client</strong>：<code>RailMapScreen</code> 规划图（双线、标签、目录、过滤）；<code>ClientWorldOverlay</code> 世界内禁行红框。</li>
+          <li><strong>network</strong>：<code>MapActionPayload</code> 操作、<code>MapStatePayload</code> 状态、<code>LineRenamePayload</code> 改正式名（显示时正式名优先，未填则显示纯数字自动编号）；record 变更要同步 encode/decode/send。</li>
+          <li><strong>client</strong>：<code>RailMapScreen</code> 规划图（双线、标签、目录、构件面板、材料试算）；<code>RailOverviewScreen</code> 只读线路总览图；<code>ClientWorldOverlay</code> 世界内禁行 / 软避让填充柱与施工投影。</li>
           <li><strong>service / command</strong>：<code>RailActions</code> 统一动作逻辑；<code>RailCommands</code> 后备命令与物品共用它。</li>
         </ul>
       </article>
@@ -405,6 +405,8 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
           <li><strong>写入标志</strong>：<code>UPDATE_SKIP_ALL_SIDEEFFECTS</code> 含 <code>UPDATE_KNOWN_SHAPE</code>，栅栏等连接属性不会自动算，需要自己写入正确的 BlockState。</li>
           <li><strong>区块 NBT</strong>：26.4 调色板带属性的条目是 <code>{id, properties}</code>，不是 <code>Name</code>；<code>TerrainStore</code> 解码按此处理。</li>
           <li><strong>分支隔离</strong>：主工作区可能停在别的分支，TwinRail 提交一律在 twinrail 工作树里，限定 <code>TwinRail（mod）</code> 路径，别动 mintbound。</li>
+          <li><strong>默认样式判空</strong>：<code>BuildStyle</code> 的 <code>base</code> / <code>pillar</code> 为 null 表示默认石砖，<code>matchesBlock</code> 直接用会 NPE（v1.7.4 崩溃根因）；默认样式由 <code>OWN_MATERIALS</code> 覆盖。</li>
+          <li><strong>已建线路不自动并入</strong>：新线接上已建线若合并重算会覆盖旧线、叠出双层（v1.7.3 修复）；现在新线独立规划、重叠处自动抬高，施工端再跳过旧线方块。</li>
         </ul>
       </article>
     </div>
@@ -440,13 +442,15 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
           <li><span class="tag">材料箱</span><span><b>材料箱</b>：在规划图里登记容器（箱子 / 木桶 / 潜影盒）为本线材料来源，也可一键登记起点 16 格内的容器；支持逐个取消与<b>清除全部材料箱</b>（二次确认，只清登记关系、不动箱子本身）；材料池 = 材料箱 + 背包，先用材料箱再用背包，按需取用、余料不动；清单显示 需求 / 材料箱 / 背包 / 缺口，缺料时提示放哪个箱子、补齐后继续。</span></li>
           <li><span class="tag">创造</span><span><b>创造免料</b>：创造模式不检查材料、不消耗物品。</span></li>
         </ul>
-        <div class="note-box"><strong>已实现（v1.6.0）：</strong>方案一/二/三命名、禁行/撤销开关式点选、材料箱（规划图右键容器登记、起点 16 格一键登记、二次确认清空全部）、MaterialAudit 精确试算与逐区块扣料、生存材料门槛与创造免料。<br><strong>已实现（v1.7.0）：</strong>地图拆两张（规划图 + 新物品「双线总览图」<code>overview_map</code> 的只读线路总览界面，点击切换、可改编号/名称）；施工前半透明投影（蓝图轨道 / 绿护栏，只画 64 格内，「投影」按钮或 <code>P</code> 键开关）；禁行/软避让改红/黄半透明填充柱 + 地图「框禁」拖矩形；四类构件自定义方块（目录「构件方块」面板或 <code>/rail style</code>）。</div>
+        <div class="note-box"><strong>已实现（v1.6.0）：</strong>方案一/二/三命名、禁行/撤销开关式点选、材料箱（规划图右键容器登记、起点 16 格一键登记、二次确认清空全部）、MaterialAudit 精确试算与逐区块扣料、生存材料门槛与创造免料。<br><strong>已实现（v1.7.0）：</strong>地图拆两张（规划图 + 新物品「双线总览图」<code>overview_map</code> 的只读线路总览界面，点击切换、可改编号/名称）；施工前半透明投影（蓝图轨道 / 绿护栏，只画 64 格内，「投影」按钮或 <code>P</code> 键开关）；禁行/软避让改红/黄半透明填充柱 + 地图「框禁」拖矩形；四类构件自定义方块（目录「构件方块」面板或 <code>/rail style</code>）。<br><strong>已实现（v1.7.1–v1.7.4）：</strong>目录紧凑重排与构件方块点选面板（手持方块检测、分页、原木/木板/墙类/栏杆候选）；在已建线路上重标端点自动新建下一条线；新线接已建线路不再并入，重叠处自动抬高，施工跳过旧线方块；修复跨线保护 NPE；自动编号改为纯数字，正式名单独显示。</div>
       </article>
       <article class="next-card next-wide">
         <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
         <p class="next-sub">来自 ROADMAP「第五版 · 以后想做再做」与当前进度。</p>
         <ul class="roadmap-list">
           <li class="now"><span class="tag">待实测</span><span>v1.5.5 桥面护栏：旧线路再点一次「开始施工」刷新栅栏连接状态。</span></li>
+          <li class="now"><span class="tag">待实测</span><span>v1.7.3 新线接已建线路：旧线保持原样，新线重叠处自动抬高从上方通过；施工时旧线方块被跳过。</span></li>
+          <li class="now"><span class="tag">待实测</span><span>v1.7.4 线路编号：新线显示纯数字 1 / 2 / 3，改名填「1 号线」后直接显示正式名。</span></li>
           <li class="now"><span class="tag">已完成</span><span>方块自定义配置（轨下地基 / 两侧护栏 / 上方灯 / 下方柱子四类构件，v1.7.0 起可自定义方块）。</span></li>
           <li><span class="tag">想做</span><span>车站、乘降所模板（当前明确不做，留给以后）。</span></li>
           <li><span class="tag">想做</span><span>地图墙 / 线路图物品。</span></li>
@@ -1101,7 +1105,8 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
       "title": "v2.0 收录 v1.7.4：修复旧线保护崩溃，自动编号改纯数字、正式名独立显示",
       "items": [
         "时间线新增 v1.7.4：修复施工跨线保护时的 NPE 崩溃；新线自动编号改为纯数字 1/2/3；玩家填写的正式名直接作为线路显示名。",
-        "首屏最新版本卡、统计与安装包更新到 v1.7.4。"
+        "首屏最新版本卡、统计与安装包更新到 v1.7.4。",
+        "架构地图、踩过的坑、待实测清单同步到 v1.7.4；最新提交卡片更新为 c914805。"
       ]
     },
     {
@@ -1201,14 +1206,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "e78aa73cf5257a68703d6e66382554566ec7b672f276c47b20fd92cbbd375a65",
+    "sha256": "a556e7915d8aded8c529817a0ac1052d027336e2533e05f40a6d9b3aa59880ea",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
-    "commit": "bce4562"
+    "commit": "c914805"
   },
   "page": {
-    "sha256": "ce9b89c65a751f8f6db4af8f7b97791ea9f0d996f631a108a4020cd9c3d34bca"
+    "sha256": "11876759541ab5a181a255aabfcda2d77e2a95aa2db64c2721904a5a572a0c7c"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
