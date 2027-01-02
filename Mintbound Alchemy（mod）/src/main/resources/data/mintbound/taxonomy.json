@@ -299,7 +299,6 @@
 				{
 					"key": "原木与木头",
 					"items": [
-						"minecraft:stripped_bamboo_block",
 						"minecraft:acacia_log",
 						"minecraft:birch_log",
 						"minecraft:cherry_log",
@@ -348,6 +347,7 @@
 						"minecraft:stripped_spruce_wood",
 						"minecraft:warped_hyphae",
 						"minecraft:bamboo_block",
+						"minecraft:stripped_bamboo_block",
 						"minecraft:stripped_crimson_hyphae",
 						"minecraft:stripped_warped_hyphae"
 					]
@@ -355,8 +355,6 @@
 				{
 					"key": "木板",
 					"items": [
-						"minecraft:bamboo_mosaic",
-						"minecraft:bamboo_planks",
 						"minecraft:acacia_planks",
 						"minecraft:birch_planks",
 						"minecraft:cherry_planks",
@@ -368,14 +366,14 @@
 						"minecraft:poplar_planks",
 						"minecraft:spruce_planks",
 						"minecraft:crimson_planks",
-						"minecraft:warped_planks"
+						"minecraft:warped_planks",
+						"minecraft:bamboo_mosaic",
+						"minecraft:bamboo_planks"
 					]
 				},
 				{
 					"key": "木楼梯",
 					"items": [
-						"minecraft:bamboo_mosaic_stairs",
-						"minecraft:bamboo_stairs",
 						"minecraft:acacia_stairs",
 						"minecraft:birch_stairs",
 						"minecraft:cherry_stairs",
@@ -387,14 +385,14 @@
 						"minecraft:poplar_stairs",
 						"minecraft:spruce_stairs",
 						"minecraft:crimson_stairs",
-						"minecraft:warped_stairs"
+						"minecraft:warped_stairs",
+						"minecraft:bamboo_mosaic_stairs",
+						"minecraft:bamboo_stairs"
 					]
 				},
 				{
 					"key": "木台阶",
 					"items": [
-						"minecraft:bamboo_mosaic_slab",
-						"minecraft:bamboo_slab",
 						"minecraft:acacia_slab",
 						"minecraft:birch_slab",
 						"minecraft:cherry_slab",
@@ -406,13 +404,14 @@
 						"minecraft:poplar_slab",
 						"minecraft:spruce_slab",
 						"minecraft:crimson_slab",
-						"minecraft:warped_slab"
+						"minecraft:warped_slab",
+						"minecraft:bamboo_mosaic_slab",
+						"minecraft:bamboo_slab"
 					]
 				},
 				{
 					"key": "栅栏",
 					"items": [
-						"minecraft:bamboo_fence",
 						"minecraft:nether_brick_fence",
 						"minecraft:acacia_fence",
 						"minecraft:birch_fence",
@@ -425,13 +424,13 @@
 						"minecraft:poplar_fence",
 						"minecraft:spruce_fence",
 						"minecraft:crimson_fence",
-						"minecraft:warped_fence"
+						"minecraft:warped_fence",
+						"minecraft:bamboo_fence"
 					]
 				},
 				{
 					"key": "栅栏门",
 					"items": [
-						"minecraft:bamboo_fence_gate",
 						"minecraft:acacia_fence_gate",
 						"minecraft:birch_fence_gate",
 						"minecraft:cherry_fence_gate",
@@ -443,13 +442,13 @@
 						"minecraft:poplar_fence_gate",
 						"minecraft:spruce_fence_gate",
 						"minecraft:crimson_fence_gate",
-						"minecraft:warped_fence_gate"
+						"minecraft:warped_fence_gate",
+						"minecraft:bamboo_fence_gate"
 					]
 				},
 				{
 					"key": "木门",
 					"items": [
-						"minecraft:bamboo_door",
 						"minecraft:acacia_door",
 						"minecraft:birch_door",
 						"minecraft:cherry_door",
@@ -461,13 +460,13 @@
 						"minecraft:poplar_door",
 						"minecraft:spruce_door",
 						"minecraft:crimson_door",
-						"minecraft:warped_door"
+						"minecraft:warped_door",
+						"minecraft:bamboo_door"
 					]
 				},
 				{
 					"key": "木活板门",
 					"items": [
-						"minecraft:bamboo_trapdoor",
 						"minecraft:acacia_trapdoor",
 						"minecraft:birch_trapdoor",
 						"minecraft:cherry_trapdoor",
@@ -479,13 +478,13 @@
 						"minecraft:poplar_trapdoor",
 						"minecraft:spruce_trapdoor",
 						"minecraft:crimson_trapdoor",
-						"minecraft:warped_trapdoor"
+						"minecraft:warped_trapdoor",
+						"minecraft:bamboo_trapdoor"
 					]
 				},
 				{
 					"key": "木按钮",
 					"items": [
-						"minecraft:bamboo_button",
 						"minecraft:acacia_button",
 						"minecraft:birch_button",
 						"minecraft:cherry_button",
@@ -497,13 +496,13 @@
 						"minecraft:poplar_button",
 						"minecraft:spruce_button",
 						"minecraft:crimson_button",
-						"minecraft:warped_button"
+						"minecraft:warped_button",
+						"minecraft:bamboo_button"
 					]
 				},
 				{
 					"key": "木压力板",
 					"items": [
-						"minecraft:bamboo_pressure_plate",
 						"minecraft:acacia_pressure_plate",
 						"minecraft:birch_pressure_plate",
 						"minecraft:cherry_pressure_plate",
@@ -515,13 +514,13 @@
 						"minecraft:poplar_pressure_plate",
 						"minecraft:spruce_pressure_plate",
 						"minecraft:crimson_pressure_plate",
-						"minecraft:warped_pressure_plate"
+						"minecraft:warped_pressure_plate",
+						"minecraft:bamboo_pressure_plate"
 					]
 				},
 				{
 					"key": "告示牌",
 					"items": [
-						"minecraft:bamboo_sign",
 						"minecraft:acacia_sign",
 						"minecraft:birch_sign",
 						"minecraft:cherry_sign",
@@ -534,7 +533,7 @@
 						"minecraft:spruce_sign",
 						"minecraft:crimson_sign",
 						"minecraft:warped_sign",
-						"minecraft:bamboo_hanging_sign",
+						"minecraft:bamboo_sign",
 						"minecraft:acacia_hanging_sign",
 						"minecraft:birch_hanging_sign",
 						"minecraft:cherry_hanging_sign",
@@ -546,13 +545,13 @@
 						"minecraft:poplar_hanging_sign",
 						"minecraft:spruce_hanging_sign",
 						"minecraft:crimson_hanging_sign",
-						"minecraft:warped_hanging_sign"
+						"minecraft:warped_hanging_sign",
+						"minecraft:bamboo_hanging_sign"
 					]
 				},
 				{
 					"key": "船与运输船",
 					"items": [
-						"minecraft:bamboo_raft",
 						"minecraft:acacia_boat",
 						"minecraft:birch_boat",
 						"minecraft:cherry_boat",
@@ -563,7 +562,6 @@
 						"minecraft:pale_oak_boat",
 						"minecraft:poplar_boat",
 						"minecraft:spruce_boat",
-						"minecraft:bamboo_chest_raft",
 						"minecraft:acacia_chest_boat",
 						"minecraft:birch_chest_boat",
 						"minecraft:cherry_chest_boat",
@@ -573,14 +571,15 @@
 						"minecraft:oak_chest_boat",
 						"minecraft:pale_oak_chest_boat",
 						"minecraft:poplar_chest_boat",
-						"minecraft:spruce_chest_boat"
+						"minecraft:spruce_chest_boat",
+						"minecraft:bamboo_raft",
+						"minecraft:bamboo_chest_raft"
 					]
 				},
 				{
 					"key": "木制杂项",
 					"items": [
 						"minecraft:ladder",
-						"minecraft:bamboo_shelf",
 						"minecraft:scaffolding",
 						"minecraft:acacia_shelf",
 						"minecraft:birch_shelf",
@@ -593,7 +592,8 @@
 						"minecraft:poplar_shelf",
 						"minecraft:spruce_shelf",
 						"minecraft:crimson_shelf",
-						"minecraft:warped_shelf"
+						"minecraft:warped_shelf",
+						"minecraft:bamboo_shelf"
 					]
 				}
 			]
@@ -958,16 +958,16 @@
 				{
 					"key": "工作台与功能台",
 					"items": [
-						"minecraft:composter",
-						"minecraft:grindstone",
-						"minecraft:crafting_table",
 						"minecraft:furnace",
-						"minecraft:cartography_table",
-						"minecraft:chiseled_bookshelf",
+						"minecraft:grindstone",
+						"minecraft:composter",
+						"minecraft:crafting_table",
 						"minecraft:flower_pot",
-						"minecraft:fletching_table",
+						"minecraft:cartography_table",
 						"minecraft:decorated_pot",
+						"minecraft:fletching_table",
 						"minecraft:loom",
+						"minecraft:chiseled_bookshelf",
 						"minecraft:beehive",
 						"minecraft:campfire",
 						"minecraft:smoker",
@@ -1001,8 +1001,8 @@
 					"key": "照明与光源",
 					"items": [
 						"minecraft:torch",
-						"minecraft:soul_torch",
 						"minecraft:jack_o_lantern",
+						"minecraft:soul_torch",
 						"minecraft:glowstone",
 						"minecraft:redstone_lamp",
 						"minecraft:sea_lantern",
@@ -1014,9 +1014,9 @@
 					"key": "装饰与展示",
 					"items": [
 						"minecraft:armor_stand",
-						"minecraft:item_frame",
 						"minecraft:sponge",
 						"minecraft:wet_sponge",
+						"minecraft:item_frame",
 						"minecraft:painting",
 						"minecraft:glow_item_frame",
 						"minecraft:iron_bars",
@@ -1068,8 +1068,8 @@
 					"items": [
 						"minecraft:rail",
 						"minecraft:powered_rail",
-						"minecraft:activator_rail",
 						"minecraft:detector_rail",
+						"minecraft:activator_rail",
 						"minecraft:minecart",
 						"minecraft:furnace_minecart",
 						"minecraft:chest_minecart",
@@ -1138,11 +1138,11 @@
 					"items": [
 						"minecraft:name_tag",
 						"minecraft:firework_rocket",
-						"minecraft:fishing_rod",
 						"minecraft:lead",
+						"minecraft:fishing_rod",
 						"minecraft:carrot_on_a_stick",
-						"minecraft:warped_fungus_on_a_stick",
 						"minecraft:bundle",
+						"minecraft:warped_fungus_on_a_stick",
 						"minecraft:brush",
 						"minecraft:spyglass",
 						"minecraft:flint_and_steel",
@@ -1308,8 +1308,8 @@
 						"minecraft:salmon",
 						"minecraft:spider_eye",
 						"minecraft:mushroom_stew",
-						"minecraft:suspicious_stew",
 						"minecraft:bread",
+						"minecraft:suspicious_stew",
 						"minecraft:rabbit_stew",
 						"minecraft:beetroot_soup",
 						"minecraft:golden_carrot",
@@ -1332,6 +1332,7 @@
 						"minecraft:cornflower",
 						"minecraft:dandelion",
 						"minecraft:lilac",
+						"minecraft:lily_of_the_valley",
 						"minecraft:open_eyeblossom",
 						"minecraft:orange_tulip",
 						"minecraft:oxeye_daisy",
@@ -1344,7 +1345,6 @@
 						"minecraft:vine",
 						"minecraft:white_tulip",
 						"minecraft:wildflowers",
-						"minecraft:lily_of_the_valley",
 						"minecraft:wither_rose",
 						"minecraft:golden_dandelion"
 					]
@@ -1367,19 +1367,19 @@
 					"items": [
 						"minecraft:kelp",
 						"minecraft:melon_seeds",
+						"minecraft:pumpkin_seeds",
 						"minecraft:bamboo",
 						"minecraft:cactus",
-						"minecraft:pumpkin_seeds",
 						"minecraft:sugar_cane",
+						"minecraft:carved_pumpkin",
 						"minecraft:pitcher_plant",
+						"minecraft:pumpkin",
+						"minecraft:sea_pickle",
 						"minecraft:torchflower",
 						"minecraft:wheat",
 						"minecraft:melon",
-						"minecraft:carved_pumpkin",
 						"minecraft:cocoa_beans",
-						"minecraft:nether_wart",
-						"minecraft:pumpkin",
-						"minecraft:sea_pickle"
+						"minecraft:nether_wart"
 					]
 				}
 			]
@@ -1392,20 +1392,20 @@
 					"items": [
 						"minecraft:copper_nugget",
 						"minecraft:charcoal",
+						"minecraft:coal",
 						"minecraft:glowstone_dust",
 						"minecraft:gold_nugget",
 						"minecraft:iron_nugget",
-						"minecraft:coal",
 						"minecraft:raw_copper",
 						"minecraft:amethyst_shard",
 						"minecraft:lapis_lazuli",
 						"minecraft:quartz",
+						"minecraft:coal_block",
 						"minecraft:gold_ingot",
 						"minecraft:raw_gold",
 						"minecraft:amethyst_block",
 						"minecraft:emerald",
 						"minecraft:raw_iron",
-						"minecraft:coal_block",
 						"minecraft:raw_copper_block",
 						"minecraft:lapis_block",
 						"minecraft:ancient_debris",
@@ -1435,17 +1435,17 @@
 						"minecraft:fire_charge",
 						"minecraft:armadillo_scute",
 						"minecraft:wind_charge",
-						"minecraft:ender_pearl",
 						"minecraft:nautilus_shell",
 						"minecraft:turtle_scute",
+						"minecraft:ender_pearl",
 						"minecraft:blaze_rod",
 						"minecraft:breeze_rod",
 						"minecraft:echo_shard",
 						"minecraft:ender_eye",
-						"minecraft:end_crystal",
 						"minecraft:creeper_head",
 						"minecraft:shulker_shell",
 						"minecraft:wither_skeleton_skull",
+						"minecraft:end_crystal",
 						"minecraft:heart_of_the_sea",
 						"minecraft:heavy_core",
 						"minecraft:nether_star"

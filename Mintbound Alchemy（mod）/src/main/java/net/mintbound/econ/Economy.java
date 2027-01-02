@@ -99,7 +99,7 @@ public final class Economy {
 
 		public static LinkedHashMap<String, Integer> defaultValues() {
 			LinkedHashMap<String, Integer> map = new LinkedHashMap<>();
-						map.put("minecraft:raw_copper", 64);
+			map.put("minecraft:raw_copper", 64);
 			map.put("minecraft:copper_ingot", 64);
 			map.put("minecraft:raw_iron", 512);
 			map.put("minecraft:iron_ingot", 512);
@@ -107,7 +107,7 @@ public final class Economy {
 			map.put("minecraft:gold_ingot", 384);
 			map.put("minecraft:diamond", 4096);
 			map.put("minecraft:emerald", 512);
-			map.put("minecraft:coal", 64);
+			map.put("minecraft:coal", 32);
 			map.put("minecraft:redstone", 16);
 			map.put("minecraft:lapis_lazuli", 128);
 			map.put("minecraft:quartz", 128);
@@ -146,7 +146,7 @@ public final class Economy {
 			map.put("minecraft:stripped_poplar_log", 19);
 			map.put("minecraft:stripped_crimson_stem", 22);
 			map.put("minecraft:stripped_warped_stem", 22);
-			map.put("minecraft:stripped_bamboo_block", 4);
+			map.put("minecraft:stripped_bamboo_block", 27);
 			map.put("minecraft:bamboo", 3);
 			map.put("minecraft:sugar_cane", 3);
 			map.put("minecraft:cactus", 3);
@@ -161,13 +161,13 @@ public final class Economy {
 			map.put("minecraft:potato", 6);
 			map.put("minecraft:carrot", 6);
 			map.put("minecraft:beetroot", 6);
-			map.put("minecraft:pumpkin", 13);
-			map.put("minecraft:carved_pumpkin", 13);
+			map.put("minecraft:pumpkin", 6);
+			map.put("minecraft:carved_pumpkin", 6);
 			map.put("minecraft:melon_slice", 1);
 			map.put("minecraft:apple", 13);
 			map.put("minecraft:cocoa_beans", 13);
 			map.put("minecraft:nether_wart", 13);
-			map.put("minecraft:sea_pickle", 13);
+			map.put("minecraft:sea_pickle", 6);
 			map.put("minecraft:brown_mushroom", 6);
 			map.put("minecraft:red_mushroom", 6);
 			map.put("minecraft:shelf_mushroom", 10);
@@ -178,7 +178,7 @@ public final class Economy {
 			map.put("minecraft:cornflower", 3);
 			map.put("minecraft:dandelion", 3);
 			map.put("minecraft:lilac", 3);
-			map.put("minecraft:lily_of_the_valley", 5);
+			map.put("minecraft:lily_of_the_valley", 3);
 			map.put("minecraft:orange_tulip", 3);
 			map.put("minecraft:oxeye_daisy", 3);
 			map.put("minecraft:peony", 3);
@@ -198,7 +198,7 @@ public final class Economy {
 			map.put("minecraft:feather", 6);
 			map.put("minecraft:bone", 6);
 			map.put("minecraft:gunpowder", 32);
-			map.put("minecraft:leather", 32);
+			map.put("minecraft:leather", 24);
 			map.put("minecraft:rabbit_hide", 6);
 			map.put("minecraft:ink_sac", 13);
 			map.put("minecraft:glow_ink_sac", 26);
@@ -230,35 +230,35 @@ public final class Economy {
 			map.put("minecraft:blaze_rod", 512);
 			map.put("minecraft:breeze_rod", 512);
 			map.put("minecraft:ghast_tear", 384);
-			map.put("minecraft:ender_pearl", 256);
+			map.put("minecraft:ender_pearl", 384);
 			map.put("minecraft:ancient_debris", 2048);
 			map.put("minecraft:echo_shard", 512);
 			map.put("minecraft:disc_fragment_5", 512);
 			map.put("minecraft:nether_star", 4096);
 			map.put("minecraft:heart_of_the_sea", 2048);
-			map.put("minecraft:heavy_core", 2048);
+			map.put("minecraft:heavy_core", 4096);
 			map.put("minecraft:shulker_shell", 1024);
 			map.put("minecraft:wither_skeleton_skull", 1024);
 			map.put("minecraft:creeper_head", 1024);
 			map.put("minecraft:nautilus_shell", 256);
 			map.put("minecraft:armadillo_scute", 128);
 			map.put("minecraft:turtle_scute", 256);
-			map.put("minecraft:white_concrete", 13);
-			map.put("minecraft:orange_concrete", 13);
-			map.put("minecraft:magenta_concrete", 13);
-			map.put("minecraft:light_blue_concrete", 13);
-			map.put("minecraft:yellow_concrete", 13);
-			map.put("minecraft:lime_concrete", 13);
-			map.put("minecraft:pink_concrete", 13);
-			map.put("minecraft:gray_concrete", 13);
-			map.put("minecraft:light_gray_concrete", 13);
-			map.put("minecraft:cyan_concrete", 13);
-			map.put("minecraft:purple_concrete", 13);
-			map.put("minecraft:blue_concrete", 13);
-			map.put("minecraft:brown_concrete", 13);
-			map.put("minecraft:green_concrete", 13);
-			map.put("minecraft:red_concrete", 13);
-			map.put("minecraft:black_concrete", 13);
+			map.put("minecraft:white_concrete", 2);
+			map.put("minecraft:orange_concrete", 2);
+			map.put("minecraft:magenta_concrete", 2);
+			map.put("minecraft:light_blue_concrete", 2);
+			map.put("minecraft:yellow_concrete", 2);
+			map.put("minecraft:lime_concrete", 2);
+			map.put("minecraft:pink_concrete", 2);
+			map.put("minecraft:gray_concrete", 2);
+			map.put("minecraft:light_gray_concrete", 2);
+			map.put("minecraft:cyan_concrete", 2);
+			map.put("minecraft:purple_concrete", 2);
+			map.put("minecraft:blue_concrete", 2);
+			map.put("minecraft:brown_concrete", 2);
+			map.put("minecraft:green_concrete", 2);
+			map.put("minecraft:red_concrete", 2);
+			map.put("minecraft:black_concrete", 2);
 			return map;
 		}
 	}
