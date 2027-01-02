@@ -4,14 +4,15 @@ license="MIT"
 
 [[mods]]
 modId="mintbound"
-version="0.3.4"
+version="0.4.0"
 displayName="Mintbound Alchemy"
 displayTest="IGNORE_ALL_VERSION"
 authors="Mintbound Alchemy"
 description='''
-Not everything is equivalent: a mint-and-alchemy exchange system. Everything priced by
-recipes and raw materials (milli-copper granularity), with buy/sell spread and conversion
-loss. Dissolver and Reconstructor blocks have full GUIs.
+Not everything is equivalent. v0.4 rules: base-8 unit ladder (diamond = 8 iron = 64 copper,
+copper = 8 qie = 64 zhu), buy price = value x 9/8 quantized to three significant base-8 digits,
+buy-only shop (no item recycling), money changer converts copper/iron/diamond/diamond block at par.
+Reconstructor has category browsing, search and favorites; prices derived from anchors + recipes.
 '''
 
 [[dependencies.mintbound]]

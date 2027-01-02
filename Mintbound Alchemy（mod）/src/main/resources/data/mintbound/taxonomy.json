@@ -1,0 +1,1490 @@
+{
+	"_note": "分类真源：一级分组 → 二级分类 → 物品 id。游戏内随价目表下发，离线脚本读同一份。",
+	"groups": [
+		{
+			"key": "建筑方块",
+			"cats": [
+				{
+					"key": "石材：石头与圆石",
+					"items": [
+						"minecraft:chiseled_stone_bricks",
+						"minecraft:cobblestone",
+						"minecraft:cobblestone_slab",
+						"minecraft:cobblestone_stairs",
+						"minecraft:cobblestone_wall",
+						"minecraft:cracked_stone_bricks",
+						"minecraft:smooth_stone",
+						"minecraft:smooth_stone_slab",
+						"minecraft:stone",
+						"minecraft:stone_brick_slab",
+						"minecraft:stone_brick_stairs",
+						"minecraft:stone_brick_wall",
+						"minecraft:stone_bricks",
+						"minecraft:stone_button",
+						"minecraft:stone_slab",
+						"minecraft:stone_stairs",
+						"minecraft:mossy_cobblestone_slab",
+						"minecraft:mossy_stone_brick_slab",
+						"minecraft:stone_pressure_plate",
+						"minecraft:mossy_cobblestone",
+						"minecraft:mossy_cobblestone_stairs",
+						"minecraft:mossy_cobblestone_wall",
+						"minecraft:mossy_stone_brick_stairs",
+						"minecraft:mossy_stone_brick_wall",
+						"minecraft:mossy_stone_bricks"
+					]
+				},
+				{
+					"key": "石材：花岗岩·闪长岩·安山岩",
+					"items": [
+						"minecraft:andesite_slab",
+						"minecraft:polished_andesite_slab",
+						"minecraft:andesite",
+						"minecraft:andesite_stairs",
+						"minecraft:andesite_wall",
+						"minecraft:diorite_slab",
+						"minecraft:polished_andesite",
+						"minecraft:polished_andesite_stairs",
+						"minecraft:polished_diorite_slab",
+						"minecraft:diorite",
+						"minecraft:diorite_stairs",
+						"minecraft:diorite_wall",
+						"minecraft:granite_slab",
+						"minecraft:polished_diorite",
+						"minecraft:polished_diorite_stairs",
+						"minecraft:polished_granite_slab",
+						"minecraft:granite",
+						"minecraft:granite_stairs",
+						"minecraft:granite_wall",
+						"minecraft:polished_granite",
+						"minecraft:polished_granite_stairs"
+					]
+				},
+				{
+					"key": "石材：砂岩",
+					"items": [
+						"minecraft:cut_red_sandstone_slab",
+						"minecraft:cut_sandstone_slab",
+						"minecraft:red_sandstone_slab",
+						"minecraft:sandstone_slab",
+						"minecraft:smooth_red_sandstone_slab",
+						"minecraft:smooth_sandstone_slab",
+						"minecraft:chiseled_red_sandstone",
+						"minecraft:chiseled_sandstone",
+						"minecraft:cut_red_sandstone",
+						"minecraft:cut_sandstone",
+						"minecraft:red_sandstone",
+						"minecraft:red_sandstone_stairs",
+						"minecraft:red_sandstone_wall",
+						"minecraft:sandstone",
+						"minecraft:sandstone_stairs",
+						"minecraft:sandstone_wall",
+						"minecraft:smooth_red_sandstone",
+						"minecraft:smooth_red_sandstone_stairs",
+						"minecraft:smooth_sandstone",
+						"minecraft:smooth_sandstone_stairs"
+					]
+				},
+				{
+					"key": "石材：凝灰岩·方解石·滴水石",
+					"items": [
+						"minecraft:polished_tuff_slab",
+						"minecraft:tuff_brick_slab",
+						"minecraft:tuff_slab",
+						"minecraft:chiseled_tuff",
+						"minecraft:chiseled_tuff_bricks",
+						"minecraft:polished_tuff",
+						"minecraft:polished_tuff_stairs",
+						"minecraft:polished_tuff_wall",
+						"minecraft:tuff",
+						"minecraft:tuff_brick_stairs",
+						"minecraft:tuff_brick_wall",
+						"minecraft:tuff_bricks",
+						"minecraft:tuff_stairs",
+						"minecraft:tuff_wall",
+						"minecraft:calcite_slab",
+						"minecraft:polished_calcite_brick_slab",
+						"minecraft:polished_calcite_slab",
+						"minecraft:calcite",
+						"minecraft:calcite_pillar",
+						"minecraft:calcite_stairs",
+						"minecraft:calcite_wall",
+						"minecraft:pointed_dripstone",
+						"minecraft:polished_calcite",
+						"minecraft:polished_calcite_brick_stairs",
+						"minecraft:polished_calcite_brick_wall",
+						"minecraft:polished_calcite_bricks",
+						"minecraft:polished_calcite_stairs",
+						"minecraft:polished_calcite_wall",
+						"minecraft:dripstone_block"
+					]
+				},
+				{
+					"key": "石材：硫黄与朱砂",
+					"items": [
+						"minecraft:sulfur_spike",
+						"minecraft:cinnabar_brick_slab",
+						"minecraft:cinnabar_slab",
+						"minecraft:polished_cinnabar_slab",
+						"minecraft:polished_sulfur_slab",
+						"minecraft:sulfur_brick_slab",
+						"minecraft:sulfur_slab",
+						"minecraft:chiseled_cinnabar",
+						"minecraft:cinnabar",
+						"minecraft:cinnabar_brick_stairs",
+						"minecraft:cinnabar_brick_wall",
+						"minecraft:cinnabar_bricks",
+						"minecraft:cinnabar_stairs",
+						"minecraft:cinnabar_wall",
+						"minecraft:polished_cinnabar",
+						"minecraft:polished_cinnabar_stairs",
+						"minecraft:polished_cinnabar_wall",
+						"minecraft:chiseled_sulfur",
+						"minecraft:polished_sulfur",
+						"minecraft:polished_sulfur_stairs",
+						"minecraft:polished_sulfur_wall",
+						"minecraft:sulfur",
+						"minecraft:sulfur_brick_stairs",
+						"minecraft:sulfur_brick_wall",
+						"minecraft:sulfur_bricks",
+						"minecraft:sulfur_stairs",
+						"minecraft:sulfur_wall"
+					]
+				},
+				{
+					"key": "石材：下界石料与黑石",
+					"items": [
+						"minecraft:basalt",
+						"minecraft:netherrack",
+						"minecraft:polished_basalt",
+						"minecraft:smooth_basalt",
+						"minecraft:nether_brick_slab",
+						"minecraft:chiseled_nether_bricks",
+						"minecraft:cracked_nether_bricks",
+						"minecraft:nether_brick_stairs",
+						"minecraft:nether_brick_wall",
+						"minecraft:nether_bricks",
+						"minecraft:blackstone_slab",
+						"minecraft:polished_blackstone_brick_slab",
+						"minecraft:polished_blackstone_slab",
+						"minecraft:blackstone",
+						"minecraft:blackstone_stairs",
+						"minecraft:blackstone_wall",
+						"minecraft:chiseled_polished_blackstone",
+						"minecraft:cracked_polished_blackstone_bricks",
+						"minecraft:polished_blackstone",
+						"minecraft:polished_blackstone_brick_stairs",
+						"minecraft:polished_blackstone_brick_wall",
+						"minecraft:polished_blackstone_bricks",
+						"minecraft:polished_blackstone_button",
+						"minecraft:polished_blackstone_stairs",
+						"minecraft:polished_blackstone_wall",
+						"minecraft:red_nether_brick_slab",
+						"minecraft:polished_blackstone_pressure_plate",
+						"minecraft:red_nether_brick_stairs",
+						"minecraft:red_nether_brick_wall",
+						"minecraft:red_nether_bricks",
+						"minecraft:soul_sand",
+						"minecraft:nether_wart_block",
+						"minecraft:obsidian",
+						"minecraft:crying_obsidian"
+					]
+				},
+				{
+					"key": "石材：末地与海晶石",
+					"items": [
+						"minecraft:end_stone",
+						"minecraft:end_stone_brick_slab",
+						"minecraft:end_stone_brick_stairs",
+						"minecraft:end_stone_brick_wall",
+						"minecraft:end_stone_bricks",
+						"minecraft:prismarine_crystals",
+						"minecraft:prismarine_shard",
+						"minecraft:prismarine_slab",
+						"minecraft:prismarine",
+						"minecraft:prismarine_stairs",
+						"minecraft:prismarine_wall",
+						"minecraft:dark_prismarine_slab",
+						"minecraft:prismarine_brick_slab",
+						"minecraft:dark_prismarine",
+						"minecraft:dark_prismarine_stairs",
+						"minecraft:prismarine_brick_stairs",
+						"minecraft:prismarine_bricks"
+					]
+				},
+				{
+					"key": "石材：石英与红砖",
+					"items": [
+						"minecraft:brick_slab",
+						"minecraft:brick_stairs",
+						"minecraft:brick_wall",
+						"minecraft:bricks",
+						"minecraft:quartz_slab",
+						"minecraft:smooth_quartz_slab",
+						"minecraft:chiseled_quartz_block",
+						"minecraft:quartz_block",
+						"minecraft:quartz_bricks",
+						"minecraft:quartz_pillar",
+						"minecraft:quartz_stairs",
+						"minecraft:smooth_quartz",
+						"minecraft:smooth_quartz_stairs"
+					]
+				},
+				{
+					"key": "石材：冰与雪",
+					"items": [
+						"minecraft:snow",
+						"minecraft:snow_brick_slab",
+						"minecraft:ice",
+						"minecraft:snow_block",
+						"minecraft:snow_brick_wall",
+						"minecraft:snow_bricks",
+						"minecraft:snow_brick_stairs",
+						"minecraft:packed_ice_brick_slab",
+						"minecraft:chiseled_packed_ice",
+						"minecraft:packed_ice",
+						"minecraft:packed_ice_brick_stairs",
+						"minecraft:packed_ice_brick_wall",
+						"minecraft:packed_ice_bricks",
+						"minecraft:blue_ice"
+					]
+				},
+				{
+					"key": "铜与涂蜡铜制品",
+					"items": [
+						"minecraft:copper_torch",
+						"minecraft:copper_bars",
+						"minecraft:waxed_copper_bars",
+						"minecraft:copper_lantern",
+						"minecraft:cut_copper_slab",
+						"minecraft:waxed_cut_copper_slab",
+						"minecraft:waxed_copper_lantern",
+						"minecraft:copper_chain",
+						"minecraft:waxed_copper_chain",
+						"minecraft:copper_door",
+						"minecraft:waxed_copper_door",
+						"minecraft:chiseled_copper",
+						"minecraft:copper_grate",
+						"minecraft:cut_copper",
+						"minecraft:cut_copper_stairs",
+						"minecraft:waxed_chiseled_copper",
+						"minecraft:waxed_copper_grate",
+						"minecraft:waxed_cut_copper",
+						"minecraft:waxed_cut_copper_stairs",
+						"minecraft:copper_trapdoor",
+						"minecraft:waxed_copper_trapdoor",
+						"minecraft:copper_chest",
+						"minecraft:waxed_copper_chest",
+						"minecraft:copper_bulb",
+						"minecraft:copper_block",
+						"minecraft:waxed_copper_bulb",
+						"minecraft:waxed_copper_block"
+					]
+				},
+				{
+					"key": "自然方块：泥土·沙砾",
+					"items": [
+						"minecraft:coarse_dirt",
+						"minecraft:dirt",
+						"minecraft:gravel",
+						"minecraft:red_sand",
+						"minecraft:sand"
+					]
+				}
+			]
+		},
+		{
+			"key": "木材与木制品",
+			"cats": [
+				{
+					"key": "原木与木头",
+					"items": [
+						"minecraft:stripped_bamboo_block",
+						"minecraft:acacia_log",
+						"minecraft:birch_log",
+						"minecraft:cherry_log",
+						"minecraft:dark_oak_log",
+						"minecraft:jungle_log",
+						"minecraft:mangrove_log",
+						"minecraft:mangrove_roots",
+						"minecraft:oak_log",
+						"minecraft:pale_oak_log",
+						"minecraft:poplar_log",
+						"minecraft:spruce_log",
+						"minecraft:crimson_stem",
+						"minecraft:stripped_acacia_log",
+						"minecraft:stripped_birch_log",
+						"minecraft:stripped_cherry_log",
+						"minecraft:stripped_dark_oak_log",
+						"minecraft:stripped_jungle_log",
+						"minecraft:stripped_mangrove_log",
+						"minecraft:stripped_oak_log",
+						"minecraft:stripped_pale_oak_log",
+						"minecraft:stripped_poplar_log",
+						"minecraft:stripped_spruce_log",
+						"minecraft:warped_stem",
+						"minecraft:acacia_wood",
+						"minecraft:birch_wood",
+						"minecraft:cherry_wood",
+						"minecraft:dark_oak_wood",
+						"minecraft:jungle_wood",
+						"minecraft:mangrove_wood",
+						"minecraft:oak_wood",
+						"minecraft:pale_oak_wood",
+						"minecraft:poplar_wood",
+						"minecraft:spruce_wood",
+						"minecraft:stripped_crimson_stem",
+						"minecraft:stripped_warped_stem",
+						"minecraft:crimson_hyphae",
+						"minecraft:stripped_acacia_wood",
+						"minecraft:stripped_birch_wood",
+						"minecraft:stripped_cherry_wood",
+						"minecraft:stripped_dark_oak_wood",
+						"minecraft:stripped_jungle_wood",
+						"minecraft:stripped_mangrove_wood",
+						"minecraft:stripped_oak_wood",
+						"minecraft:stripped_pale_oak_wood",
+						"minecraft:stripped_poplar_wood",
+						"minecraft:stripped_spruce_wood",
+						"minecraft:warped_hyphae",
+						"minecraft:bamboo_block",
+						"minecraft:stripped_crimson_hyphae",
+						"minecraft:stripped_warped_hyphae"
+					]
+				},
+				{
+					"key": "木板",
+					"items": [
+						"minecraft:bamboo_mosaic",
+						"minecraft:bamboo_planks",
+						"minecraft:acacia_planks",
+						"minecraft:birch_planks",
+						"minecraft:cherry_planks",
+						"minecraft:dark_oak_planks",
+						"minecraft:jungle_planks",
+						"minecraft:mangrove_planks",
+						"minecraft:oak_planks",
+						"minecraft:pale_oak_planks",
+						"minecraft:poplar_planks",
+						"minecraft:spruce_planks",
+						"minecraft:crimson_planks",
+						"minecraft:warped_planks"
+					]
+				},
+				{
+					"key": "木楼梯",
+					"items": [
+						"minecraft:bamboo_mosaic_stairs",
+						"minecraft:bamboo_stairs",
+						"minecraft:acacia_stairs",
+						"minecraft:birch_stairs",
+						"minecraft:cherry_stairs",
+						"minecraft:dark_oak_stairs",
+						"minecraft:jungle_stairs",
+						"minecraft:mangrove_stairs",
+						"minecraft:oak_stairs",
+						"minecraft:pale_oak_stairs",
+						"minecraft:poplar_stairs",
+						"minecraft:spruce_stairs",
+						"minecraft:crimson_stairs",
+						"minecraft:warped_stairs"
+					]
+				},
+				{
+					"key": "木台阶",
+					"items": [
+						"minecraft:bamboo_mosaic_slab",
+						"minecraft:bamboo_slab",
+						"minecraft:acacia_slab",
+						"minecraft:birch_slab",
+						"minecraft:cherry_slab",
+						"minecraft:dark_oak_slab",
+						"minecraft:jungle_slab",
+						"minecraft:mangrove_slab",
+						"minecraft:oak_slab",
+						"minecraft:pale_oak_slab",
+						"minecraft:poplar_slab",
+						"minecraft:spruce_slab",
+						"minecraft:crimson_slab",
+						"minecraft:warped_slab"
+					]
+				},
+				{
+					"key": "栅栏",
+					"items": [
+						"minecraft:bamboo_fence",
+						"minecraft:nether_brick_fence",
+						"minecraft:acacia_fence",
+						"minecraft:birch_fence",
+						"minecraft:cherry_fence",
+						"minecraft:dark_oak_fence",
+						"minecraft:jungle_fence",
+						"minecraft:mangrove_fence",
+						"minecraft:oak_fence",
+						"minecraft:pale_oak_fence",
+						"minecraft:poplar_fence",
+						"minecraft:spruce_fence",
+						"minecraft:crimson_fence",
+						"minecraft:warped_fence"
+					]
+				},
+				{
+					"key": "栅栏门",
+					"items": [
+						"minecraft:bamboo_fence_gate",
+						"minecraft:acacia_fence_gate",
+						"minecraft:birch_fence_gate",
+						"minecraft:cherry_fence_gate",
+						"minecraft:dark_oak_fence_gate",
+						"minecraft:jungle_fence_gate",
+						"minecraft:mangrove_fence_gate",
+						"minecraft:oak_fence_gate",
+						"minecraft:pale_oak_fence_gate",
+						"minecraft:poplar_fence_gate",
+						"minecraft:spruce_fence_gate",
+						"minecraft:crimson_fence_gate",
+						"minecraft:warped_fence_gate"
+					]
+				},
+				{
+					"key": "木门",
+					"items": [
+						"minecraft:bamboo_door",
+						"minecraft:acacia_door",
+						"minecraft:birch_door",
+						"minecraft:cherry_door",
+						"minecraft:dark_oak_door",
+						"minecraft:jungle_door",
+						"minecraft:mangrove_door",
+						"minecraft:oak_door",
+						"minecraft:pale_oak_door",
+						"minecraft:poplar_door",
+						"minecraft:spruce_door",
+						"minecraft:crimson_door",
+						"minecraft:warped_door"
+					]
+				},
+				{
+					"key": "木活板门",
+					"items": [
+						"minecraft:bamboo_trapdoor",
+						"minecraft:acacia_trapdoor",
+						"minecraft:birch_trapdoor",
+						"minecraft:cherry_trapdoor",
+						"minecraft:dark_oak_trapdoor",
+						"minecraft:jungle_trapdoor",
+						"minecraft:mangrove_trapdoor",
+						"minecraft:oak_trapdoor",
+						"minecraft:pale_oak_trapdoor",
+						"minecraft:poplar_trapdoor",
+						"minecraft:spruce_trapdoor",
+						"minecraft:crimson_trapdoor",
+						"minecraft:warped_trapdoor"
+					]
+				},
+				{
+					"key": "木按钮",
+					"items": [
+						"minecraft:bamboo_button",
+						"minecraft:acacia_button",
+						"minecraft:birch_button",
+						"minecraft:cherry_button",
+						"minecraft:dark_oak_button",
+						"minecraft:jungle_button",
+						"minecraft:mangrove_button",
+						"minecraft:oak_button",
+						"minecraft:pale_oak_button",
+						"minecraft:poplar_button",
+						"minecraft:spruce_button",
+						"minecraft:crimson_button",
+						"minecraft:warped_button"
+					]
+				},
+				{
+					"key": "木压力板",
+					"items": [
+						"minecraft:bamboo_pressure_plate",
+						"minecraft:acacia_pressure_plate",
+						"minecraft:birch_pressure_plate",
+						"minecraft:cherry_pressure_plate",
+						"minecraft:dark_oak_pressure_plate",
+						"minecraft:jungle_pressure_plate",
+						"minecraft:mangrove_pressure_plate",
+						"minecraft:oak_pressure_plate",
+						"minecraft:pale_oak_pressure_plate",
+						"minecraft:poplar_pressure_plate",
+						"minecraft:spruce_pressure_plate",
+						"minecraft:crimson_pressure_plate",
+						"minecraft:warped_pressure_plate"
+					]
+				},
+				{
+					"key": "告示牌",
+					"items": [
+						"minecraft:bamboo_sign",
+						"minecraft:acacia_sign",
+						"minecraft:birch_sign",
+						"minecraft:cherry_sign",
+						"minecraft:dark_oak_sign",
+						"minecraft:jungle_sign",
+						"minecraft:mangrove_sign",
+						"minecraft:oak_sign",
+						"minecraft:pale_oak_sign",
+						"minecraft:poplar_sign",
+						"minecraft:spruce_sign",
+						"minecraft:crimson_sign",
+						"minecraft:warped_sign",
+						"minecraft:bamboo_hanging_sign",
+						"minecraft:acacia_hanging_sign",
+						"minecraft:birch_hanging_sign",
+						"minecraft:cherry_hanging_sign",
+						"minecraft:dark_oak_hanging_sign",
+						"minecraft:jungle_hanging_sign",
+						"minecraft:mangrove_hanging_sign",
+						"minecraft:oak_hanging_sign",
+						"minecraft:pale_oak_hanging_sign",
+						"minecraft:poplar_hanging_sign",
+						"minecraft:spruce_hanging_sign",
+						"minecraft:crimson_hanging_sign",
+						"minecraft:warped_hanging_sign"
+					]
+				},
+				{
+					"key": "船与运输船",
+					"items": [
+						"minecraft:bamboo_raft",
+						"minecraft:acacia_boat",
+						"minecraft:birch_boat",
+						"minecraft:cherry_boat",
+						"minecraft:dark_oak_boat",
+						"minecraft:jungle_boat",
+						"minecraft:mangrove_boat",
+						"minecraft:oak_boat",
+						"minecraft:pale_oak_boat",
+						"minecraft:poplar_boat",
+						"minecraft:spruce_boat",
+						"minecraft:bamboo_chest_raft",
+						"minecraft:acacia_chest_boat",
+						"minecraft:birch_chest_boat",
+						"minecraft:cherry_chest_boat",
+						"minecraft:dark_oak_chest_boat",
+						"minecraft:jungle_chest_boat",
+						"minecraft:mangrove_chest_boat",
+						"minecraft:oak_chest_boat",
+						"minecraft:pale_oak_chest_boat",
+						"minecraft:poplar_chest_boat",
+						"minecraft:spruce_chest_boat"
+					]
+				},
+				{
+					"key": "木制杂项",
+					"items": [
+						"minecraft:ladder",
+						"minecraft:bamboo_shelf",
+						"minecraft:scaffolding",
+						"minecraft:acacia_shelf",
+						"minecraft:birch_shelf",
+						"minecraft:cherry_shelf",
+						"minecraft:dark_oak_shelf",
+						"minecraft:jungle_shelf",
+						"minecraft:mangrove_shelf",
+						"minecraft:oak_shelf",
+						"minecraft:pale_oak_shelf",
+						"minecraft:poplar_shelf",
+						"minecraft:spruce_shelf",
+						"minecraft:crimson_shelf",
+						"minecraft:warped_shelf"
+					]
+				}
+			]
+		},
+		{
+			"key": "彩色方块",
+			"cats": [
+				{
+					"key": "羊毛与羊毛制品",
+					"items": [
+						"minecraft:white_wool_slab",
+						"minecraft:magenta_wool_slab",
+						"minecraft:orange_wool_slab",
+						"minecraft:pink_wool_slab",
+						"minecraft:red_wool_slab",
+						"minecraft:yellow_wool_slab",
+						"minecraft:blue_wool_slab",
+						"minecraft:cyan_wool_slab",
+						"minecraft:gray_wool_slab",
+						"minecraft:green_wool_slab",
+						"minecraft:light_blue_wool_slab",
+						"minecraft:light_gray_wool_slab",
+						"minecraft:lime_wool_slab",
+						"minecraft:purple_wool_slab",
+						"minecraft:black_wool_slab",
+						"minecraft:brown_wool_slab",
+						"minecraft:white_wool",
+						"minecraft:magenta_wool",
+						"minecraft:orange_wool",
+						"minecraft:pink_wool",
+						"minecraft:red_wool",
+						"minecraft:yellow_wool",
+						"minecraft:blue_wool",
+						"minecraft:cyan_wool",
+						"minecraft:gray_wool",
+						"minecraft:green_wool",
+						"minecraft:light_blue_wool",
+						"minecraft:light_gray_wool",
+						"minecraft:lime_wool",
+						"minecraft:purple_wool",
+						"minecraft:black_wool",
+						"minecraft:brown_wool",
+						"minecraft:white_wool_stairs",
+						"minecraft:magenta_wool_stairs",
+						"minecraft:orange_wool_stairs",
+						"minecraft:pink_wool_stairs",
+						"minecraft:red_wool_stairs",
+						"minecraft:yellow_wool_stairs",
+						"minecraft:blue_wool_stairs",
+						"minecraft:cyan_wool_stairs",
+						"minecraft:gray_wool_stairs",
+						"minecraft:green_wool_stairs",
+						"minecraft:light_blue_wool_stairs",
+						"minecraft:light_gray_wool_stairs",
+						"minecraft:lime_wool_stairs",
+						"minecraft:purple_wool_stairs",
+						"minecraft:black_wool_stairs",
+						"minecraft:brown_wool_stairs"
+					]
+				},
+				{
+					"key": "地毯",
+					"items": [
+						"minecraft:white_carpet",
+						"minecraft:magenta_carpet",
+						"minecraft:orange_carpet",
+						"minecraft:pink_carpet",
+						"minecraft:red_carpet",
+						"minecraft:yellow_carpet",
+						"minecraft:blue_carpet",
+						"minecraft:cyan_carpet",
+						"minecraft:gray_carpet",
+						"minecraft:green_carpet",
+						"minecraft:light_blue_carpet",
+						"minecraft:light_gray_carpet",
+						"minecraft:lime_carpet",
+						"minecraft:purple_carpet",
+						"minecraft:black_carpet",
+						"minecraft:brown_carpet"
+					]
+				},
+				{
+					"key": "坐垫",
+					"items": [
+						"minecraft:white_cushion",
+						"minecraft:magenta_cushion",
+						"minecraft:orange_cushion",
+						"minecraft:pink_cushion",
+						"minecraft:red_cushion",
+						"minecraft:yellow_cushion",
+						"minecraft:blue_cushion",
+						"minecraft:cyan_cushion",
+						"minecraft:gray_cushion",
+						"minecraft:green_cushion",
+						"minecraft:light_blue_cushion",
+						"minecraft:light_gray_cushion",
+						"minecraft:lime_cushion",
+						"minecraft:purple_cushion",
+						"minecraft:black_cushion",
+						"minecraft:brown_cushion"
+					]
+				},
+				{
+					"key": "混凝土",
+					"items": [
+						"minecraft:black_concrete_slab",
+						"minecraft:blue_concrete_slab",
+						"minecraft:brown_concrete_slab",
+						"minecraft:cyan_concrete_slab",
+						"minecraft:gray_concrete_slab",
+						"minecraft:green_concrete_slab",
+						"minecraft:light_blue_concrete_slab",
+						"minecraft:light_gray_concrete_slab",
+						"minecraft:lime_concrete_slab",
+						"minecraft:magenta_concrete_slab",
+						"minecraft:orange_concrete_slab",
+						"minecraft:pink_concrete_slab",
+						"minecraft:purple_concrete_slab",
+						"minecraft:red_concrete_slab",
+						"minecraft:white_concrete_slab",
+						"minecraft:yellow_concrete_slab",
+						"minecraft:black_concrete",
+						"minecraft:black_concrete_stairs",
+						"minecraft:blue_concrete",
+						"minecraft:blue_concrete_stairs",
+						"minecraft:brown_concrete",
+						"minecraft:brown_concrete_stairs",
+						"minecraft:cyan_concrete",
+						"minecraft:cyan_concrete_stairs",
+						"minecraft:gray_concrete",
+						"minecraft:gray_concrete_stairs",
+						"minecraft:green_concrete",
+						"minecraft:green_concrete_stairs",
+						"minecraft:light_blue_concrete",
+						"minecraft:light_blue_concrete_stairs",
+						"minecraft:light_gray_concrete",
+						"minecraft:light_gray_concrete_stairs",
+						"minecraft:lime_concrete",
+						"minecraft:lime_concrete_stairs",
+						"minecraft:magenta_concrete",
+						"minecraft:magenta_concrete_stairs",
+						"minecraft:orange_concrete",
+						"minecraft:orange_concrete_stairs",
+						"minecraft:pink_concrete",
+						"minecraft:pink_concrete_stairs",
+						"minecraft:purple_concrete",
+						"minecraft:purple_concrete_stairs",
+						"minecraft:red_concrete",
+						"minecraft:red_concrete_stairs",
+						"minecraft:white_concrete",
+						"minecraft:white_concrete_stairs",
+						"minecraft:yellow_concrete",
+						"minecraft:yellow_concrete_stairs"
+					]
+				},
+				{
+					"key": "混凝土粉末",
+					"items": [
+						"minecraft:blue_concrete_powder",
+						"minecraft:cyan_concrete_powder",
+						"minecraft:gray_concrete_powder",
+						"minecraft:green_concrete_powder",
+						"minecraft:light_blue_concrete_powder",
+						"minecraft:light_gray_concrete_powder",
+						"minecraft:lime_concrete_powder",
+						"minecraft:magenta_concrete_powder",
+						"minecraft:orange_concrete_powder",
+						"minecraft:pink_concrete_powder",
+						"minecraft:purple_concrete_powder",
+						"minecraft:red_concrete_powder",
+						"minecraft:white_concrete_powder",
+						"minecraft:yellow_concrete_powder",
+						"minecraft:black_concrete_powder",
+						"minecraft:brown_concrete_powder"
+					]
+				},
+				{
+					"key": "带釉陶瓦",
+					"items": [
+						"minecraft:blue_glazed_terracotta",
+						"minecraft:cyan_glazed_terracotta",
+						"minecraft:gray_glazed_terracotta",
+						"minecraft:green_glazed_terracotta",
+						"minecraft:light_blue_glazed_terracotta",
+						"minecraft:light_gray_glazed_terracotta",
+						"minecraft:lime_glazed_terracotta",
+						"minecraft:magenta_glazed_terracotta",
+						"minecraft:orange_glazed_terracotta",
+						"minecraft:pink_glazed_terracotta",
+						"minecraft:purple_glazed_terracotta",
+						"minecraft:red_glazed_terracotta",
+						"minecraft:white_glazed_terracotta",
+						"minecraft:yellow_glazed_terracotta",
+						"minecraft:black_glazed_terracotta",
+						"minecraft:brown_glazed_terracotta"
+					]
+				},
+				{
+					"key": "陶瓦",
+					"items": [
+						"minecraft:blue_terracotta",
+						"minecraft:cyan_terracotta",
+						"minecraft:gray_terracotta",
+						"minecraft:green_terracotta",
+						"minecraft:light_blue_terracotta",
+						"minecraft:light_gray_terracotta",
+						"minecraft:lime_terracotta",
+						"minecraft:magenta_terracotta",
+						"minecraft:orange_terracotta",
+						"minecraft:pink_terracotta",
+						"minecraft:purple_terracotta",
+						"minecraft:red_terracotta",
+						"minecraft:terracotta",
+						"minecraft:white_terracotta",
+						"minecraft:yellow_terracotta",
+						"minecraft:black_terracotta",
+						"minecraft:brown_terracotta"
+					]
+				},
+				{
+					"key": "玻璃与染色玻璃",
+					"items": [
+						"minecraft:black_stained_glass_pane",
+						"minecraft:blue_stained_glass",
+						"minecraft:blue_stained_glass_pane",
+						"minecraft:brown_stained_glass_pane",
+						"minecraft:cyan_stained_glass",
+						"minecraft:cyan_stained_glass_pane",
+						"minecraft:glass",
+						"minecraft:glass_pane",
+						"minecraft:gray_stained_glass",
+						"minecraft:gray_stained_glass_pane",
+						"minecraft:green_stained_glass",
+						"minecraft:green_stained_glass_pane",
+						"minecraft:light_blue_stained_glass",
+						"minecraft:light_blue_stained_glass_pane",
+						"minecraft:light_gray_stained_glass",
+						"minecraft:light_gray_stained_glass_pane",
+						"minecraft:lime_stained_glass",
+						"minecraft:lime_stained_glass_pane",
+						"minecraft:magenta_stained_glass",
+						"minecraft:magenta_stained_glass_pane",
+						"minecraft:orange_stained_glass",
+						"minecraft:orange_stained_glass_pane",
+						"minecraft:pink_stained_glass",
+						"minecraft:pink_stained_glass_pane",
+						"minecraft:purple_stained_glass",
+						"minecraft:purple_stained_glass_pane",
+						"minecraft:red_stained_glass",
+						"minecraft:red_stained_glass_pane",
+						"minecraft:white_stained_glass",
+						"minecraft:white_stained_glass_pane",
+						"minecraft:yellow_stained_glass",
+						"minecraft:yellow_stained_glass_pane",
+						"minecraft:black_stained_glass",
+						"minecraft:brown_stained_glass",
+						"minecraft:tinted_glass"
+					]
+				},
+				{
+					"key": "蜡烛",
+					"items": [
+						"minecraft:candle",
+						"minecraft:magenta_candle",
+						"minecraft:orange_candle",
+						"minecraft:pink_candle",
+						"minecraft:red_candle",
+						"minecraft:white_candle",
+						"minecraft:yellow_candle",
+						"minecraft:blue_candle",
+						"minecraft:cyan_candle",
+						"minecraft:gray_candle",
+						"minecraft:green_candle",
+						"minecraft:light_blue_candle",
+						"minecraft:light_gray_candle",
+						"minecraft:lime_candle",
+						"minecraft:purple_candle",
+						"minecraft:black_candle",
+						"minecraft:brown_candle"
+					]
+				},
+				{
+					"key": "床",
+					"items": [
+						"minecraft:straw_bed",
+						"minecraft:white_bed",
+						"minecraft:magenta_bed",
+						"minecraft:orange_bed",
+						"minecraft:pink_bed",
+						"minecraft:red_bed",
+						"minecraft:yellow_bed",
+						"minecraft:blue_bed",
+						"minecraft:cyan_bed",
+						"minecraft:gray_bed",
+						"minecraft:green_bed",
+						"minecraft:light_blue_bed",
+						"minecraft:light_gray_bed",
+						"minecraft:lime_bed",
+						"minecraft:purple_bed",
+						"minecraft:black_bed",
+						"minecraft:brown_bed"
+					]
+				},
+				{
+					"key": "旗帜与图案",
+					"items": [
+						"minecraft:bordure_indented_banner_pattern",
+						"minecraft:flower_banner_pattern",
+						"minecraft:field_masoned_banner_pattern",
+						"minecraft:white_banner",
+						"minecraft:magenta_banner",
+						"minecraft:orange_banner",
+						"minecraft:pink_banner",
+						"minecraft:red_banner",
+						"minecraft:yellow_banner",
+						"minecraft:blue_banner",
+						"minecraft:cyan_banner",
+						"minecraft:gray_banner",
+						"minecraft:green_banner",
+						"minecraft:light_blue_banner",
+						"minecraft:light_gray_banner",
+						"minecraft:lime_banner",
+						"minecraft:purple_banner",
+						"minecraft:black_banner",
+						"minecraft:brown_banner",
+						"minecraft:creeper_banner_pattern",
+						"minecraft:skull_banner_pattern"
+					]
+				},
+				{
+					"key": "潜影盒",
+					"items": [
+						"minecraft:shulker_box"
+					]
+				},
+				{
+					"key": "染料",
+					"items": [
+						"minecraft:magenta_dye",
+						"minecraft:orange_dye",
+						"minecraft:pink_dye",
+						"minecraft:red_dye",
+						"minecraft:white_dye",
+						"minecraft:yellow_dye",
+						"minecraft:blue_dye",
+						"minecraft:cyan_dye",
+						"minecraft:gray_dye",
+						"minecraft:green_dye",
+						"minecraft:light_blue_dye",
+						"minecraft:light_gray_dye",
+						"minecraft:lime_dye",
+						"minecraft:purple_dye",
+						"minecraft:black_dye",
+						"minecraft:brown_dye"
+					]
+				}
+			]
+		},
+		{
+			"key": "功能方块",
+			"cats": [
+				{
+					"key": "工作台与功能台",
+					"items": [
+						"minecraft:composter",
+						"minecraft:grindstone",
+						"minecraft:crafting_table",
+						"minecraft:furnace",
+						"minecraft:cartography_table",
+						"minecraft:chiseled_bookshelf",
+						"minecraft:flower_pot",
+						"minecraft:fletching_table",
+						"minecraft:decorated_pot",
+						"minecraft:loom",
+						"minecraft:beehive",
+						"minecraft:campfire",
+						"minecraft:smoker",
+						"minecraft:soul_campfire",
+						"minecraft:bookshelf",
+						"minecraft:lectern",
+						"minecraft:brewing_stand",
+						"minecraft:stonecutter",
+						"minecraft:lodestone",
+						"minecraft:smithing_table",
+						"minecraft:respawn_anchor",
+						"minecraft:blast_furnace",
+						"minecraft:crafter",
+						"minecraft:cauldron",
+						"minecraft:conduit",
+						"minecraft:beacon",
+						"minecraft:enchanting_table",
+						"minecraft:anvil"
+					]
+				},
+				{
+					"key": "容器",
+					"items": [
+						"minecraft:barrel",
+						"minecraft:chest",
+						"minecraft:trapped_chest",
+						"minecraft:ender_chest"
+					]
+				},
+				{
+					"key": "照明与光源",
+					"items": [
+						"minecraft:torch",
+						"minecraft:soul_torch",
+						"minecraft:jack_o_lantern",
+						"minecraft:glowstone",
+						"minecraft:redstone_lamp",
+						"minecraft:sea_lantern",
+						"minecraft:lantern",
+						"minecraft:soul_lantern"
+					]
+				},
+				{
+					"key": "装饰与展示",
+					"items": [
+						"minecraft:armor_stand",
+						"minecraft:item_frame",
+						"minecraft:sponge",
+						"minecraft:wet_sponge",
+						"minecraft:painting",
+						"minecraft:glow_item_frame",
+						"minecraft:iron_bars",
+						"minecraft:iron_chain"
+					]
+				},
+				{
+					"key": "音乐与唱片",
+					"items": [
+						"minecraft:disc_fragment_5",
+						"minecraft:jukebox",
+						"minecraft:music_disc_5"
+					]
+				}
+			]
+		},
+		{
+			"key": "红石与交通",
+			"cats": [
+				{
+					"key": "红石与机关",
+					"items": [
+						"minecraft:lever",
+						"minecraft:redstone",
+						"minecraft:redstone_torch",
+						"minecraft:dropper",
+						"minecraft:note_block",
+						"minecraft:repeater",
+						"minecraft:dispenser",
+						"minecraft:target",
+						"minecraft:redstone_block",
+						"minecraft:tnt",
+						"minecraft:observer",
+						"minecraft:comparator",
+						"minecraft:lightning_rod",
+						"minecraft:waxed_lightning_rod",
+						"minecraft:tripwire_hook",
+						"minecraft:daylight_detector",
+						"minecraft:piston",
+						"minecraft:light_weighted_pressure_plate",
+						"minecraft:heavy_weighted_pressure_plate",
+						"minecraft:iron_door",
+						"minecraft:iron_trapdoor",
+						"minecraft:hopper"
+					]
+				},
+				{
+					"key": "铁轨与矿车",
+					"items": [
+						"minecraft:rail",
+						"minecraft:powered_rail",
+						"minecraft:activator_rail",
+						"minecraft:detector_rail",
+						"minecraft:minecart",
+						"minecraft:furnace_minecart",
+						"minecraft:chest_minecart",
+						"minecraft:tnt_minecart",
+						"minecraft:hopper_minecart"
+					]
+				}
+			]
+		},
+		{
+			"key": "工具与实用",
+			"cats": [
+				{
+					"key": "镐",
+					"items": [
+						"minecraft:stone_pickaxe",
+						"minecraft:wooden_pickaxe",
+						"minecraft:copper_pickaxe",
+						"minecraft:golden_pickaxe",
+						"minecraft:iron_pickaxe",
+						"minecraft:diamond_pickaxe"
+					]
+				},
+				{
+					"key": "斧",
+					"items": [
+						"minecraft:stone_axe",
+						"minecraft:wooden_axe",
+						"minecraft:copper_axe",
+						"minecraft:golden_axe",
+						"minecraft:iron_axe",
+						"minecraft:diamond_axe"
+					]
+				},
+				{
+					"key": "锹",
+					"items": [
+						"minecraft:stone_shovel",
+						"minecraft:wooden_shovel",
+						"minecraft:copper_shovel",
+						"minecraft:golden_shovel",
+						"minecraft:iron_shovel",
+						"minecraft:diamond_shovel"
+					]
+				},
+				{
+					"key": "锄",
+					"items": [
+						"minecraft:stone_hoe",
+						"minecraft:wooden_hoe",
+						"minecraft:copper_hoe",
+						"minecraft:golden_hoe",
+						"minecraft:iron_hoe",
+						"minecraft:diamond_hoe"
+					]
+				},
+				{
+					"key": "桶",
+					"items": [
+						"minecraft:milk_bucket",
+						"minecraft:bucket"
+					]
+				},
+				{
+					"key": "其他工具",
+					"items": [
+						"minecraft:name_tag",
+						"minecraft:firework_rocket",
+						"minecraft:fishing_rod",
+						"minecraft:lead",
+						"minecraft:carrot_on_a_stick",
+						"minecraft:warped_fungus_on_a_stick",
+						"minecraft:bundle",
+						"minecraft:brush",
+						"minecraft:spyglass",
+						"minecraft:flint_and_steel",
+						"minecraft:saddle",
+						"minecraft:shears",
+						"minecraft:clock",
+						"minecraft:compass",
+						"minecraft:map",
+						"minecraft:recovery_compass"
+					]
+				}
+			]
+		},
+		{
+			"key": "战斗与防具",
+			"cats": [
+				{
+					"key": "剑",
+					"items": [
+						"minecraft:stone_sword",
+						"minecraft:wooden_sword",
+						"minecraft:copper_sword",
+						"minecraft:golden_sword",
+						"minecraft:iron_sword",
+						"minecraft:diamond_sword"
+					]
+				},
+				{
+					"key": "长矛",
+					"items": [
+						"minecraft:stone_spear",
+						"minecraft:wooden_spear",
+						"minecraft:copper_spear",
+						"minecraft:golden_spear",
+						"minecraft:iron_spear",
+						"minecraft:diamond_spear"
+					]
+				},
+				{
+					"key": "重锤与三叉戟",
+					"items": [
+						"minecraft:mace"
+					]
+				},
+				{
+					"key": "弓与弩",
+					"items": [
+						"minecraft:bow",
+						"minecraft:crossbow"
+					]
+				},
+				{
+					"key": "箭矢",
+					"items": [
+						"minecraft:arrow",
+						"minecraft:spectral_arrow"
+					]
+				},
+				{
+					"key": "盾牌",
+					"items": [
+						"minecraft:shield"
+					]
+				},
+				{
+					"key": "头盔",
+					"items": [
+						"minecraft:leather_helmet",
+						"minecraft:copper_helmet",
+						"minecraft:turtle_helmet",
+						"minecraft:golden_helmet",
+						"minecraft:iron_helmet",
+						"minecraft:diamond_helmet"
+					]
+				},
+				{
+					"key": "胸甲",
+					"items": [
+						"minecraft:leather_chestplate",
+						"minecraft:copper_chestplate",
+						"minecraft:golden_chestplate",
+						"minecraft:iron_chestplate",
+						"minecraft:diamond_chestplate"
+					]
+				},
+				{
+					"key": "护腿",
+					"items": [
+						"minecraft:leather_leggings",
+						"minecraft:copper_leggings",
+						"minecraft:golden_leggings",
+						"minecraft:iron_leggings",
+						"minecraft:diamond_leggings"
+					]
+				},
+				{
+					"key": "靴子",
+					"items": [
+						"minecraft:leather_boots",
+						"minecraft:copper_boots",
+						"minecraft:golden_boots",
+						"minecraft:iron_boots",
+						"minecraft:diamond_boots"
+					]
+				},
+				{
+					"key": "狼铠与马铠",
+					"items": [
+						"minecraft:leather_horse_armor",
+						"minecraft:wolf_armor"
+					]
+				},
+				{
+					"key": "挽具",
+					"items": [
+						"minecraft:white_harness",
+						"minecraft:magenta_harness",
+						"minecraft:orange_harness",
+						"minecraft:pink_harness",
+						"minecraft:red_harness",
+						"minecraft:yellow_harness",
+						"minecraft:blue_harness",
+						"minecraft:cyan_harness",
+						"minecraft:gray_harness",
+						"minecraft:green_harness",
+						"minecraft:light_blue_harness",
+						"minecraft:light_gray_harness",
+						"minecraft:lime_harness",
+						"minecraft:purple_harness",
+						"minecraft:black_harness",
+						"minecraft:brown_harness"
+					]
+				}
+			]
+		},
+		{
+			"key": "食物与饮品",
+			"cats": [
+				{
+					"key": "食物",
+					"items": [
+						"minecraft:dried_kelp",
+						"minecraft:melon_slice",
+						"minecraft:cookie",
+						"minecraft:baked_potato",
+						"minecraft:beetroot",
+						"minecraft:carrot",
+						"minecraft:potato",
+						"minecraft:apple",
+						"minecraft:beef",
+						"minecraft:chicken",
+						"minecraft:cod",
+						"minecraft:cooked_beef",
+						"minecraft:cooked_chicken",
+						"minecraft:cooked_cod",
+						"minecraft:cooked_mutton",
+						"minecraft:cooked_porkchop",
+						"minecraft:cooked_rabbit",
+						"minecraft:cooked_salmon",
+						"minecraft:mutton",
+						"minecraft:porkchop",
+						"minecraft:rabbit",
+						"minecraft:salmon",
+						"minecraft:spider_eye",
+						"minecraft:mushroom_stew",
+						"minecraft:suspicious_stew",
+						"minecraft:bread",
+						"minecraft:rabbit_stew",
+						"minecraft:beetroot_soup",
+						"minecraft:golden_carrot",
+						"minecraft:golden_apple"
+					]
+				}
+			]
+		},
+		{
+			"key": "自然与植物",
+			"cats": [
+				{
+					"key": "花与植物",
+					"items": [
+						"minecraft:allium",
+						"minecraft:azure_bluet",
+						"minecraft:blue_orchid",
+						"minecraft:cactus_flower",
+						"minecraft:closed_eyeblossom",
+						"minecraft:cornflower",
+						"minecraft:dandelion",
+						"minecraft:lilac",
+						"minecraft:open_eyeblossom",
+						"minecraft:orange_tulip",
+						"minecraft:oxeye_daisy",
+						"minecraft:peony",
+						"minecraft:pink_petals",
+						"minecraft:pink_tulip",
+						"minecraft:red_tulip",
+						"minecraft:rose_bush",
+						"minecraft:sunflower",
+						"minecraft:vine",
+						"minecraft:white_tulip",
+						"minecraft:wildflowers",
+						"minecraft:lily_of_the_valley",
+						"minecraft:wither_rose",
+						"minecraft:golden_dandelion"
+					]
+				},
+				{
+					"key": "蘑菇与苔藓",
+					"items": [
+						"minecraft:moss_carpet",
+						"minecraft:pale_moss_carpet",
+						"minecraft:brown_mushroom",
+						"minecraft:moss_block",
+						"minecraft:pale_moss_block",
+						"minecraft:red_mushroom",
+						"minecraft:shelf_mushroom",
+						"minecraft:warped_fungus"
+					]
+				},
+				{
+					"key": "农作物与种子",
+					"items": [
+						"minecraft:kelp",
+						"minecraft:melon_seeds",
+						"minecraft:bamboo",
+						"minecraft:cactus",
+						"minecraft:pumpkin_seeds",
+						"minecraft:sugar_cane",
+						"minecraft:pitcher_plant",
+						"minecraft:torchflower",
+						"minecraft:wheat",
+						"minecraft:melon",
+						"minecraft:carved_pumpkin",
+						"minecraft:cocoa_beans",
+						"minecraft:nether_wart",
+						"minecraft:pumpkin",
+						"minecraft:sea_pickle"
+					]
+				}
+			]
+		},
+		{
+			"key": "原材料",
+			"cats": [
+				{
+					"key": "矿物与金属材料",
+					"items": [
+						"minecraft:copper_nugget",
+						"minecraft:charcoal",
+						"minecraft:glowstone_dust",
+						"minecraft:gold_nugget",
+						"minecraft:iron_nugget",
+						"minecraft:coal",
+						"minecraft:raw_copper",
+						"minecraft:amethyst_shard",
+						"minecraft:lapis_lazuli",
+						"minecraft:quartz",
+						"minecraft:gold_ingot",
+						"minecraft:raw_gold",
+						"minecraft:amethyst_block",
+						"minecraft:emerald",
+						"minecraft:raw_iron",
+						"minecraft:coal_block",
+						"minecraft:raw_copper_block",
+						"minecraft:lapis_block",
+						"minecraft:ancient_debris",
+						"minecraft:netherite_scrap",
+						"minecraft:gold_block",
+						"minecraft:raw_gold_block",
+						"minecraft:emerald_block",
+						"minecraft:iron_block",
+						"minecraft:raw_iron_block",
+						"minecraft:netherite_ingot",
+						"minecraft:netherite_block"
+					]
+				},
+				{
+					"key": "怪物掉落与战利品",
+					"items": [
+						"minecraft:bone_meal",
+						"minecraft:bone",
+						"minecraft:feather",
+						"minecraft:rabbit_hide",
+						"minecraft:string",
+						"minecraft:honeycomb",
+						"minecraft:ink_sac",
+						"minecraft:leather",
+						"minecraft:glow_ink_sac",
+						"minecraft:gunpowder",
+						"minecraft:fire_charge",
+						"minecraft:armadillo_scute",
+						"minecraft:wind_charge",
+						"minecraft:ender_pearl",
+						"minecraft:nautilus_shell",
+						"minecraft:turtle_scute",
+						"minecraft:blaze_rod",
+						"minecraft:breeze_rod",
+						"minecraft:echo_shard",
+						"minecraft:ender_eye",
+						"minecraft:end_crystal",
+						"minecraft:creeper_head",
+						"minecraft:shulker_shell",
+						"minecraft:wither_skeleton_skull",
+						"minecraft:heart_of_the_sea",
+						"minecraft:heavy_core",
+						"minecraft:nether_star"
+					]
+				},
+				{
+					"key": "基础材料",
+					"items": [
+						"minecraft:nether_brick",
+						"minecraft:snowball",
+						"minecraft:stick",
+						"minecraft:bowl",
+						"minecraft:paper",
+						"minecraft:brick",
+						"minecraft:clay_ball",
+						"minecraft:flint",
+						"minecraft:dried_kelp_block",
+						"minecraft:bone_block",
+						"minecraft:clay",
+						"minecraft:book",
+						"minecraft:honeycomb_block",
+						"minecraft:writable_book",
+						"minecraft:hay_block",
+						"minecraft:potent_sulfur",
+						"minecraft:dried_ghast"
+					]
+				},
+				{
+					"key": "酿造材料",
+					"items": [
+						"minecraft:glass_bottle",
+						"minecraft:sugar",
+						"minecraft:fermented_spider_eye",
+						"minecraft:blaze_powder",
+						"minecraft:glistering_melon_slice",
+						"minecraft:ghast_tear"
+					]
+				}
+			]
+		}
+	]
+}

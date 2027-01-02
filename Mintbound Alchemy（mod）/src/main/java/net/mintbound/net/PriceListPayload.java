@@ -13,16 +13,24 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.mintbound.econ.Economy;
+import net.mintbound.econ.Taxonomy;
 
 /**
- * S2C：打开溶解器/重构台界面时，服务端一次性下发完整价目表。
+ * S2C：打开重构台/钱庄界面时，服务端一次性下发完整价目表与分类树。
  * 客户端把最新一份存在静态字段里，界面渲染时读取。
  */
-public record PriceListPayload(List<Entry> entries) implements CustomPacketPayload {
+public record PriceListPayload(List<Entry> entries, List<TaxGroup> groups) implements CustomPacketPayload {
 	public static final Type<PriceListPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("mintbound", "price_list"));
 
-	public record Entry(String id, int valueMilli, int buyMilli, int sellMilli) {
+	/** 商品条目（铢）：valueZhu 价值、buyZhu 买入价。 */
+	public record Entry(String id, int valueZhu, int buyZhu) {
+	}
+
+	public record TaxCat(String key, List<String> items) {
+	}
+
+	public record TaxGroup(String key, List<TaxCat> cats) {
 	}
 
 	public static final StreamCodec<RegistryFriendlyByteBuf, PriceListPayload> CODEC = StreamCodec.of(
@@ -30,23 +38,52 @@ public record PriceListPayload(List<Entry> entries) implements CustomPacketPaylo
 				buf.writeVarInt(p.entries().size());
 				for (Entry e : p.entries()) {
 					buf.writeUtf(e.id(), 128);
-					buf.writeVarInt(e.valueMilli());
-					buf.writeVarInt(e.buyMilli());
-					buf.writeVarInt(e.sellMilli());
+					buf.writeVarInt(e.valueZhu());
+					buf.writeVarInt(e.buyZhu());
+				}
+				buf.writeVarInt(p.groups().size());
+				for (TaxGroup g : p.groups()) {
+					buf.writeUtf(g.key(), 64);
+					buf.writeVarInt(g.cats().size());
+					for (TaxCat c : g.cats()) {
+						buf.writeUtf(c.key(), 128);
+						buf.writeVarInt(c.items().size());
+						for (String id : c.items()) {
+							buf.writeUtf(id, 128);
+						}
+					}
 				}
 			},
 			buf -> {
 				int count = buf.readVarInt();
 				List<Entry> entries = new ArrayList<>(count);
 				for (int i = 0; i < count; i++) {
-					entries.add(new Entry(buf.readUtf(128), buf.readVarInt(), buf.readVarInt(), buf.readVarInt()));
+					entries.add(new Entry(buf.readUtf(128), buf.readVarInt(), buf.readVarInt()));
 				}
-				return new PriceListPayload(entries);
+				int gc = buf.readVarInt();
+				List<TaxGroup> groups = new ArrayList<>(gc);
+				for (int gi = 0; gi < gc; gi++) {
+					String gk = buf.readUtf(64);
+					int cc = buf.readVarInt();
+					List<TaxCat> cats = new ArrayList<>(cc);
+					for (int ci = 0; ci < cc; ci++) {
+						String ck = buf.readUtf(128);
+						int ic = buf.readVarInt();
+						List<String> items = new ArrayList<>(ic);
+						for (int ii = 0; ii < ic; ii++) {
+							items.add(buf.readUtf(128));
+						}
+						cats.add(new TaxCat(ck, List.copyOf(items)));
+					}
+					groups.add(new TaxGroup(gk, List.copyOf(cats)));
+				}
+				return new PriceListPayload(List.copyOf(entries), List.copyOf(groups));
 			});
 
 	/** 客户端缓存的最新价目表。 */
 	public static List<Entry> LAST = List.of();
 	public static Map<String, Entry> LAST_MAP = Map.of();
+	public static List<TaxGroup> GROUPS = List.of();
 
 	@Override
 	public Type<? extends CustomPacketPayload> type() {
@@ -61,14 +98,23 @@ public record PriceListPayload(List<Entry> entries) implements CustomPacketPaylo
 				map.put(e.id(), e);
 			}
 			LAST_MAP = map;
+			GROUPS = payload.groups();
 		});
 	}
 
 	public static void send(ServerPlayer player, List<Economy.Entry> entries) {
 		List<Entry> copy = new ArrayList<>(entries.size());
 		for (Economy.Entry e : entries) {
-			copy.add(new Entry(e.id(), e.valueMilli(), e.buyMilli(), e.sellMilli()));
+			copy.add(new Entry(e.id(), e.valueZhu(), e.buyZhu()));
 		}
-		PacketDistributor.sendToPlayer(player, new PriceListPayload(copy));
+		List<TaxGroup> groups = new ArrayList<>();
+		for (Taxonomy.Group g : Taxonomy.get().groups()) {
+			List<TaxCat> cats = new ArrayList<>(g.cats.size());
+			for (Taxonomy.Cat c : g.cats) {
+				cats.add(new TaxCat(c.key, List.copyOf(c.items)));
+			}
+			groups.add(new TaxGroup(g.key, List.copyOf(cats)));
+		}
+		PacketDistributor.sendToPlayer(player, new PriceListPayload(List.copyOf(copy), List.copyOf(groups)));
 	}
 }

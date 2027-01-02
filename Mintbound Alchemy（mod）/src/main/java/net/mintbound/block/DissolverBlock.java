@@ -16,7 +16,7 @@ import net.mintbound.econ.Economy;
 import net.mintbound.menu.DissolverMenu;
 import net.mintbound.net.PriceListPayload;
 
-/** 溶解器：右键打开界面，把物品放进去溶解，按价值换货币并扣损耗。 */
+/** 钱庄（方块 id 仍为 dissolver）：右键打开界面，做货币互换（8:1 / 9:1 双向平价）。 */
 public final class DissolverBlock extends Block {
 	public DissolverBlock(Properties properties) {
 		super(properties);

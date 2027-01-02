@@ -4,7 +4,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
@@ -40,7 +39,8 @@ import net.mintbound.econ.Economy;
 import net.mintbound.menu.DissolverMenu;
 import net.mintbound.menu.ReconstructorMenu;
 import net.mintbound.net.BuyPayload;
-import net.mintbound.net.DissolvePayload;
+import net.mintbound.net.ExchangePayload;
+import net.mintbound.net.FavoritePayload;
 import net.mintbound.net.PriceListPayload;
 
 @Mod(MintboundAlchemy.MOD_ID)
@@ -54,20 +54,20 @@ public final class MintboundAlchemy {
 			DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, MOD_ID);
 
 	/**
-	 * 玩家零头余额：不足 1 铜锭的毫铜余数（0..999，1 铜锭 = 1000 毫铜）。
-	 * 买东西时按实际价格扣款，整铜锭部分从背包实体货币扣，余数记在这里；死亡不丢、登录同步到客户端用于显示。
+	 * 玩家零头余额（铢）：不足 1 铜锭的铢余数（0..63，1 铜锭 = 64 铢）。
+	 * 买东西时按实际价格精确扣款，整铜锭部分从背包实体货币扣，余数记在这里；死亡不丢、登录同步。
 	 */
-	public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> FRACTION_MILLI =
-			ATTACHMENTS.register("fraction_milli", () -> AttachmentType.<Integer>builder((java.util.function.Supplier<Integer>) () -> 0)
+	public static final DeferredHolder<AttachmentType<?>, AttachmentType<Integer>> FRACTION_ZHU =
+			ATTACHMENTS.register("fraction_zhu", () -> AttachmentType.<Integer>builder((java.util.function.Supplier<Integer>) () -> 0)
 					.serialize(new IAttachmentSerializer<Integer>() {
 						@Override
 						public Integer read(IAttachmentHolder holder, ValueInput input) {
-							return input.getIntOr("milli", 0);
+							return input.getIntOr("zhu", 0);
 						}
 
 						@Override
 						public boolean write(Integer value, ValueOutput output) {
-							output.putInt("milli", value);
+							output.putInt("zhu", value);
 							return true;
 						}
 					})
@@ -84,6 +84,51 @@ public final class MintboundAlchemy {
 					})
 					.copyOnDeath()
 					.build());
+
+	/**
+	 * 收藏：跟随角色存档的字符串列表（"item:<物品id>" / "cat:<二级分类key>"）。
+	 * 以换行拼接存 NBT、同步给客户端；死亡保留；改动由 C2S 包触发服务端写回。
+	 */
+	public static final DeferredHolder<AttachmentType<?>, AttachmentType<java.util.List<String>>> FAVORITES =
+			ATTACHMENTS.register("favorites", () -> AttachmentType.<java.util.List<String>>builder((java.util.function.Supplier<java.util.List<String>>) java.util.List::of)
+					.serialize(new IAttachmentSerializer<java.util.List<String>>() {
+						@Override
+						public java.util.List<String> read(IAttachmentHolder holder, ValueInput input) {
+							return parseFavorites(input.getStringOr("ids", ""));
+						}
+
+						@Override
+						public boolean write(java.util.List<String> value, ValueOutput output) {
+							output.putString("ids", String.join("\n", value));
+							return true;
+						}
+					})
+					.sync(new AttachmentSyncHandler<java.util.List<String>>() {
+						@Override
+						public void write(RegistryFriendlyByteBuf buf, java.util.List<String> value, boolean initialSync) {
+							buf.writeUtf(String.join("\n", value), 8192);
+						}
+
+						@Override
+						public java.util.List<String> read(IAttachmentHolder holder, RegistryFriendlyByteBuf buf, java.util.List<String> previous) {
+							return parseFavorites(buf.readUtf(8192));
+						}
+					})
+					.copyOnDeath()
+					.build());
+
+	private static java.util.List<String> parseFavorites(String raw) {
+		if (raw == null || raw.isEmpty()) {
+			return java.util.List.of();
+		}
+		java.util.List<String> out = new java.util.ArrayList<>();
+		for (String part : raw.split("\n")) {
+			if (!part.isBlank()) {
+				out.add(part);
+			}
+		}
+		return java.util.List.copyOf(out);
+	}
 
 	public static final DeferredBlock<DissolverBlock> DISSOLVER = BLOCKS.registerBlock("dissolver",
 			DissolverBlock::new,
@@ -120,8 +165,9 @@ public final class MintboundAlchemy {
 		});
 		modBus.addListener(RegisterPayloadHandlersEvent.class, event -> {
 			PayloadRegistrar registrar = event.registrar("1");
-			registrar.playToServer(DissolvePayload.TYPE, DissolvePayload.CODEC, DissolvePayload::handle);
+			registrar.playToServer(ExchangePayload.TYPE, ExchangePayload.CODEC, ExchangePayload::handle);
 			registrar.playToServer(BuyPayload.TYPE, BuyPayload.CODEC, BuyPayload::handle);
+			registrar.playToServer(FavoritePayload.TYPE, FavoritePayload.CODEC, FavoritePayload::handle);
 			registrar.playToClient(PriceListPayload.TYPE, PriceListPayload.CODEC, PriceListPayload::handle);
 		});
 		IEventBus bus = NeoForge.EVENT_BUS;
