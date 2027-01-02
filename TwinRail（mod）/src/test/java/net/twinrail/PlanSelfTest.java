@@ -25,6 +25,7 @@ public final class PlanSelfTest {
 		chainAndSplit();
 		liftOverBuilt();
 		mergeKeepsBuilt();
+		connectAtJointTest();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -406,5 +407,42 @@ public final class PlanSelfTest {
 		assertTrue(mergedPlan != null && !mergedPlan.lifted, "merged line plans level over its own built part");
 		assertTrue(mergedPlan.forward.get(96).y == jointY, "joint height stays unchanged after merge");
 		System.out.println("merge: frozen=" + merged.frozen.size() + " fresh=" + merged.fresh.size() + " jointY=" + jointY);
+	}
+
+	/** Connecting two end-to-end lines (the 接线 button) merges them, clears the junction and keeps built chunks frozen. */
+	private static void connectAtJointTest() {
+		ColumnSource flat = (x, z) -> new Column(64, Column.DRY);
+		RailStore.State st = new RailStore.State();
+		RailStore.LineData built = line("1", new Point(16, 16), new Point(112, 16));
+		built.built = new ArrayList<>(List.of("0,0", "1,0"));
+		built.frozen = new ArrayList<>();
+		built.fresh = new ArrayList<>();
+		built.frozenStyles = new ArrayList<>();
+		RailStore.LineData other = line("2", new Point(112, 16), new Point(112, 112));
+		st.lines.add(built);
+		st.lines.add(other);
+		st.junctions.add(new RailStore.Junction("minecraft:overworld", 112, 16));
+		assertTrue(RailActions.autoChain(st) == 0 && st.lines.size() == 2, "junction keeps split lines apart");
+		RailStore.LineData keeper = RailActions.connectAtJoint(st, built, other, new Point(112, 16),
+				"minecraft:overworld", flat);
+		assertTrue(keeper != null && keeper == built && st.lines.size() == 1, "connect merges into the older line");
+		assertTrue(st.junctions.isEmpty(), "connect removes the junction mark at the joint");
+		assertTrue(keeper.corners.size() == 3 && keeper.corners.get(0).equals(new Point(16, 16))
+				&& keeper.corners.get(2).equals(new Point(112, 112)), "connected route spans both lines: "
+						+ keeper.corners);
+		assertTrue(keeper.frozen.contains("0,0") && keeper.frozen.contains("1,0"), "old chunks stay frozen");
+		assertTrue(!keeper.fresh.contains("0,0") && !keeper.fresh.isEmpty(), "only the new part is fresh");
+		LinePlan mergedPlan = LinePlan.compute(keeper.corners, flat,
+				RailActions.builtObstacles(st, keeper, "minecraft:overworld", flat));
+		assertTrue(mergedPlan != null && !mergedPlan.lifted, "connected route is not lifted at the joint");
+		// Sharing both ends (loop / duplicate) is refused without touching the junction mark.
+		RailStore.State loop = new RailStore.State();
+		loop.lines.add(line("1", new Point(8, 8), new Point(40, 8)));
+		loop.lines.add(line("2", new Point(40, 8), new Point(8, 8)));
+		loop.junctions.add(new RailStore.Junction("minecraft:overworld", 40, 8));
+		assertTrue(RailActions.connectAtJoint(loop, loop.lines.get(0), loop.lines.get(1), new Point(40, 8),
+				"minecraft:overworld", flat) == null, "both ends shared: refused");
+		assertTrue(loop.lines.size() == 2 && loop.junctions.size() == 1, "refused connect leaves lines and junction");
+		System.out.println("connect: frozen=" + keeper.frozen.size() + " fresh=" + keeper.fresh.size());
 	}
 }

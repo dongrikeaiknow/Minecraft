@@ -897,6 +897,117 @@ public final class RailActions {
 	}
 
 	/**
+	 * Connects the two lines whose ends meet at the clicked point into one line — the counterpart of
+	 * {@link #splitAt}. The junction (break) mark at the joint is removed, the joined route is re-planned
+	 * with both lines excluded from obstacles (so the joint is not lifted) and the built parts of both
+	 * lines stay frozen and untouched.
+	 */
+	public static Result connectAt(MinecraftServer server, ServerLevel level, int cx, int cz) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再接线");
+		}
+		RailStore.State state = TwinRail.state(server);
+		String dimension = level.dimension().identifier().toString();
+		int targetX = AStarPlanner.center(cx);
+		int targetZ = AStarPlanner.center(cz);
+		// Nearest line end around the clicked cell; the two tracks are 2 blocks apart, so allow a margin.
+		Point joint = null;
+		long best = Long.MAX_VALUE;
+		for (RailStore.LineData line : state.lines) {
+			if (line.corners == null || line.corners.size() < 2) {
+				continue;
+			}
+			if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+				continue;
+			}
+			for (Point end : new Point[] { line.corners.get(0), line.corners.get(line.corners.size() - 1) }) {
+				long d = Math.abs((long) end.x - targetX) + Math.abs((long) end.z - targetZ);
+				if (d <= 20 && d < best) {
+					best = d;
+					joint = end;
+				}
+			}
+		}
+		if (joint == null) {
+			return Result.fail("这附近没有线路端点；接线请点在两条线端点的接头处");
+		}
+		List<RailStore.LineData> ends = new ArrayList<>();
+		for (RailStore.LineData line : state.lines) {
+			if (line.corners == null || line.corners.size() < 2) {
+				continue;
+			}
+			if (!line.dimension.isEmpty() && !line.dimension.equals(dimension)) {
+				continue;
+			}
+			Point head = line.corners.get(0);
+			Point tail = line.corners.get(line.corners.size() - 1);
+			if (samePoint(head, joint) || samePoint(tail, joint)) {
+				ends.add(line);
+			}
+		}
+		if (ends.size() < 2) {
+			return Result.fail("接头（" + joint.x + ", " + joint.z + "）只有一条线的端点；接线需要两条线的端点在同一位置");
+		}
+		if (ends.size() > 2) {
+			return Result.fail("接头（" + joint.x + ", " + joint.z + "）连着 " + ends.size()
+					+ " 条线的端点，先把多余的线挪开再接线");
+		}
+		RailStore.LineData first = ends.get(0);
+		RailStore.LineData second = ends.get(1);
+		List<Point> route = concatRoutes(first.corners, second.corners);
+		if (route == null) {
+			return Result.fail("这两条线在接头两端都接上了（成环或重合），不能接成一条线");
+		}
+		if (Geometry.selfOverlaps(route)) {
+			return Result.fail("两条线接起来会折返重叠，保持为两条线；请先断线或改道");
+		}
+		McTerrain terrain = new McTerrain(level);
+		RailStore.LineData keeper = connectAtJoint(state, first, second, joint, dimension, terrain);
+		if (keeper == null) {
+			return Result.fail("纵断面规划失败（地形起伏过大），先调整端点再接线");
+		}
+		state.active = Math.max(0, state.lines.indexOf(keeper));
+		RailStore.save(server, state);
+		RailStore.LineData other = first == keeper ? second : first;
+		boolean keptBuilt = hasBuilt(first) || hasBuilt(second);
+		return Result.ok("已接线：与「" + other.displayName() + "」在（" + joint.x + ", " + joint.z + "）接成一条线「"
+				+ keeper.displayName() + "」。规划完成：" + keeper.summary + "（拐点 " + route.size() + " 个）"
+				+ (keptBuilt ? "；已建好的部分保持原样不动" : "") + "。" + keeper.materials);
+	}
+
+	/**
+	 * Joins two lines whose ends meet at {@code joint}: removes a junction mark at the point, re-plans the
+	 * combined route with both lines excluded from obstacles, and merges them (built parts frozen, newly
+	 * covered chunks fresh). Returns the surviving line, or null when no plan is possible (same result as
+	 * {@link #autoChain} for two ends; the lines and junction stay untouched on null).
+	 */
+	public static RailStore.LineData connectAtJoint(RailStore.State state, RailStore.LineData first,
+			RailStore.LineData second, Point joint, String dimension, ColumnSource terrain) {
+		if (state == null || first == null || second == null || first == second || joint == null) {
+			return null;
+		}
+		if (first.corners == null || first.corners.size() < 2 || second.corners == null
+				|| second.corners.size() < 2) {
+			return null;
+		}
+		List<Point> route = concatRoutes(first.corners, second.corners);
+		if (route == null || Geometry.selfOverlaps(route)) {
+			return null;
+		}
+		String dim = dimension == null ? "" : dimension;
+		LinePlan plan = LinePlan.compute(route, terrain,
+				builtObstacles(state, first, dim, terrain, List.of(second)));
+		if (plan == null) {
+			return null;
+		}
+		state.junctions.removeIf(j -> j.x == joint.x && j.z == joint.z
+				&& (j.dimension == null || j.dimension.isEmpty() || j.dimension.equals(dim)));
+		RailStore.LineData keeper = combineLines(state, List.of(first, second), route, dim, plan);
+		pruneStaleSwitches(keeper, plan);
+		return keeper;
+	}
+
+	/**
 	 * Index of the route block nearest the clicked cell center. Clicks on the reverse track (offset to the
 	 * left) are mapped to the nearest forward block.
 	 */

@@ -54,6 +54,8 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	/** Switch to the previous / next line that has a planned route (planning map's "上一个 / 下一个"). */
 	public static final int PREV_PLANNED = 31;
 	public static final int NEXT_PLANNED = 32;
+	/** Connect the two lines whose ends meet at this cell into one line (counterpart of SPLIT_LINE). */
+	public static final int CONNECT_LINE = 33;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -114,6 +116,7 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case CLEAR_SOFT -> result = RailActions.clearSoft(server);
 				case SELECT_LINE -> result = RailActions.selectLine(server, payload.cx);
 				case SPLIT_LINE -> result = RailActions.splitAt(server, level, payload.cx, payload.cz);
+				case CONNECT_LINE -> result = RailActions.connectAt(server, level, payload.cx, payload.cz);
 				case NEW_LINE -> result = RailActions.lineNew(server, "");
 				case NEAR_MATERIAL_BOX -> result = RailActions.addNearbyMaterialBoxes(server, level, player, 16);
 				case CLEAR_MATERIAL_BOX -> result = RailActions.clearMaterialBoxes(server);

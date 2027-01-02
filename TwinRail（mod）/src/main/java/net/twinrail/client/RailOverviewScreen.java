@@ -60,8 +60,13 @@ public final class RailOverviewScreen extends Screen {
 	private EditBox renameBox;
 	private Button renameConfirm;
 	private Button renameCancel;
-	private boolean splitMode;
+	private static final int TOOL_NONE = 0;
+	private static final int TOOL_SPLIT = 1;
+	private static final int TOOL_CONNECT = 2;
+	/** Active map tool: 0 none, 1 split (断线), 2 connect (接线). */
+	private int toolMode;
 	private Button splitButton;
+	private Button connectButton;
 
 	public RailOverviewScreen() {
 		super(Component.literal("TwinRail 线路总览图"));
@@ -77,8 +82,9 @@ public final class RailOverviewScreen extends Screen {
 		renameBox = null;
 		renameConfirm = null;
 		renameCancel = null;
-		splitMode = false;
+		toolMode = TOOL_NONE;
 		splitButton = null;
+		connectButton = null;
 		layoutButtons();
 		rebuildLineButtons();
 		if (state != null && !framed) {
@@ -116,27 +122,27 @@ public final class RailOverviewScreen extends Screen {
 	}
 
 	private void layoutButtons() {
-		String[] row1 = { "◀ 上一条线", "下一条线 ▶", "改名/编号", "断线" };
-		int[] act1 = { 0, 1, 2, 6 };
+		String[] row1 = { "◀ 上一条线", "下一条线 ▶", "改名/编号", "断线", "接线" };
+		int[] act1 = { 0, 1, 2, 6, 8 };
 		String[] row2 = { "撤销标记", "打开规划图", "回到我", "刷新" };
 		int[] act2 = { 7, 3, 4, 5 };
 		int gap = 4;
-		int cols = 4;
-		int bw = Math.min(118, Math.max(1, (width - 16 - gap * (cols - 1)) / cols));
-		int total = bw * cols + gap * (cols - 1);
-		int x0 = Math.max(4, (width - total) / 2);
+		int bw = Math.min(118, Math.max(1, (width - 16 - gap * (row1.length - 1)) / row1.length));
 		for (int row = 0; row < 2; row++) {
 			String[] labels = row == 0 ? row1 : row2;
 			int[] ids = row == 0 ? act1 : act2;
+			int total = bw * labels.length + gap * (labels.length - 1);
+			int x0 = Math.max(4, (width - total) / 2);
 			int y = 6 + row * 22;
 			for (int i = 0; i < labels.length; i++) {
 				final int id = ids[i];
-				final String label = labels[i];
-				Button b = Button.builder(Component.literal(label), button -> onButton(id))
+				Button b = Button.builder(Component.literal(labels[i]), button -> onButton(id))
 						.bounds(x0 + i * (bw + gap), y, bw, 20).build();
 				addRenderableWidget(b);
 				if (id == 6) {
 					splitButton = b;
+				} else if (id == 8) {
+					connectButton = b;
 				}
 			}
 		}
@@ -150,20 +156,25 @@ public final class RailOverviewScreen extends Screen {
 			case 3 -> ClientHooks.openMap();
 			case 4 -> centerOnPlayer();
 			case 5 -> send(MapActionPayload.REFRESH);
-			case 6 -> setSplitMode(!splitMode);
+			case 6 -> setTool(toolMode == TOOL_SPLIT ? TOOL_NONE : TOOL_SPLIT);
 			case 7 -> send(MapActionPayload.UNDO_MARKS);
+			case 8 -> setTool(toolMode == TOOL_CONNECT ? TOOL_NONE : TOOL_CONNECT);
 			default -> {
 			}
 		}
 	}
 
-	private void setSplitMode(boolean on) {
-		splitMode = on;
+	private void setTool(int mode) {
+		toolMode = mode;
 		if (splitButton != null) {
-			splitButton.setMessage(Component.literal((on ? "▶ " : "") + "断线"));
+			splitButton.setMessage(Component.literal((mode == TOOL_SPLIT ? "▶ " : "") + "断线"));
 		}
-		this.message = on ? "断线：点地图上要断开的位置（Esc 或再点“断线”退出）"
-				: "已退出断线模式";
+		if (connectButton != null) {
+			connectButton.setMessage(Component.literal((mode == TOOL_CONNECT ? "▶ " : "") + "接线"));
+		}
+		this.message = mode == TOOL_SPLIT ? "断线：点地图上要断开的位置（Esc 或再点“断线”退出）"
+				: mode == TOOL_CONNECT ? "接线：点两条线端点相接的位置，把两条线接成一条（Esc 或再点“接线”退出）"
+						: "已退出工具模式";
 		this.messageOk = true;
 	}
 
@@ -204,9 +215,9 @@ public final class RailOverviewScreen extends Screen {
 	private void openRename() {
 		closeRename(false);
 		renameOpen = true;
-		splitMode = false;
-		if (splitButton != null) {
-			splitButton.setMessage(Component.literal("断线"));
+		if (toolMode != TOOL_NONE) {
+			setTool(TOOL_NONE);
+			this.message = "";
 		}
 		int boxW = 220;
 		int btnW = 52;
@@ -565,14 +576,16 @@ public final class RailOverviewScreen extends Screen {
 		g.fill(vx0(), vy1(), vx1(), height - 4, 0xE6101820);
 		frame(g, vx0(), vy1(), vx1(), height - 4, 0xFF4A5A6A);
 		String head = "当前：" + state.name() + "  [" + state.status() + "]  共 " + state.lineCount() + " 条线";
-		if (splitMode) {
+		if (toolMode == TOOL_SPLIT) {
 			head += "  工具：断线";
+		} else if (toolMode == TOOL_CONNECT) {
+			head += "  工具：接线";
 		} else if (renameOpen) {
 			head += "  输入正式名（例：1 号线；留空=只显示自动编号）：回车确认，Esc 取消";
 		}
 		g.text(font, fitText(head, vx1() - vx0() - 10), vx0() + 5, vy1() + 5, 0xFFE6EDF3);
 		String second = !message.isEmpty() ? message : (!state.summary().isEmpty() ? state.summary()
-				: "滚轮缩放 · 左键拖动平移 · 点线路切换并改名；断线用顶部“断线”再点线路；规划与施工请点“打开规划图”");
+				: "滚轮缩放 · 左键拖动平移 · 点线路切换并改名；断线/接线用顶部按钮再点地图；规划与施工请点“打开规划图”");
 		g.text(font, fitText(second, vx1() - vx0() - 10), vx0() + 5, vy1() + 17,
 				!message.isEmpty() ? (messageOk ? 0xFF8BE28B : 0xFFFF8B8B) : 0xFF8A9BAC);
 	}
@@ -640,12 +653,13 @@ public final class RailOverviewScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		if (dragging && pressSelect && !panning) {
-			if (splitMode) {
+			if (toolMode != TOOL_NONE) {
 				int cx = cellAtX(event.x());
 				int cz = cellAtZ(event.y());
-				sendLine(MapActionPayload.SPLIT_LINE, cx, cz);
-				setSplitMode(false);
-				this.message = "已发送断线请求，请查看下方提示";
+				boolean connect = toolMode == TOOL_CONNECT;
+				sendLine(connect ? MapActionPayload.CONNECT_LINE : MapActionPayload.SPLIT_LINE, cx, cz);
+				setTool(TOOL_NONE);
+				this.message = connect ? "已发送接线请求，请查看下方提示" : "已发送断线请求，请查看下方提示";
 			} else {
 				int hit = hitTestLine(event.x(), event.y());
 				if (hit >= 0 && state != null && hit != state.lineIndex()) {
@@ -739,8 +753,8 @@ public final class RailOverviewScreen extends Screen {
 			return true;
 		}
 		int key = event.key();
-		if (key == 256 && splitMode) {
-			setSplitMode(false);
+		if (key == 256 && toolMode != TOOL_NONE) {
+			setTool(TOOL_NONE);
 			return true;
 		}
 		if (key == 82) {
