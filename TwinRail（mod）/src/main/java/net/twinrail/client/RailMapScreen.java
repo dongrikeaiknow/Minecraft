@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -14,7 +15,13 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.twinrail.network.LineRenamePayload;
 import net.twinrail.network.MapActionPayload;
@@ -107,16 +114,13 @@ public final class RailMapScreen extends Screen {
 	private final Button[] modeButtons = new Button[MODE_LABELS.length];
 	private final List<Button> actionButtons = new ArrayList<>();
 	private final List<String> actionLabels = new ArrayList<>();
-	/** Armed dangerous button (clear forbidden / clear start-end): the next click on it really fires. */
-	private int armedAction = -1;
-	private Button armedButton;
-	private String armedOriginal;
-	/** Directory's "clear all material boxes" button waits for a second click. */
-	private Button armedBoxButton;
+	/** Directory button waiting for a second click (clearing forbidden / start-end / material boxes). */
+	private Button armedDirButton;
+	private String armedDirLabel;
 	private boolean renameOpen;
 	private boolean directoryOpen;
 	private final List<Button> directoryButtons = new ArrayList<>();
-	/** Section captions inside the directory panel ("工具", "线路", "更多") with their y positions. */
+	/** Section captions inside the directory panel with their y positions. */
 	private final List<Object[]> sectionTitles = new ArrayList<>();
 	private int panelX;
 	private int panelY;
@@ -131,14 +135,37 @@ public final class RailMapScreen extends Screen {
 	private Button coordEnd;
 	private Button coordCancel;
 	private boolean styleOpen;
-	private EditBox[] styleBoxes;
-	private Button styleConfirm;
-	private Button styleReset;
-	private Button styleCancel;
+	/** Style panel: which component tab is open (0 base, 1 fence, 2 lamp, 3 pillar) and its buttons. */
+	private int styleTab;
+	private final List<Button> styleButtons = new ArrayList<>();
+	/** The four style values when the panel was built; applyState rebuilds the panel when they change. */
+	private String styleSnapshot = "";
 	private int styleX;
 	private int styleY;
 	private int styleW;
 	private int styleH;
+	private static final String[] STYLE_LABELS = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
+	private static final String[] STYLE_DEFAULT_LABELS = { "默认·石砖", "默认·云杉栅栏", "默认·铜灯", "默认·石砖" };
+	/** Common blocks offered per component; ids missing from the registry are skipped when the panel is built. */
+	private static final String[][] STYLE_CANDIDATES = {
+			{ "minecraft:stone_bricks", "minecraft:deepslate_bricks", "minecraft:deepslate_tiles", "minecraft:stone",
+					"minecraft:cobblestone", "minecraft:mossy_stone_bricks", "minecraft:andesite",
+					"minecraft:polished_andesite", "minecraft:tuff_bricks", "minecraft:bricks",
+					"minecraft:smooth_stone", "minecraft:polished_blackstone_bricks", "minecraft:mud_bricks",
+					"minecraft:quartz_block", "minecraft:nether_bricks" },
+			{ "minecraft:spruce_fence", "minecraft:oak_fence", "minecraft:birch_fence", "minecraft:jungle_fence",
+					"minecraft:acacia_fence", "minecraft:dark_oak_fence", "minecraft:mangrove_fence",
+					"minecraft:cherry_fence", "minecraft:pale_oak_fence", "minecraft:bamboo_fence",
+					"minecraft:crimson_fence", "minecraft:warped_fence" },
+			{ "minecraft:copper_lantern", "minecraft:lantern", "minecraft:soul_lantern", "minecraft:glowstone",
+					"minecraft:sea_lantern", "minecraft:shroomlight", "minecraft:redstone_lamp",
+					"minecraft:ochre_froglight", "minecraft:verdant_froglight", "minecraft:pearlescent_froglight",
+					"minecraft:jack_o_lantern" },
+			{ "minecraft:stone_bricks", "minecraft:deepslate_bricks", "minecraft:deepslate_tiles", "minecraft:stone",
+					"minecraft:cobblestone", "minecraft:mossy_stone_bricks", "minecraft:andesite",
+					"minecraft:polished_andesite", "minecraft:tuff_bricks", "minecraft:bricks",
+					"minecraft:smooth_stone", "minecraft:polished_blackstone_bricks", "minecraft:mud_bricks",
+					"minecraft:quartz_block", "minecraft:nether_bricks" } };
 
 	public RailMapScreen() {
 		super(Component.literal("TwinRail 规划图"));
@@ -152,19 +179,19 @@ public final class RailMapScreen extends Screen {
 		renameBox = null;
 		directoryOpen = false;
 		directoryButtons.clear();
+		sectionTitles.clear();
+		armedDirButton = null;
+		armedDirLabel = null;
 		renameConfirm = null;
 		renameCancel = null;
 		coordOpen = false;
-		closeStylePanel(false);
 		coordBox = null;
 		coordStart = null;
 		coordEnd = null;
 		coordCancel = null;
 		styleOpen = false;
-		styleBoxes = null;
-		styleConfirm = null;
-		styleReset = null;
-		styleCancel = null;
+		styleButtons.clear();
+		styleSnapshot = "";
 		modeButtons[0] = addButton("平移", MODE_PAN);
 		modeButtons[1] = addButton("起点", MODE_START);
 		modeButtons[2] = addButton("终点", MODE_END);
@@ -178,9 +205,6 @@ public final class RailMapScreen extends Screen {
 		layoutActionButtons();
 		layoutExtraButtons();
 		updateModeButtons();
-		armedAction = -1;
-		armedButton = null;
-		armedOriginal = null;
 		if (state != null && !centered) {
 			recenterOnPlayer();
 		}
@@ -233,12 +257,11 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
-	/** Second button row: plan, build, pause, undo and the clear helpers. */
+	/** Second button row: plan, build, pause, undo, recenter, refresh and the projection toggle. */
 	private void layoutActionButtons() {
-		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "清空禁行", "清空起终点", "回到我", "刷新",
-				"投影" };
-		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO,
-				MapActionPayload.CLEAR_FORBID, MapActionPayload.CLEAR_POS, -2, MapActionPayload.REFRESH, -5 };
+		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "回到我", "刷新", "投影" };
+		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO, -2,
+				MapActionPayload.REFRESH, -5 };
 		int gap = 3;
 		int count = labels.length;
 		int bw = Math.min(90, (width - 16 - gap * (count - 1)) / count);
@@ -249,7 +272,7 @@ public final class RailMapScreen extends Screen {
 		for (int i = 0; i < count; i++) {
 			final int action = actions[i];
 			final String label = labels[i];
-			Button b = Button.builder(Component.literal(label), button -> onActionButton(action, button, label))
+			Button b = Button.builder(Component.literal(label), button -> onAction(action))
 					.bounds(x, ROW2_Y, bw, 20).build();
 			addRenderableWidget(b);
 			actionButtons.add(b);
@@ -258,34 +281,11 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
-	/** Clearing forbidden cells or start/end wipes lots of marking work, so they ask for a second click. */
-	private void onActionButton(int action, Button button, String label) {
-		if (armedAction != action && (action == MapActionPayload.CLEAR_FORBID || action == MapActionPayload.CLEAR_POS)) {
-			if (armedButton != null) {
-				armedButton.setMessage(Component.literal(armedOriginal));
-			}
-			armedAction = action;
-			armedButton = button;
-			armedOriginal = label;
-			button.setMessage(Component.literal("再点确认!"));
-			this.message = "危险操作：再点一次按钮才真正执行";
-			this.messageOk = true;
-			return;
-		}
-		if (armedButton != null) {
-			armedButton.setMessage(Component.literal(armedOriginal));
-		}
-		armedAction = -1;
-		armedButton = null;
-		armedOriginal = null;
-		onAction(action);
-	}
-
-	/** Third button row: switch lines and open the directory (line list and the rarer helpers). */
+	/** Third button row: switch lines, open the directory or the style picker, open the overview map. */
 	private void layoutExtraButtons() {
-		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录", "总览图" };
-		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4, -6 };
-		int[] widths = { 96, 96, 60, 60 };
+		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录", "构件方块", "总览图" };
+		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4, -7, -6 };
+		int[] widths = { 92, 92, 56, 76, 60 };
 		int gap = 4;
 		int maxX = width - 8;
 		int rowStart = 0;
@@ -331,6 +331,14 @@ public final class RailMapScreen extends Screen {
 			ClientHooks.openOverview();
 			return;
 		}
+		if (action == -7) {
+			if (styleOpen) {
+				closeStylePanel();
+			} else {
+				openStylePanel(styleTab);
+			}
+			return;
+		}
 		if (action == -5) {
 			ClientWorldOverlay.toggleProjection();
 			this.message = "施工投影：" + (ClientWorldOverlay.projectionOn() ? "开（只显示视距内的轨道与桥面护栏，P 键切换）"
@@ -365,7 +373,7 @@ public final class RailMapScreen extends Screen {
 		ClientPacketDistributor.sendToServer(new MapActionPayload(action, cx, cz));
 	}
 
-	/** Opens the directory panel: the line list (click to switch & rename) and the rarer helpers live here. */
+	/** Opens the compact directory panel centred under the tool rows: lines, marking tools, candidates, materials. */
 	private void openDirectory() {
 		if (renameOpen) {
 			closeRename(false);
@@ -373,110 +381,105 @@ public final class RailMapScreen extends Screen {
 		if (coordOpen) {
 			closeCoord(false);
 		}
+		closeStylePanel();
 		closeDirectory();
 		directoryOpen = true;
-		int w = 220;
-		int gap = 3;
-		int contentX = (width - w) / 2;
-		panelW = w + 24;
-		panelX = contentX - 12;
-		panelY = extraBottomY + 6;
-		int y = panelY + 6;
-		// Lines: one button per line; clicking one makes it the line that plan/build edit.
-		sectionTitles.add(new Object[] { "线路（点一条，修的就是它）", y });
-		y += 14;
+		int gap = 4;
 		String[] names = state == null ? new String[0] : state.lineNames();
-		for (int i = 0; i < names.length; i++) {
-			String nm = names[i].length() > 14 ? names[i].substring(0, 13) + "…" : names[i];
-			final int idx = i;
-			Button b = Button.builder(Component.literal((i == state.lineIndex() ? "▶ " : "") + (i + 1) + ". " + nm),
-					button -> onDirectoryAction(8, idx)).bounds(contentX, y, w, 18).build();
-			directoryButtons.add(b);
-			addRenderableWidget(b);
-			y += 20;
-		}
-		// A fresh blank line so a new route does not overwrite the one being planned/built.
-		Button newLine = Button.builder(Component.literal("＋ 新建线路（空白线，自动编号）"), button -> onDirectoryAction(9, 0))
-				.bounds(contentX, y, w, 18).build();
-		directoryButtons.add(newLine);
-		addRenderableWidget(newLine);
-		y += 20;
-		// Rare helpers, kept from the old directory.
-		y += 2;
-		sectionTitles.add(new Object[] { "更多", y });
+		int lineCells = names.length + 1;
+		int lineRows = (lineCells + 1) / 2;
+		panelW = Math.min(width - 12, 480);
+		panelX = (width - panelW) / 2;
+		int innerX = panelX + 8;
+		int innerW = panelW - 16;
+		int colW = (innerW - gap) / 2;
+		int col3W = (innerW - gap * 2) / 3;
+		// Height: header 24 + lines (title 14 + rows*20) + marks (2 + 14 + 5 rows) + candidates (2 + 14 + 20)
+		// + materials (2 + 14 + 20) + bottom padding 6.
+		panelH = 24 + 14 + lineRows * 20 + 2 + 14 + 5 * 20 + 2 + 14 + 20 + 2 + 14 + 20 + 6;
+		int top = extraBottomY + 6;
+		int space = Math.max(0, (height - 4) - top - panelH);
+		panelY = top + space / 2;
+		sectionTitles.add(new Object[] { "目录", panelY + 4 });
+		Button close = Button.builder(Component.literal("关闭"), button -> closeDirectory())
+				.bounds(panelX + panelW - 8 - 46, panelY + 6, 46, 16).build();
+		directoryButtons.add(close);
+		addRenderableWidget(close);
+		int y = panelY + 24;
+		sectionTitles.add(new Object[] { "线路（点一条 = 切换要编辑的线）", y });
 		y += 14;
-		int halfW = (w - gap) / 2;
-		Button b3 = Button.builder(Component.literal("以我为中心 3×3 禁行"), button -> onDirectoryAction(2, 1))
-				.bounds(contentX, y, halfW, 18).build();
-		directoryButtons.add(b3);
-		addRenderableWidget(b3);
-		Button b5 = Button.builder(Component.literal("5×5 禁行"), button -> onDirectoryAction(2, 2))
-				.bounds(contentX + halfW + gap, y, halfW, 18).build();
-		directoryButtons.add(b5);
-		addRenderableWidget(b5);
-		y += 20;
-		String[][] moreItems = { { "✏ 改名当前线路", "0", "0" }, { "⌨ 坐标设起终点", "1", "0" },
-				{ "把范围内水面标为软避让", "3", "0" }, { "清空途经点", "4", "0" }, { "清空软避让", "5", "0" },
-				{ "📋 材料清单（精确试算）", "12", "0" }, { "📦 登记起点 16 格内的箱子", "10", "0" },
-				{ "🧱 构件方块（地基/护栏/灯/柱子）", "13", "0" } };
-		for (String[] item : moreItems) {
-			final int type = Integer.parseInt(item[1]);
-			final int arg = Integer.parseInt(item[2]);
-			Button b = Button.builder(Component.literal(item[0]), button -> onDirectoryAction(type, arg))
-					.bounds(contentX, y, w, 18).build();
+		for (int i = 0; i < lineCells; i++) {
+			int cx = innerX + (i % 2) * (colW + gap);
+			int cy = y + (i / 2) * 20;
+			Button b;
+			if (i < names.length) {
+				String nm = names[i].length() > 16 ? names[i].substring(0, 15) + "…" : names[i];
+				final int idx = i;
+				b = Button.builder(Component.literal((i == state.lineIndex() ? "▶ " : "") + nm),
+						button -> onDirectoryAction(8, idx)).bounds(cx, cy, colW, 18).build();
+			} else {
+				b = Button.builder(Component.literal("＋ 新建线路"), button -> onDirectoryAction(9, 0))
+						.bounds(cx, cy, colW, 18).build();
+			}
 			directoryButtons.add(b);
 			addRenderableWidget(b);
-			y += 20;
 		}
-		armedBoxButton = null;
-		Button clearBoxes = Button.builder(Component.literal("🗑 清除全部材料箱"), button -> {
-			if (armedBoxButton != button) {
-				if (armedBoxButton != null) {
-					armedBoxButton.setMessage(Component.literal("🗑 清除全部材料箱"));
-				}
-				armedBoxButton = button;
-				button.setMessage(Component.literal("再点确认清除全部材料箱!"));
-				this.message = "危险操作：再点一次才清除全部材料箱（只清登记，不动箱子）";
-				this.messageOk = true;
-				return;
-			}
-			armedBoxButton = null;
-			// keep the directory open so the refreshed state is visible
-			send(MapActionPayload.CLEAR_MATERIAL_BOX, 0, 0);
-		}).bounds(contentX, y, w, 18).build();
-		directoryButtons.add(clearBoxes);
-		addRenderableWidget(clearBoxes);
+		y += lineRows * 20 + 2;
+		sectionTitles.add(new Object[] { "标记与设置", y });
+		y += 14;
+		addDirButton("以我为中心 3×3 禁行", innerX, y, colW, 18, 2, 1, false);
+		addDirButton("5×5 禁行", innerX + colW + gap, y, colW, 18, 2, 2, false);
 		y += 20;
+		addDirButton("水面标为软避让", innerX, y, colW, 18, 3, 0, false);
+		addDirButton("清空软避让", innerX + colW + gap, y, colW, 18, 5, 0, false);
+		y += 20;
+		addDirButton("清空途经点", innerX, y, colW, 18, 4, 0, false);
+		addDirButton("坐标设起终点", innerX + colW + gap, y, colW, 18, 1, 0, false);
+		y += 20;
+		addDirButton("清空所有禁行", innerX, y, colW, 18, 14, 0, true);
+		addDirButton("清空所有起终点", innerX + colW + gap, y, colW, 18, 15, 0, true);
+		y += 20;
+		addDirButton("改名当前线路", innerX, y, colW, 18, 0, 0, false);
+		y += 20 + 2;
+		sectionTitles.add(new Object[] { "方案（整条走线）", y });
+		y += 14;
 		int candidates = state == null ? 0
 				: (state.alt1X().length > 0 ? 1 : 0) + (state.alt2X().length > 0 ? 1 : 0);
 		for (int i = 0; i <= candidates; i++) {
 			final int arg = i;
-			Button b = Button.builder(Component.literal(i == 0 ? "方案一（当前主路线）"
-					: RailActions.planName(i)), button -> onDirectoryAction(6, arg)).bounds(contentX, y, w, 18).build();
-			directoryButtons.add(b);
-			addRenderableWidget(b);
-			y += 20;
+			String label = i == 0 ? "方案一（当前）" : RailActions.planName(i);
+			addDirButton(label, innerX + i * (col3W + gap), y, col3W, 18, 6, arg, false);
 		}
-		Button close = Button.builder(Component.literal("关闭"), button -> closeDirectory())
-				.bounds(contentX, y, w, 18).build();
-		directoryButtons.add(close);
-		addRenderableWidget(close);
-		y += 20;
-		panelH = y - panelY + 6;
-		// Keep the panel on screen: shift it and its content up when it would run past the bottom.
-		if (panelY + panelH > height - 4) {
-			int shift = panelY + panelH - (height - 4);
-			int target = Math.max(2, panelY - shift);
-			shift = panelY - target;
-			panelY = target;
-			for (Button b : directoryButtons) {
-				b.setY(b.getY() - shift);
+		y += 20 + 2;
+		sectionTitles.add(new Object[] { "材料（生存模式用，创造免料）", y });
+		y += 14;
+		addDirButton("材料清单（试算）", innerX, y, col3W, 18, 12, 0, false);
+		addDirButton("登记起点 16 格箱子", innerX + col3W + gap, y, col3W, 18, 10, 0, false);
+		addDirButton("清除全部材料箱", innerX + (col3W + gap) * 2, y, col3W, 18, 16, 0, true);
+	}
+
+	/** Adds a directory button; {@code confirm} buttons need a second click before they fire. */
+	private void addDirButton(String label, int x, int y, int w, int h, int type, int arg, boolean confirm) {
+		Button b = Button.builder(Component.literal(label), button -> {
+			if (confirm) {
+				if (armedDirButton != button) {
+					if (armedDirButton != null && armedDirLabel != null) {
+						armedDirButton.setMessage(Component.literal(armedDirLabel));
+					}
+					armedDirButton = button;
+					armedDirLabel = label;
+					button.setMessage(Component.literal("再点确认!"));
+					this.message = "危险操作：再点一次「" + label + "」才真正执行";
+					this.messageOk = true;
+					return;
+				}
+				armedDirButton = null;
+				armedDirLabel = null;
 			}
-			for (int i = 0; i < sectionTitles.size(); i++) {
-				Object[] t = sectionTitles.get(i);
-				t[1] = (int) t[1] - shift;
-			}
-		}
+			onDirectoryAction(type, arg);
+		}).bounds(x, y, w, h).build();
+		directoryButtons.add(b);
+		addRenderableWidget(b);
 	}
 
 	private void onDirectoryAction(int type, int arg) {
@@ -496,10 +499,9 @@ public final class RailMapScreen extends Screen {
 			case 6 -> send(MapActionPayload.SELECT_ROUTE, arg, 0);
 			case 10 -> send(MapActionPayload.NEAR_MATERIAL_BOX, 0, 0);
 			case 12 -> send(MapActionPayload.MATERIAL_REPORT, 0, 0);
-			case 13 -> {
-				closeDirectory();
-				openStylePanel();
-			}
+			case 14 -> send(MapActionPayload.CLEAR_FORBID, 0, 0);
+			case 15 -> send(MapActionPayload.CLEAR_POS, 0, 0);
+			case 16 -> send(MapActionPayload.CLEAR_MATERIAL_BOX, 0, 0);
 			case 8 -> {
 				closeDirectory();
 				send(MapActionPayload.SELECT_LINE, arg, 0);
@@ -512,81 +514,169 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
-	/** Opens the four-field panel for the customizable bridge components (foundation, fence, lamp, pillar). */
-	private void openStylePanel() {
-		closeStylePanel(false);
+	// ---- Style picker (component blocks) ----
+
+	/** Opens the picker for the four component blocks: tabs per component, common blocks, and the block in hand. */
+	private void openStylePanel(int tab) {
+		closeStylePanel();
+		closeDirectory();
 		closeRename(false);
 		closeCoord(false);
 		styleOpen = true;
-		styleW = 380;
+		styleTab = Math.max(0, Math.min(3, tab));
+		String[] values = styleValues();
+		styleSnapshot = styleKey(values);
+		int pad = 10;
+		int gap = 3;
+		styleW = Math.min(width - 16, 480);
 		styleX = (width - styleW) / 2;
-		styleY = extraBottomY + 30;
-		styleH = 6 + 16 + 4 * 22 + 4 + 20 + 6;
-		String[] labels = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
-		String[] values = state == null ? new String[4]
-				: new String[] { state.styleBase(), state.styleFence(), state.styleLamp(), state.stylePillar() };
-		styleBoxes = new EditBox[4];
-		for (int i = 0; i < 4; i++) {
-			EditBox box = new EditBox(font, styleX + 84, styleY + 22 + i * 22, styleW - 96, 18,
-					Component.literal(labels[i]));
-			box.setMaxLength(120);
-			box.setHint(Component.literal("留空 = 默认方块，例 minecraft:stone_bricks"));
-			box.setValue(values[i] == null ? "" : values[i]);
-			addRenderableWidget(box);
-			styleBoxes[i] = box;
+		styleY = extraBottomY + 8;
+		int innerW = styleW - pad * 2;
+		int colW = (innerW - gap * 3) / 4;
+		Button close = Button.builder(Component.literal("关闭"), button -> closeStylePanel())
+				.bounds(styleX + styleW - pad - 46, styleY + 4, 46, 16).build();
+		styleButtons.add(close);
+		addRenderableWidget(close);
+		int rowY = styleY + 24;
+		for (int i = 0; i < STYLE_LABELS.length; i++) {
+			final int t = i;
+			Button b = Button.builder(Component.literal((i == styleTab ? "▶ " : "") + STYLE_LABELS[i]),
+					button -> switchStyleTab(t)).bounds(styleX + pad + i * (colW + gap), rowY, colW, 18).build();
+			styleButtons.add(b);
+			addRenderableWidget(b);
 		}
-		int by = styleY + 22 + 4 * 22 + 4;
-		styleConfirm = Button.builder(Component.literal("保存构件"), b -> saveStyle())
-				.bounds(styleX + 12, by, 110, 18).build();
-		addRenderableWidget(styleConfirm);
-		styleReset = Button.builder(Component.literal("恢复默认"), b -> {
-			for (EditBox eb : styleBoxes) {
-				if (eb != null) {
-					eb.setValue("");
-				}
+		rowY += 22;
+		List<String> ids = new ArrayList<>();
+		ids.add("");
+		String current = values[styleTab];
+		if (!current.isEmpty() && !containsId(STYLE_CANDIDATES[styleTab], current)) {
+			ids.add(current);
+		}
+		for (String id : STYLE_CANDIDATES[styleTab]) {
+			if (blockExists(id) && !ids.contains(id)) {
+				ids.add(id);
 			}
-		}).bounds(styleX + 128, by, 90, 18).build();
-		addRenderableWidget(styleReset);
-		styleCancel = Button.builder(Component.literal("取消"), b -> closeStylePanel(false))
-				.bounds(styleX + 224, by, 70, 18).build();
-		addRenderableWidget(styleCancel);
-		setFocused(styleBoxes[0]);
-		styleBoxes[0].setFocused(true);
-	}
-
-	private void saveStyle() {
-		if (styleBoxes == null) {
-			return;
 		}
-		ClientPacketDistributor.sendToServer(new StylePayload(styleBoxes[0].getValue().trim(),
-				styleBoxes[1].getValue().trim(), styleBoxes[2].getValue().trim(), styleBoxes[3].getValue().trim()));
-		closeStylePanel(false);
+		int count = 0;
+		for (String id : ids) {
+			final String chosen = id;
+			Button b = Button.builder(Component.literal(styleOptionLabel(id, current, styleTab)),
+					button -> applyStyle(styleTab, chosen))
+					.bounds(styleX + pad + (count % 4) * (colW + gap), rowY + (count / 4) * 20, colW, 18).build();
+			styleButtons.add(b);
+			addRenderableWidget(b);
+			count++;
+		}
+		rowY += ((count + 3) / 4) * 20 + 2;
+		String handId = handBlockId();
+		String handLabel = handId == null ? "用手上的方块（手里先拿一个方块）"
+				: "用手上的方块：" + blockName(handId);
+		Button hand = Button.builder(Component.literal(handLabel), button -> {
+			String hid = handBlockId();
+			if (hid == null) {
+				this.message = "手里先拿一个方块（主手或副手），再点这里";
+				this.messageOk = false;
+				return;
+			}
+			applyStyle(styleTab, hid);
+		}).bounds(styleX + pad, rowY, innerW, 18).build();
+		styleButtons.add(hand);
+		addRenderableWidget(hand);
+		rowY += 22;
+		styleH = rowY - styleY + 16;
 	}
 
-	private void closeStylePanel(boolean unused) {
+	private void switchStyleTab(int tab) {
+		if (tab != styleTab) {
+			openStylePanel(tab);
+		}
+	}
+
+	/** Sends the four style values with one component replaced; clicks apply immediately, no save button. */
+	private void applyStyle(int idx, String id) {
+		String[] v = styleValues();
+		v[idx] = id;
+		ClientPacketDistributor.sendToServer(new StylePayload(v[0], v[1], v[2], v[3]));
+	}
+
+	private void closeStylePanel() {
 		styleOpen = false;
-		if (styleBoxes != null) {
-			for (EditBox eb : styleBoxes) {
-				if (eb != null) {
-					removeWidget(eb);
-				}
+		for (Button b : styleButtons) {
+			removeWidget(b);
+		}
+		styleButtons.clear();
+		styleSnapshot = "";
+	}
+
+	private String[] styleValues() {
+		if (state == null) {
+			return new String[] { "", "", "", "" };
+		}
+		return new String[] { nz(state.styleBase()), nz(state.styleFence()), nz(state.styleLamp()),
+				nz(state.stylePillar()) };
+	}
+
+	private static String nz(String s) {
+		return s == null ? "" : s;
+	}
+
+	private static String styleKey(String[] v) {
+		return v[0] + "|" + v[1] + "|" + v[2] + "|" + v[3];
+	}
+
+	private static boolean containsId(String[] ids, String id) {
+		for (String s : ids) {
+			if (s.equals(id)) {
+				return true;
 			}
 		}
-		styleBoxes = null;
-		for (GuiEventListener w : new GuiEventListener[] { styleConfirm, styleReset, styleCancel }) {
-			if (w != null) {
-				removeWidget(w);
-			}
+		return false;
+	}
+
+	private static Block resolveBlock(String id) {
+		try {
+			Block b = BuiltInRegistries.BLOCK.getValue(Identifier.parse(id));
+			return b == null || b == Blocks.AIR ? null : b;
+		} catch (RuntimeException e) {
+			return null;
 		}
-		styleConfirm = null;
-		styleReset = null;
-		styleCancel = null;
-		setFocused(null);
+	}
+
+	private static boolean blockExists(String id) {
+		return resolveBlock(id) != null;
+	}
+
+	private static String blockName(String id) {
+		Block b = resolveBlock(id);
+		return b == null ? id : b.getName().getString();
+	}
+
+	private static String styleOptionLabel(String id, String current, int tab) {
+		String mark = id.equals(current) ? "✓ " : "";
+		return mark + (id.isEmpty() ? STYLE_DEFAULT_LABELS[tab] : blockName(id));
+	}
+
+	/** Block id of the block held in the main hand (or off hand when the main hand is not a block), or null. */
+	private static String handBlockId() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc == null || mc.player == null) {
+			return null;
+		}
+		ItemStack stack = mc.player.getMainHandItem();
+		if (!(stack.getItem() instanceof BlockItem)) {
+			stack = mc.player.getOffhandItem();
+		}
+		if (stack.getItem() instanceof BlockItem item) {
+			Identifier id = BuiltInRegistries.BLOCK.getKey(item.getBlock());
+			return id == null ? null : id.toString();
+		}
+		return null;
 	}
 
 	private void closeDirectory() {
 		directoryOpen = false;
-		armedBoxButton = null;
+		armedDirButton = null;
+		armedDirLabel = null;
 		for (Button b : directoryButtons) {
 			removeWidget(b);
 		}
@@ -817,6 +907,10 @@ public final class RailMapScreen extends Screen {
 			} else if (!payload.message().isEmpty() && !payload.messageOk()) {
 				pendingRenameLine = -1; // switch rejected (e.g. building in progress), drop the rename request
 			}
+		}
+		// While the style picker is open, rebuild it when the saved component blocks changed (check marks).
+		if (styleOpen && !styleKey(styleValues()).equals(styleSnapshot)) {
+			openStylePanel(styleTab);
 		}
 	}
 
@@ -1571,12 +1665,12 @@ public final class RailMapScreen extends Screen {
 		if (styleOpen) {
 			g.fill(styleX, styleY, styleX + styleW, styleY + styleH, 0xF0101820);
 			frame(g, styleX, styleY, styleX + styleW, styleY + styleH, 0xFF4A5A6A);
-			g.text(font, "构件方块：留空用默认；写方块 id（如 minecraft:stone_bricks），保存后重算材料", styleX + 10,
-					styleY + 5, 0xFFFFE066);
-			String[] labels = { "轨下地基", "两侧护栏", "上方灯", "下方柱子" };
-			for (int i = 0; i < 4; i++) {
-				g.text(font, labels[i], styleX + 14, styleY + 27 + i * 22, 0xFFE6EDF3);
-			}
+			g.text(font, "构件方块：点一下立即生效（重新施工后按新方块铺）", styleX + 10, styleY + 8, 0xFFFFE066);
+			String[] values = styleValues();
+			String cur = values[styleTab].isEmpty() ? STYLE_DEFAULT_LABELS[styleTab] + "（默认）"
+					: blockName(values[styleTab]) + "  " + values[styleTab];
+			g.text(font, "当前" + STYLE_LABELS[styleTab] + "：" + cur, styleX + 10, styleY + styleH - 13,
+					0xFFB8C4D0);
 		}
 		if (renameOpen) {
 			g.text(font, "输入正式编号（留空=只用默认编号）：回车确认，Esc 取消", (width - 330) / 2, extraBottomY + 8,
@@ -1644,7 +1738,8 @@ public final class RailMapScreen extends Screen {
 			color = 0xFFB8C4D0;
 		} else {
 			second = "左键按模式点格（禁行/撤销：点空格标记、点已标记格撤销；框禁：拖一个矩形一次圈一片；平移点线路=选中并改名；"
-					+ "断线点线路=断开并标联络线）；P 或“投影”按钮开关施工投影；目录里有材料清单与构件方块；"
+					+ "断线点线路=断开并标联络线）；P 或“投影”按钮开关施工投影；“构件方块”换地基/护栏/灯/柱子；"
+					+ "“目录”里有清空禁行/起终点、方案与材料清单；"
 					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=方案二/三 粉菱=联络线";
 			color = 0xFF8A9BAC;
 		}
@@ -1820,17 +1915,8 @@ public final class RailMapScreen extends Screen {
 			return true; // swallow the rest while the panel is open
 		}
 		if (styleOpen) {
-			int key = event.key();
-			if (key == 256) { // Esc: cancel
-				closeStylePanel(false);
-				return true;
-			}
-			if (key == 257) { // Enter: save
-				saveStyle();
-				return true;
-			}
-			if (super.keyPressed(event)) {
-				return true;
+			if (event.key() == 256) { // Esc: close the picker
+				closeStylePanel();
 			}
 			return true;
 		}

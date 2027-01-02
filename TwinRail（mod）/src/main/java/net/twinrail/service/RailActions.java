@@ -68,6 +68,22 @@ public final class RailActions {
 		if (!line.dimension.isEmpty() && !line.dimension.equals(dimension) && (line.hasStart || line.hasEnd)) {
 			return Result.fail("这条线的另一个端点标在别的维度，先清空起终点");
 		}
+		// A line that has already been built is never overwritten by a new start/end mark: marking a new
+		// point starts a fresh line (next default code, e.g. "2 号线") and keeps the built one intact.
+		String switchedTo = "";
+		boolean builtLine = line.built != null && !line.built.isEmpty();
+		boolean pointChanged = start ? (!line.hasStart || line.startX != sx || line.startZ != sz)
+				: (!line.hasEnd || line.endX != sx || line.endZ != sz);
+		if (builtLine && pointChanged) {
+			String oldName = line.displayName();
+			RailStore.LineData fresh = new RailStore.LineData();
+			fresh.code = RailStore.nextCode(state);
+			fresh.dimension = dimension;
+			state.lines.add(fresh);
+			state.active = state.lines.size() - 1;
+			line = fresh;
+			switchedTo = "已新建「" + line.displayName() + "」并切换过去（保留已建的「" + oldName + "」）；";
+		}
 		if (start) {
 			line.startX = sx;
 			line.startZ = sz;
@@ -85,8 +101,10 @@ public final class RailActions {
 		line.status = "IDLE";
 		RailStore.save(server, state);
 		String what = start ? "起点" : "终点";
-		return Result.ok("已设定" + what + "：(" + sx + ", " + sz + ")（落在 " + cx + "," + cz + " 号 16×16 格子的中心）"
-				+ (hadOld ? "；旧线路仍显示，重新规划后更新" : ""));
+		return Result.ok(switchedTo + "已设定" + what + "：(" + sx + ", " + sz + ")（落在 " + cx + "," + cz
+				+ " 号 16×16 格子的中心）"
+				+ (hadOld ? "；旧线路仍显示，重新规划后更新" : "")
+				+ (!switchedTo.isEmpty() && start ? "；接着标终点再点「重新规划」" : ""));
 	}
 
 	public static Result clearPos(MinecraftServer server) {

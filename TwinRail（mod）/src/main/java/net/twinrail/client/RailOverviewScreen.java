@@ -162,8 +162,8 @@ public final class RailOverviewScreen extends Screen {
 		int maxRows = Math.max(1, (height - TOP - 60) / 20);
 		for (int i = 0; i < names.length && i < maxRows; i++) {
 			final int idx = i;
-			String nm = names[i].length() > 13 ? names[i].substring(0, 12) + "…" : names[i];
-			Button b = Button.builder(Component.literal((i == state.lineIndex() ? "▶ " : "") + (i + 1) + ". " + nm),
+			String nm = names[i].length() > 15 ? names[i].substring(0, 14) + "…" : names[i];
+			Button b = Button.builder(Component.literal((i == state.lineIndex() ? "▶ " : "") + nm),
 					button -> sendLine(MapActionPayload.SELECT_LINE, idx, 0)).bounds(x, y, w, 18).build();
 			addRenderableWidget(b);
 			listButtons.add(b);
