@@ -1,2 +1,5 @@
 # 旧 Minecraft 存档与工程资料只留本机，不进入 Git 和 Pages
 /以前数据/
+
+# TwinRail 离线编译的临时产物（.class / jar / sources 列表），只留本机
+/TwinRail（mod）/.bt/
