@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="TwinRail 双线铁路模组开发日志：从 v0.1.0 到 v1.7.7 的版本时间线、工作记忆、构建交付流程与后续计划。">
-<title>TwinRail 开发日志 · v1.7.7</title>
+<meta name="description" content="TwinRail 双线铁路模组开发日志：从 v0.1.0 到 v1.7.8 的版本时间线、工作记忆、构建交付流程与后续计划。">
+<title>TwinRail 开发日志 · v1.7.8</title>
 <script>
 (function(){try{var s=localStorage.getItem('cute-theme');document.documentElement.dataset.theme=s||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');}catch(e){document.documentElement.dataset.theme='light';}})();
 </script>
@@ -290,22 +290,22 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <span class="chip">Java 25</span>
         <span class="chip">分支 twinrail</span>
       </div>
-      <p class="hero-meta">页面更新于 2027-01-02 · 记录从 2026-12-31 的 v0.1.0 到 2027-01-02 的 v1.7.7</p>
+      <p class="hero-meta">页面更新于 2027-01-02 · 记录从 2026-12-31 的 v0.1.0 到 2027-01-02 的 v1.7.8</p>
     </div>
     <div class="hero-art" aria-label="最新版本信息">
       <div class="hero-orbit" aria-hidden="true"></div>
       <article class="release-card">
         <div class="rc-top"><span>LATEST · 最新版本</span><span class="rc-stamp">最新</span></div>
-        <div class="rc-version"><span>v</span><span class="num">1.7.7</span></div>
-        <p class="rc-caption">接线容忍相邻区块 · 规划仪多模式 · 材料箱标记器 · 禁行显示 H 键</p>
+        <div class="rc-version"><span>v</span><span class="num">1.7.8</span></div>
+        <p class="rc-caption">接线裁剪重叠段 · 材料箱图标修复 · 禁行显示入口与总览图禁行格</p>
         <ul class="rc-list">
           <li><span>推送</span><b>origin/twinrail</b></li>
           <li><span>分支</span><b>twinrail</b></li>
-          <li><span>安装包</span><b>twinrail-1.7.7-neoforge-26.4.jar</b></li>
+          <li><span>安装包</span><b>twinrail-1.7.8-neoforge-26.4.jar</b></li>
           <li><span>离线自测</span><b>PlanSelfTest OK</b></li>
         </ul>
       </article>
-      <span class="hero-tag hero-tag-a">39 条版本记录</span>
+      <span class="hero-tag hero-tag-a">40 条版本记录</span>
       <span class="hero-tag hero-tag-b">双线 · 石砖 · 高架</span>
     </div>
   </section>
@@ -313,18 +313,18 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   <section id="overview" class="shell" aria-labelledby="overviewTitle">
     <div class="sec-head">
       <p class="sec-kicker">01 · 一眼看完</p>
-      <h2 class="sec-title" id="overviewTitle">两天不到，从命令跑通到 v1.7.7</h2>
+      <h2 class="sec-title" id="overviewTitle">两天不到，从命令跑通到 v1.7.8</h2>
       <p class="sec-desc">模组只负责规划并铺设主干线双单向轨道；支线、枢纽、道岔接线、房屋接入与分类机电路全部留给玩家用原版红石自建。</p>
     </div>
     <div class="stat-grid">
       <article class="stat-card">
         <span class="stat-icon" aria-hidden="true">🧾</span>
-        <p class="stat-num"><b id="verCount">39</b><em>条</em></p>
+        <p class="stat-num"><b id="verCount">40</b><em>条</em></p>
         <p class="stat-label">有记录的发版条目</p>
       </article>
       <article class="stat-card">
         <span class="stat-icon" aria-hidden="true">🚩</span>
-        <p class="stat-num"><b>v1.7.7</b></p>
+        <p class="stat-num"><b>v1.7.8</b></p>
         <p class="stat-label">当前最新版本</p>
       </article>
       <article class="stat-card">
@@ -334,7 +334,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
       </article>
       <article class="stat-card">
         <span class="stat-icon" aria-hidden="true">🧱</span>
-        <p class="stat-num"><b>9449f17</b></p>
+        <p class="stat-num"><b>e855f98</b></p>
         <p class="stat-label">最新提交（已推送远端）</p>
       </article>
     </div>
@@ -371,7 +371,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <dl class="kv">
           <div><dt>工作树根</dt><dd><code>D:\dsh-data\GitHub-Repositories\worktree\TwinRail（mod）</code></dd></div>
           <div><dt>模组目录</dt><dd><code>TwinRail（mod）/</code>（工作树根目录下同名文件夹）</dd></div>
-          <div><dt>分支</dt><dd><code>twinrail</code>，已推送 <code>origin/twinrail</code>；当前 v1.7.7（提交记录见 GitHub）</dd></div>
+          <div><dt>分支</dt><dd><code>twinrail</code>，已推送 <code>origin/twinrail</code>；当前 v1.7.8（提交记录见 GitHub）</dd></div>
           <div><dt>进度档案</dt><dd><code>ROADMAP.md</code> 只保留在 TwinRail（mod）里；工作日记在 workbuddy 工作区</dd></div>
           <div><dt>测试实例</dt><dd>PCL 26.4 实例的 <code>mods/</code>，只换 <code>twinrail-*.jar</code>，不碰 <code>mintbound-*.jar</code></dd></div>
         </dl>
@@ -443,7 +443,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
           <li><span class="tag">材料箱</span><span><b>材料箱</b>：在规划图里登记容器（箱子 / 木桶 / 潜影盒）为本线材料来源，也可一键登记起点 16 格内的容器；支持逐个取消与<b>清除全部材料箱</b>（二次确认，只清登记关系、不动箱子本身）；材料池 = 材料箱 + 背包，先用材料箱再用背包，按需取用、余料不动；清单显示 需求 / 材料箱 / 背包 / 缺口，缺料时提示放哪个箱子、补齐后继续。</span></li>
           <li><span class="tag">创造</span><span><b>创造免料</b>：创造模式不检查材料、不消耗物品。</span></li>
         </ul>
-        <div class="note-box"><strong>已实现（v1.6.0）：</strong>方案一/二/三命名、禁行/撤销开关式点选、材料箱（规划图右键容器登记、起点 16 格一键登记、二次确认清空全部）、MaterialAudit 精确试算与逐区块扣料、生存材料门槛与创造免料。<br><strong>已实现（v1.7.0）：</strong>地图拆两张（规划图 + 新物品「双线总览图」<code>overview_map</code> 的只读线路总览界面，点击切换、可改编号/名称）；施工前半透明投影（蓝图轨道 / 绿护栏，只画 64 格内，「投影」按钮或 <code>P</code> 键开关）；禁行/软避让改红/黄半透明填充柱 + 地图「框禁」拖矩形；四类构件自定义方块（目录「构件方块」面板或 <code>/rail style</code>）。<br><strong>已实现（v1.7.1–v1.7.4）：</strong>目录紧凑重排与构件方块点选面板（手持方块检测、分页、原木/木板/墙类/栏杆候选）；在已建线路上重标端点自动新建下一条线；新线接已建线路不再并入，重叠处自动抬高，施工跳过旧线方块；修复跨线保护 NPE；自动编号改为纯数字，正式名单独显示。<br><strong>已实现（v1.7.5）：</strong>断线与改名移到总览图，总览图重排（两行按钮、底部信息条）；新线端点接回已建线路重新合并且旧段冻结不改、接点不抬高；撤销拆成「撤销施工 / 撤销标记」（标记撤销支持起终点/禁行/软避/途经/道岔/材料箱，40 步持久化，总览图只有撤销标记）；规划图上一个/下一个按已规划线路切换，仅一条时给提示。<br><strong>已实现（v1.7.6）：</strong>总览图新增「接线」按钮（断线的反向操作）：点接头把两条端点相接的线合并成一条，移除联络线标记，旧区块冻结、接点不抬高；共享两端或折返重叠会被拒绝并说明原因。<br><strong>已实现（v1.7.7）：</strong>接线容忍同区块/相邻区块的端点并自动补连接线；线路规划仪改为多模式工具（起终点 / 框选禁行区 / 框选软避让，右键空气切换）；新增材料箱标记器物品（独立图标，右键容器登记/取消，原规划图右键容器登记移除）；禁行/软避让世界显示可用 H 键开关。</div>
+        <div class="note-box"><strong>已实现（v1.6.0）：</strong>方案一/二/三命名、禁行/撤销开关式点选、材料箱（规划图右键容器登记、起点 16 格一键登记、二次确认清空全部）、MaterialAudit 精确试算与逐区块扣料、生存材料门槛与创造免料。<br><strong>已实现（v1.7.0）：</strong>地图拆两张（规划图 + 新物品「双线总览图」<code>overview_map</code> 的只读线路总览界面，点击切换、可改编号/名称）；施工前半透明投影（蓝图轨道 / 绿护栏，只画 64 格内，「投影」按钮或 <code>P</code> 键开关）；禁行/软避让改红/黄半透明填充柱 + 地图「框禁」拖矩形；四类构件自定义方块（目录「构件方块」面板或 <code>/rail style</code>）。<br><strong>已实现（v1.7.1–v1.7.4）：</strong>目录紧凑重排与构件方块点选面板（手持方块检测、分页、原木/木板/墙类/栏杆候选）；在已建线路上重标端点自动新建下一条线；新线接已建线路不再并入，重叠处自动抬高，施工跳过旧线方块；修复跨线保护 NPE；自动编号改为纯数字，正式名单独显示。<br><strong>已实现（v1.7.5）：</strong>断线与改名移到总览图，总览图重排（两行按钮、底部信息条）；新线端点接回已建线路重新合并且旧段冻结不改、接点不抬高；撤销拆成「撤销施工 / 撤销标记」（标记撤销支持起终点/禁行/软避/途经/道岔/材料箱，40 步持久化，总览图只有撤销标记）；规划图上一个/下一个按已规划线路切换，仅一条时给提示。<br><strong>已实现（v1.7.6）：</strong>总览图新增「接线」按钮（断线的反向操作）：点接头把两条端点相接的线合并成一条，移除联络线标记，旧区块冻结、接点不抬高；共享两端或折返重叠会被拒绝并说明原因。<br><strong>已实现（v1.7.7）：</strong>接线容忍同区块/相邻区块的端点并自动补连接线；线路规划仪改为多模式工具（起终点 / 框选禁行区 / 框选软避让，右键空气切换）；新增材料箱标记器物品（独立图标，右键容器登记/取消，原规划图右键容器登记移除）；禁行/软避让世界显示可用 H 键开关。<br><strong>已实现（v1.7.8）：</strong>接线遇到两条线在接头附近共线重叠（一条越过另一条端点）时自动裁掉重复走回的段落再合并，不再被“折返重叠”拒绝；补上材料箱标记器的物品定义（修复创造栏/手持紫黑缺图标）；规划图目录加「禁行/软避让显示」「施工投影」开关，总览图第二行加「禁行显示」按钮；总览图地图画出当前线路的禁行（红）/软避让（黄）格；框选完成消息标出当前线路名与“未标起终点”提示。</div>
       </article>
       <article class="next-card next-wide">
         <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
@@ -452,7 +452,8 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
           <li class="now"><span class="tag">待实测</span><span>v1.5.5 桥面护栏：旧线路再点一次「开始施工」刷新栅栏连接状态。</span></li>
           <li class="now"><span class="tag">待实测</span><span>v1.7.3 新线接已建线路：旧线保持原样，新线重叠处自动抬高从上方通过；施工时旧线方块被跳过。</span></li>
           <li class="now"><span class="tag">待实测</span><span>v1.7.4 线路编号：新线显示纯数字 1 / 2 / 3，改名填「1 号线」后直接显示正式名。</span></li>
-          <li class="now"><span class="tag">待实测</span><span>v1.7.7 接线容忍间隔：两条线端点隔一小段（同区块/相邻区块）点「接线」自动补连接线并合并；规划仪右键空气切模式、框选禁行/软避让、取消角 A；材料箱标记器右键容器登记/取消；H 键开关禁行显示。</span></li>
+          <li class="now"><span class="tag">待实测</span><span>v1.7.8 接线去重叠（1 号线 x=24 尾段与 2 号线共线 16 格，点接线应合并成一条）；材料箱标记器图标正常显示；规划图目录禁行显示/投影开关与总览图「禁行显示」按钮；总览图红色禁行格与黄色软避让格。</span></li>
+      <li class="now"><span class="tag">待实测</span><span>v1.7.7 接线容忍间隔：两条线端点隔一小段（同区块/相邻区块）点「接线」自动补连接线并合并；规划仪右键空气切模式、框选禁行/软避让、取消角 A；材料箱标记器右键容器登记/取消；H 键开关禁行显示。</span></li>
       <li class="now"><span class="tag">待实测</span><span>v1.7.6 总览图「接线」：断线后再接线能合回一条、联络线标记消失；两条端点重合的线点接头可合并；接两线中点/端点只一条/多条时提示正确。</span></li>
       <li class="now"><span class="tag">待实测</span><span>v1.7.5 接回已建线路：端点重合规划后合并成一条线，接点不抬高、旧段方块不动，只补铺新段。</span></li>
           <li class="now"><span class="tag">待实测</span><span>v1.7.5 总览图：两行按钮与底部信息条排版；断线点线路、改名/编号、撤销标记、上一条/下一条线。</span></li>
@@ -479,6 +480,20 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
 <script id="devlog-data" type="application/json">
 {
   "entries": [
+    {
+      "v": "1.7.8",
+      "date": "2027-01-02",
+      "time": "22:28",
+      "phase": "future",
+      "title": "接线裁剪共线重叠段不再拒绝；补材料箱标记器物品定义修复缺图标；禁行显示入口与总览图禁行格",
+      "points": [
+        "接线容忍共线重叠：两条线的尾段在接头附近叠在一起（一条越过另一条的端点，如存档里 1 号线到 (24,-104)、2 号线到 (24,-88)，x=24 段重叠 16 格）时，之前被判为折返重叠而拒绝。现在 connectGap / connectAtJoint / connectAt 把拼接后的整条块序列过一遍栈式去环（trimmedRoute）：走回已访问的块就把中间这段回头路弹掉，得到无重复块的干净路线（自测结果为 (0,-40)→(20,-40)→(20,-96)→(80,-96)）。",
+        "材料箱标记器图标：补上 1.21.4+ 需要的物品定义 assets/twinrail/items/matbox.json（之前只有 models/item/matbox.json 与贴图），修复日志里的 Missing item model for location twinrail:matbox 与游戏里的紫黑缺字块。",
+        "禁行显示入口：规划图目录「标记与设置」新增「禁行/软避让显示：开/关」「施工投影：开/关」两个按钮（与 H / P 键同步并回显当前状态）；总览图第二行新增「禁行显示」按钮，两行各 5 个按钮等宽居中。",
+        "总览图画出当前线路的禁行（红）/软避让（黄）半透明格（在路线下方），这样在规划图或世界里框选的区域也能在总览图看到；规划仪矩形禁行/软避让完成的消息带上当前线路名，当前线路还没标起终点时注明“禁行区等它规划时生效”（存档里那 10 格禁行、12 格软避让挂在 3 号空线上，对 1/2 号线没有影响）。",
+        "PlanSelfTest 新增 connectOverlapTest（共线重叠的两条线接线后无折返、块不重复、纵断面不高抬），连同既有测试 PlanSelfTest OK；jar 219110 字节，版本 1.7.8 已部署到测试实例。"
+      ]
+    },
     {
       "v": "1.7.7",
       "date": "2027-01-02",
@@ -1120,12 +1135,12 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   "schema": 1,
   "kind": "single",
   "pageId": "twinrail:devlog",
-  "title": "TwinRail 开发日志 · v1.7.7",
+  "title": "TwinRail 开发日志 · v1.7.8",
   "stem": "A",
   "stemName": "奶油云朵",
   "packages": [],
-  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.7.7 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
-  "version": "2.3",
+  "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.7.8 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
+  "version": "2.4",
   "updated": "2027-01-02",
   "sections": [
     {
@@ -1146,6 +1161,16 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
     }
   ],
   "changelog": [
+    {
+      "version": "2.4",
+      "date": "2027-01-02",
+      "title": "v2.4 收录 v1.7.8：接线容忍共线重叠、材料箱标记器补图标、禁行显示入口与总览图禁行格",
+      "items": [
+        "时间线新增 v1.7.8：接线拼接时自动裁掉重复走回的重叠段；补 assets/twinrail/items/matbox.json 修复材料箱标记器缺图标；规划图目录与总览图新增禁行显示开关，总览图画出禁行/软避让格。",
+        "首屏最新版本卡、统计、安装包与最新提交更新到 v1.7.8 / e855f98。",
+        "架构地图、踩过的坑与待实测清单同步到 v1.7.8。"
+      ]
+    },
     {
       "version": "2.3",
       "date": "2027-01-02",
@@ -1283,14 +1308,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "cb92b83becbda1106b99449531c2910317c76aea64224fe45df1f6d26939aa04",
+    "sha256": "389e60387f2b887c9217756d26eb4d702a17561e6f00364705c948b768a19eb4",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
-    "commit": "9449f17"
+    "commit": "e855f98"
   },
   "page": {
-    "sha256": "d644823b15915612dcef9ae4a9208a29c9c7a051ed33e22b3bb46f6e9827260e"
+    "sha256": "6ea9d4fee4c5a2c9823a20e784d576cff1113b2bba5aaec952293c9df997efc3"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
