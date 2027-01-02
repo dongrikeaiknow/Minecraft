@@ -449,6 +449,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
         <p class="next-sub">来自 ROADMAP「第五版 · 以后想做再做」与当前进度。</p>
         <ul class="roadmap-list">
+          <li class="now"><span class="tag">计划</span><span><b>v1.7.11（明天做）：</b>把一条线拆成“已建段 + 未建延长段”，施工过只认已建段；规划图与总览图新增「取消延长段」（只取消选中的那一端）；修正断线复制 built 的 bug；规划图按钮改两页翻页，第 2 页并排「道路投影」「软避投影」两个投影按钮。详见下方说明框。</span></li>
           <li class="now"><span class="tag">待实测</span><span>v1.5.5 桥面护栏：旧线路再点一次「开始施工」刷新栅栏连接状态。</span></li>
           <li class="now"><span class="tag">待实测</span><span>v1.7.3 新线接已建线路：旧线保持原样，新线重叠处自动抬高从上方通过；施工时旧线方块被跳过。</span></li>
           <li class="now"><span class="tag">待实测</span><span>v1.7.4 线路编号：新线显示纯数字 1 / 2 / 3，改名填「1 号线」后直接显示正式名。</span></li>
@@ -466,6 +467,12 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
           <li><span class="tag">想做</span><span>多人权限细化（仅 OP 可改规划和施工）、游戏内配置界面。</span></li>
           <li><span class="tag">想做</span><span>世界生成时自动规划（不采用 Mixin 的版本）。</span></li>
         </ul>
+        <div class="note-box"><strong>计划（v1.7.11，2027-01-03 做）：延长线拆分 + 规划图翻页</strong><br>
+1. <b>已建段 / 未建延长段拆分</b>：一条线分“已建段”（已铺方块，只读、起终点锁定）和“未建延长段”（挂在端点上的草稿，可改走向/换终点/取消，不算“施工过”）；“施工过”只看已建段是否为空；两端可各挂一段，未建段在地图上用虚线区分；延长 1 号线不再生成 5、6、7 号杂线；施工只铺延长段并并入已建段；撤销施工后该段变回可改可取消的延长段。<br>
+2. <b>取消延长段</b>：规划图与总览图各加按钮，仅当前线有未建段时出现；只取消选中的那一端（两端都有时另一端保留）；只删未建规划段，已建段一格不动，连带清该段途经点/道岔预留/备选（全局禁行、软避不动）；记入撤销栈可撤回。<br>
+3. <b>断线修正</b>：按每块实际落在哪半分配 <code>built</code>，不再整份复制（10 号线不再被误判为已施工）；断出的纯草稿线可改起终点、可整条删除。<br>
+4. <b>规划图按钮翻页</b>：两页 + 页签 <code>‹ 页 1/2 ›</code>。第 1 页（规划与施工）工具行：平移 / 起点 / 终点 / 途经 / 禁行·撤销 / 道岔，操作行：重新规划 / 开始施工·暂停施工·继续施工（三态合一）/ 撤销施工 / 撤销标记 / 取消延长段（按需）；第 2 页（更多）工具行：软避 / 框禁，操作行：<b>道路投影</b>、<b>软避投影</b>、回到我 / 刷新 / 构件方块；第三行常驻：◀ 上一个 / 下一个 ▶、‹ 页 1/2 ›、目录、总览图。翻页不影响当前选中工具，施工中停在第 1 页；两个投影按钮并存、各自开关，与 P / H 键及目录开关同步。<br>
+5. <b>旧存档迁移</b>：加载时按已建区块实际覆盖范围，把现有线（含被断线复制 built 的 10 号线）整理成已建段 + 未建延长段。</div>
         <div class="note-box"><strong>这份日志怎么更新：</strong>每次发版先记一笔 <code>ROADMAP.md</code> 和进度日志，再在页面底部 <code>&lt;script id="devlog-data"&gt;</code> 的 <code>entries</code> 顶部插一条（字段：<code>v / date / time / phase / title / points</code>），更新右下角档案里的版本与改版日志，最后用 HTML-template 的 <code>tools/fingerprint.py --write</code> 重算两枚指纹。</div>
       </article>
     </div>
@@ -1169,7 +1176,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   "stemName": "奶油云朵",
   "packages": [],
   "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.7.10 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
-  "version": "2.6",
+  "version": "2.7",
   "updated": "2027-01-02",
   "sections": [
     {
@@ -1190,6 +1197,16 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
     }
   ],
   "changelog": [
+    {
+      "version": "2.7",
+      "date": "2027-01-02",
+      "title": "v2.7 记下 2027-01-02 晚讨论的 v1.7.11 计划：延长线拆分、取消延长段与规划图翻页",
+      "items": [
+        "第五版清单与待办新增计划说明：把一条线拆成“已建段 + 未建延长段”，施工过只认已建段；按选中端取消的「取消延长段」；断线按实际几何分配已建段；旧存档自动整理。",
+        "规划图按钮按两页翻页（‹ 页 1/2 ›），第 2 页并排放「道路投影」「软避投影」两个投影按钮；计划 2027-01-03（明天）实现。",
+        "清单列表顶部新增“计划”条目，指向详细说明框。"
+      ]
+    },
     {
       "version": "2.6",
       "date": "2027-01-02",
@@ -1357,14 +1374,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "b5bdd755a5aefd8b76393059448a29df63bda3d3fe31269f74a8dc078fba3d10",
+    "sha256": "0fbf0f07e4c4e41acaae7506701fdb7d8c6a085027aa8422002d7c3cb41aa25f",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
     "commit": "f9bb82c"
   },
   "page": {
-    "sha256": "11fbc6bd1f70612822ab3bb4b770fdc22058160ea98b3e0e01cd1bad9eaf8dad"
+    "sha256": "b6333649d288af6474e5f5e2a03c6941c86aaf464dc157c84b56a60b01c1faf0"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
