@@ -39,6 +39,8 @@ public final class RailOverviewScreen extends Screen {
 	private MapStatePayload state;
 	private final Map<Long, Integer> terrain = new HashMap<>();
 	private final Set<Long> built = new HashSet<>();
+	private final Set<Long> forbidden = new HashSet<>();
+	private final Set<Long> soft = new HashSet<>();
 	/** Every line in this dimension: global index, name and corner polyline. */
 	private final List<Integer> lineIdx = new ArrayList<>();
 	private final List<List<Point>> lineCorners = new ArrayList<>();
@@ -124,8 +126,8 @@ public final class RailOverviewScreen extends Screen {
 	private void layoutButtons() {
 		String[] row1 = { "◀ 上一条线", "下一条线 ▶", "改名/编号", "断线", "接线" };
 		int[] act1 = { 0, 1, 2, 6, 8 };
-		String[] row2 = { "撤销标记", "打开规划图", "回到我", "刷新" };
-		int[] act2 = { 7, 3, 4, 5 };
+		String[] row2 = { "撤销标记", "禁行显示", "打开规划图", "回到我", "刷新" };
+		int[] act2 = { 7, 9, 3, 4, 5 };
 		int gap = 4;
 		int bw = Math.min(118, Math.max(1, (width - 16 - gap * (row1.length - 1)) / row1.length));
 		for (int row = 0; row < 2; row++) {
@@ -159,6 +161,11 @@ public final class RailOverviewScreen extends Screen {
 			case 6 -> setTool(toolMode == TOOL_SPLIT ? TOOL_NONE : TOOL_SPLIT);
 			case 7 -> send(MapActionPayload.UNDO_MARKS);
 			case 8 -> setTool(toolMode == TOOL_CONNECT ? TOOL_NONE : TOOL_CONNECT);
+			case 9 -> {
+				ClientWorldOverlay.toggleForbiddenDisplay();
+				this.message = "禁行/软避让显示：" + (ClientWorldOverlay.showForbidden() ? "开" : "关") + "（H 键也可切换）";
+				this.messageOk = true;
+			}
 			default -> {
 			}
 		}
@@ -274,6 +281,14 @@ public final class RailOverviewScreen extends Screen {
 		built.clear();
 		for (int i = 0; i < payload.builtCx().length; i++) {
 			built.add(cellKey(payload.builtCx()[i], payload.builtCz()[i]));
+		}
+		forbidden.clear();
+		for (int i = 0; i < payload.forbidCx().length; i++) {
+			forbidden.add(cellKey(payload.forbidCx()[i], payload.forbidCz()[i]));
+		}
+		soft.clear();
+		for (int i = 0; i < payload.softCx().length; i++) {
+			soft.add(cellKey(payload.softCx()[i], payload.softCz()[i]));
 		}
 		lineIdx.clear();
 		lineCorners.clear();
@@ -423,6 +438,21 @@ public final class RailOverviewScreen extends Screen {
 			int py = (int) Math.floor(oy + cz * zoom);
 			if (py > t && py < b) {
 				g.fill(l, py, r, py + 1, gridColor);
+			}
+		}
+		// Active line's forbidden (red) and soft-avoid (yellow) cells, under the routes.
+		for (long key : forbidden) {
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
+			if (cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1) {
+				fillCell(g, cx, cz, 0x59FF3B3B);
+			}
+		}
+		for (long key : soft) {
+			int cx = (int) (key >> 32);
+			int cz = (int) key;
+			if (cx >= cx0 && cx <= cx1 && cz >= cz0 && cz <= cz1) {
+				fillCell(g, cx, cz, 0x4DFFC83D);
 			}
 		}
 		// Other lines first (thin, own colors), the active line last and thicker.

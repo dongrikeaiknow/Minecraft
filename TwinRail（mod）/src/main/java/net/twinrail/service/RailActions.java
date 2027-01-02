@@ -488,6 +488,55 @@ public final class RailActions {
 		return out;
 	}
 
+	/**
+	 * Joins route segments whose consecutive ends touch into one block-by-block path and cuts out every
+	 * loop the walk makes. Two lines may overlap for a stretch near their ends (their tails run on top of
+	 * each other); the overlap is then walked once instead of turning into a retraced fold, so connecting
+	 * them yields a clean single route. Returns null when a segment is malformed or the result is shorter
+	 * than two blocks.
+	 */
+	private static List<Point> trimmedRoute(List<List<Point>> segments) {
+		List<Point> stack = new ArrayList<>();
+		Map<Long, Integer> at = new HashMap<>();
+		for (List<Point> seg : segments) {
+			if (seg == null || seg.size() < 2) {
+				return null;
+			}
+			List<Point> blocks;
+			try {
+				blocks = Geometry.blocks(seg);
+			} catch (RuntimeException e) {
+				return null;
+			}
+			if (blocks.isEmpty()) {
+				return null;
+			}
+			if (!stack.isEmpty() && !samePoint(stack.get(stack.size() - 1), blocks.get(0))) {
+				return null;
+			}
+			for (Point p : blocks) {
+				long key = pointKey(p);
+				Integer idx = at.get(key);
+				if (idx == null) {
+					at.put(key, stack.size());
+					stack.add(p);
+				} else {
+					while (stack.size() - 1 > idx) {
+						at.remove(pointKey(stack.remove(stack.size() - 1)));
+					}
+				}
+			}
+		}
+		if (stack.size() < 2) {
+			return null;
+		}
+		return Geometry.cornersFromBlocks(stack);
+	}
+
+	private static long pointKey(Point p) {
+		return ((long) p.x << 32) ^ (p.z & 0xFFFFFFFFL);
+	}
+
 	private static boolean samePoint(Point a, Point b) {
 		return a.x == b.x && a.z == b.z;
 	}
@@ -963,7 +1012,11 @@ public final class RailActions {
 			return Result.fail("这两条线在接头两端都接上了（成环或重合），不能接成一条线");
 		}
 		if (Geometry.selfOverlaps(route)) {
-			return Result.fail("两条线接起来会折返重叠，保持为两条线；请先断线或改道");
+			List<Point> trimmed = trimmedRoute(List.of(route));
+			if (trimmed == null || Geometry.selfOverlaps(trimmed)) {
+				return Result.fail("两条线接起来会折返重叠，保持为两条线；请先断线或改道");
+			}
+			route = trimmed;
 		}
 		McTerrain terrain = new McTerrain(level);
 		RailStore.LineData keeper = connectAtJoint(state, first, second, joint, dimension, terrain);
@@ -995,8 +1048,15 @@ public final class RailActions {
 			return null;
 		}
 		List<Point> route = concatRoutes(first.corners, second.corners);
-		if (route == null || Geometry.selfOverlaps(route)) {
+		if (route == null) {
 			return null;
+		}
+		if (Geometry.selfOverlaps(route)) {
+			List<Point> trimmed = trimmedRoute(List.of(route));
+			if (trimmed == null || Geometry.selfOverlaps(trimmed)) {
+				return null;
+			}
+			route = trimmed;
 		}
 		String dim = dimension == null ? "" : dimension;
 		LinePlan plan = LinePlan.compute(route, terrain,
@@ -1042,8 +1102,8 @@ public final class RailActions {
 		if (bridge == null) {
 			return null;
 		}
-		List<Point> route = joinRoute(joinRoute(aRoute, bridge), bRoute);
-		if (Geometry.selfOverlaps(route)) {
+		List<Point> route = trimmedRoute(List.of(aRoute, bridge, bRoute));
+		if (route == null || Geometry.selfOverlaps(route)) {
 			return null;
 		}
 		LinePlan plan = LinePlan.compute(route, terrain, builtObstacles(state, first, dim, terrain, List.of(second)));
@@ -1918,7 +1978,8 @@ public final class RailActions {
 		RailStore.save(server, state);
 		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
 		String message = erase ? "已擦除矩形禁行区：" + area : "已标记矩形禁行区：" + area;
-		return Result.ok(message + "；现有禁行 " + line.forbidden.size() + " 格" + replanHint(line));
+		return Result.ok(message + "（线路「" + line.displayName() + "」）" + (line.readyToPlan() ? "" : "；这条线还没标起终点，禁行区等它规划时生效")
+				+ "；现有禁行 " + line.forbidden.size() + " 格" + replanHint(line));
 	}
 
 	/** All cells between the two corner cells as soft avoid: marked, or erased if every one is already soft. */
@@ -1966,7 +2027,8 @@ public final class RailActions {
 		RailStore.save(server, state);
 		String area = "格子 (" + x0 + ".." + x1 + ", " + z0 + ".." + z1 + ") 共 " + total + " 格";
 		String message = erase ? "已擦除矩形软避让：" + area : "已标记矩形软避让（黄色，可穿但代价高）：" + area;
-		return Result.ok(message + "；现有软避让 " + line.soft.size() + " 格" + replanHint(line));
+		return Result.ok(message + "（线路「" + line.displayName() + "」）" + (line.readyToPlan() ? "" : "；这条线还没标起终点，软避让等它规划时生效")
+				+ "；现有软避让 " + line.soft.size() + " 格" + replanHint(line));
 	}
 
 	// ---- Soft avoid cells ----

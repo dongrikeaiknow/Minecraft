@@ -403,9 +403,9 @@ public final class RailMapScreen extends Screen {
 		int innerW = panelW - 16;
 		int colW = (innerW - gap) / 2;
 		int col3W = (innerW - gap * 2) / 3;
-		// Height: header 24 + lines (title 14 + rows*20) + marks (2 + 14 + 4 rows) + candidates (2 + 14 + 20)
+		// Height: header 24 + lines (title 14 + rows*20) + marks (2 + 14 + 5 rows) + candidates (2 + 14 + 20)
 		// + materials (2 + 14 + 20) + bottom padding 6.
-		panelH = 24 + 14 + lineRows * 20 + 2 + 14 + 4 * 20 + 2 + 14 + 20 + 2 + 14 + 20 + 6;
+		panelH = 24 + 14 + lineRows * 20 + 2 + 14 + 5 * 20 + 2 + 14 + 20 + 2 + 14 + 20 + 6;
 		int top = extraBottomY + 6;
 		int space = Math.max(0, (height - 4) - top - panelH);
 		panelY = top + space / 2;
@@ -447,6 +447,11 @@ public final class RailMapScreen extends Screen {
 		y += 20;
 		addDirButton("清空所有禁行", innerX, y, colW, 18, 14, 0, true);
 		addDirButton("清空所有起终点", innerX + colW + gap, y, colW, 18, 15, 0, true);
+		y += 20;
+		addDirButton("禁行/软避让显示：" + (ClientWorldOverlay.showForbidden() ? "开" : "关"), innerX, y, colW, 18, 17, 0,
+				false);
+		addDirButton("施工投影：" + (ClientWorldOverlay.projectionOn() ? "开" : "关"), innerX + colW + gap, y, colW, 18,
+				18, 0, false);
 		y += 20 + 2;
 		sectionTitles.add(new Object[] { "方案（整条走线）", y });
 		y += 14;
@@ -505,6 +510,18 @@ public final class RailMapScreen extends Screen {
 			case 14 -> send(MapActionPayload.CLEAR_FORBID, 0, 0);
 			case 15 -> send(MapActionPayload.CLEAR_POS, 0, 0);
 			case 16 -> send(MapActionPayload.CLEAR_MATERIAL_BOX, 0, 0);
+			case 17 -> {
+				closeDirectory();
+				ClientWorldOverlay.toggleForbiddenDisplay();
+				this.message = "禁行/软避让显示：" + (ClientWorldOverlay.showForbidden() ? "开" : "关") + "（H 键也可切换）";
+				this.messageOk = true;
+			}
+			case 18 -> {
+				closeDirectory();
+				ClientWorldOverlay.toggleProjection();
+				this.message = "施工投影：" + (ClientWorldOverlay.projectionOn() ? "开" : "关") + "（P 键也可切换）";
+				this.messageOk = true;
+			}
 			case 8 -> {
 				closeDirectory();
 				send(MapActionPayload.SELECT_LINE, arg, 0);

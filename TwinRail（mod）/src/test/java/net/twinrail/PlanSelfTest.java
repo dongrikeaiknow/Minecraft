@@ -27,6 +27,7 @@ public final class PlanSelfTest {
 		mergeKeepsBuilt();
 		connectAtJointTest();
 		connectGapTest();
+		connectOverlapTest();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -482,5 +483,40 @@ public final class PlanSelfTest {
 		assertTrue(bridgeFresh, "bridge chunks are added to fresh: " + keeper.fresh);
 		System.out.println("connect gap: frozen=" + keeper.frozen.size() + " fresh=" + keeper.fresh.size() + " blocks="
 				+ blocks.size());
+	}
+
+	/**
+	 * Two lines whose tails overlap for a stretch (one end overshoots past the other's): connecting them
+	 * trims the retraced overlap instead of refusing as a folding route.
+	 */
+	private static void connectOverlapTest() {
+		ColumnSource flat = (x, z) -> new Column(64, Column.DRY);
+		RailStore.State st = new RailStore.State();
+		RailStore.LineData first = line("1", new Point(0, -40), new Point(20, -40));
+		first.corners.add(new Point(20, -80));
+		first.built = new ArrayList<>(List.of("0,-3"));
+		first.frozen = new ArrayList<>();
+		first.fresh = new ArrayList<>();
+		first.frozenStyles = new ArrayList<>();
+		RailStore.LineData second = line("2", new Point(80, -96), new Point(20, -96));
+		second.corners.add(new Point(20, -64));
+		second.built = new ArrayList<>(List.of("1,-5"));
+		second.frozen = new ArrayList<>();
+		second.fresh = new ArrayList<>();
+		second.frozenStyles = new ArrayList<>();
+		st.lines.add(first);
+		st.lines.add(second);
+		RailStore.LineData keeper = RailActions.connectGap(st, first, second, new Point(20, -80), new Point(20, -64),
+				"minecraft:overworld", flat);
+		assertTrue(keeper != null && st.lines.size() == 1, "overlapping tails connect into one line");
+		assertTrue(!Geometry.selfOverlaps(keeper.corners), "trimmed route does not retrace: " + keeper.corners);
+		assertTrue(endsAre(keeper.corners, new Point(0, -40), new Point(80, -96)),
+				"joined route spans both lines: " + keeper.corners);
+		List<Point> blocks = Geometry.blocks(keeper.corners);
+		assertTrue(new java.util.HashSet<>(blocks).size() == blocks.size(), "every block is walked once");
+		LinePlan plan = LinePlan.compute(keeper.corners, flat,
+				RailActions.builtObstacles(st, keeper, "minecraft:overworld", flat));
+		assertTrue(plan != null && !plan.lifted, "trimmed route is planned and not lifted");
+		System.out.println("connect overlap: corners=" + keeper.corners + " blocks=" + blocks.size());
 	}
 }
