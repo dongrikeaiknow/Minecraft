@@ -433,13 +433,13 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
         <p class="next-sub">用户 2027-01-02 提出，与上面的四类构件一并放进后续版本，暂不实现。</p>
         <ul class="roadmap-list">
           <li><span class="tag">拆分</span><span><b>地图拆成两张</b>：规划施工图（标禁行、起终点、途经点、规划路线、开始施工）与线路总览图（看已建线路、改编号 / 名称，只读为主）；共用地形底图与一套线路数据。</span></li>
-          <li><span class="tag">方案</span><span>第一张图里的「上行 / 下行」改叫<b>「方案一 / 方案二」</b>，切换的是整条走线方案。</span></li>
+          <li><span class="tag">方案</span><span>第一张图里「更直 / 更短」两条备选路线改叫<b>「方案一 / 方案二」</b>，切换的是整条走线方案。</span></li>
           <li><span class="tag">撤销</span><span><b>点一下切换</b>：原禁行区改为撤销模式，点已标的禁行格取消禁行，软避让点同样可逐个点掉，不再只能全部清空。</span></li>
           <li><span class="tag">投影</span><span><b>施工前投影</b>：规划完成后、开工前按键 / 开关投出半透明虚影，只画渲染距离内；简单版只投沿线栅栏或中心线。禁行区、软避让区也用填充投影表示，替代只有几条红竖线的框，能分清内外。</span></li>
-          <li><span class="tag">生存</span><span><b>材料门槛</b>：规划后到施工前计算所需方块，能精确就精确、否则给估算；生存模式背包补齐对应方块才可开工，中途缺料暂停提示。</span></li>
+          <li><span class="tag">生存</span><span><b>材料门槛</b>：规划后到施工前计算所需方块，能精确就精确、否则给估算；材料可放背包或附近箱子自动扣取，不必为凑料清空 / 重排背包；缺料列出缺口并暂停。</span></li>
           <li><span class="tag">创造</span><span><b>创造免料</b>：创造模式不检查材料、不消耗物品。</span></li>
         </ul>
-        <div class="note-box"><strong>待确认：</strong>「上行 / 下行」指正反两条轨道线，还是「更直 / 更短」的备选路线？初步意见：两张图共用组件与数据；投影走客户端渲染；材料可在计划层按 Builder 的放置规则做一次 dry-run 精确统计。</div>
+        <div class="note-box"><strong>初步意见：</strong>两张图共用组件与数据；投影走客户端渲染；材料可在计划层按 Builder 的放置规则做一次 dry-run 统计成品方块（不按配方反推原料），背包加附近容器里的库存一起抵扣，不够就列缺口。</div>
       </article>
       <article class="next-card next-wide">
         <h3><span class="mem-badge" aria-hidden="true">🗺️</span>第五版清单与待办</h3>
@@ -990,7 +990,7 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   "stemName": "奶油云朵",
   "packages": [],
   "summary": "奶油云朵风格的双线铁路模组开发日志：v0.1.0 到 v1.5.5 的版本时间线、工作记忆、构建交付流程、四类构件与 2027-01-02 后续设想。",
-  "version": "1.1",
+  "version": "1.2",
   "updated": "2027-01-02",
   "sections": [
     {
@@ -1011,6 +1011,15 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
     }
   ],
   "changelog": [
+    {
+      "version": "1.2",
+      "date": "2027-01-02",
+      "title": "v1.2 修正方案命名与材料来源说明",
+      "items": [
+        "方案一 / 方案二 明确对应「更直 / 更短」两条备选路线。",
+        "材料可放背包或附近箱子自动扣取，不再要求把背包整理成建材专用；缺料列缺口并暂停。"
+      ]
+    },
     {
       "version": "1.1",
       "date": "2027-01-02",
@@ -1036,14 +1045,14 @@ footer{margin-top:20px;padding:30px 0 40px;border-top:1px solid var(--line);colo
   ],
   "file": {
     "name": "开发日志.html",
-    "sha256": "2f2cf4c6a1c9420a5d878e5489a2859eb75de6438ce377ba019e961b76df4e6e",
+    "sha256": "1172e2d3937f1ea818515ca79350733c19bdf3735f27d9f47bf320fbd2194127",
     "location": "Minecraft · twinrail 工作树 · TwinRail（mod）",
     "repo": "dongrikeaiknow/Minecraft",
     "path": "TwinRail（mod）/开发日志.html",
     "commit": "bce4562"
   },
   "page": {
-    "sha256": "8a3110cb292813c44eeb1ddde3769ae75337d13b2e28d4bf26b87512581809bb"
+    "sha256": "5279070d71a529217bd0937666967aa894500d872785fa1f488c5857cb9423e0"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
