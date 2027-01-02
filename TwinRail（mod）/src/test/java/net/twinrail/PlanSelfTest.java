@@ -24,6 +24,7 @@ public final class PlanSelfTest {
 		rampRules();
 		chainAndSplit();
 		liftOverBuilt();
+		mergeKeepsBuilt();
 		System.out.println("PlanSelfTest OK");
 	}
 
@@ -369,5 +370,41 @@ public final class PlanSelfTest {
 				"lifted plan differs from the plain plan");
 		System.out.println("lift: base start=" + a.forward.getFirst().y + " lifted start=" + b.forward.getFirst().y
 				+ " max=" + b.forward.stream().mapToInt(t -> t.y).max().orElse(0) + " overlaps=" + overlaps);
+	}
+
+	/** A new line joining the end of a built line merges into it, stays level at the joint, and freezes old chunks. */
+	private static void mergeKeepsBuilt() {
+		ColumnSource flat = (x, z) -> new Column(64, Column.DRY);
+		RailStore.State st = new RailStore.State();
+		RailStore.LineData old = line("1", new Point(16, 16), new Point(112, 16));
+		old.built = new ArrayList<>(List.of("0,0", "1,0"));
+		old.frozen = new ArrayList<>();
+		old.fresh = new ArrayList<>();
+		old.frozenStyles = new ArrayList<>();
+		RailStore.LineData fresh = line("2", new Point(112, 16), new Point(112, 112));
+		st.lines.add(old);
+		st.lines.add(fresh);
+		java.util.Map<Long, Integer> withOld = RailActions.builtObstacles(st, fresh, "minecraft:overworld", flat);
+		assertTrue(!withOld.isEmpty(), "built line is an obstacle for an unconnected line");
+		java.util.Map<Long, Integer> joined = RailActions.builtObstacles(st, fresh, "minecraft:overworld", flat,
+				List.of(old));
+		assertTrue(joined.isEmpty(), "a line being joined is not an obstacle");
+		List<Point> full = List.of(new Point(16, 16), new Point(112, 16), new Point(112, 112));
+		LinePlan plan = LinePlan.compute(full, flat, joined);
+		assertTrue(plan != null && !plan.lifted, "joined route is not lifted at the shared end");
+		int jointY = plan.forward.get(96).y;
+		RailStore.LineData before = old;
+		assertTrue(RailActions.autoChain(st) == 1 && st.lines.size() == 1, "built line and new line merge into one");
+		RailStore.LineData merged = st.lines.getFirst();
+		assertTrue(merged == before && "1".equals(merged.code), "built line keeps its identity/code");
+		assertTrue(merged.built.contains("0,0") && merged.built.contains("1,0"), "built chunks are kept");
+		assertTrue(merged.frozen.contains("0,0") && merged.frozen.contains("1,0"), "old chunks are frozen");
+		assertTrue(!merged.fresh.contains("0,0"), "old chunks are not fresh");
+		assertTrue(!merged.fresh.isEmpty(), "newly joined part has fresh chunks to build");
+		LinePlan mergedPlan = LinePlan.compute(merged.corners, flat,
+				RailActions.builtObstacles(st, merged, "minecraft:overworld", flat));
+		assertTrue(mergedPlan != null && !mergedPlan.lifted, "merged line plans level over its own built part");
+		assertTrue(mergedPlan.forward.get(96).y == jointY, "joint height stays unchanged after merge");
+		System.out.println("merge: frozen=" + merged.frozen.size() + " fresh=" + merged.fresh.size() + " jointY=" + jointY);
 	}
 }

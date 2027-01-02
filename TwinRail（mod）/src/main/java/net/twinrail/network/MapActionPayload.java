@@ -49,6 +49,11 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 	public static final int MATERIAL_REPORT = 28;
 	/** Client asks for the block ghost positions of the route around the player (build projection). */
 	public static final int PROJECTION = 29;
+	/** Undo the last marker edit (start/end, forbidden, soft, waypoint, switch, material box) of the active line. */
+	public static final int UNDO_MARKS = 30;
+	/** Switch to the previous / next line that has a planned route (planning map's "上一个 / 下一个"). */
+	public static final int PREV_PLANNED = 31;
+	public static final int NEXT_PLANNED = 32;
 
 	public static final Type<MapActionPayload> TYPE = new Type<>(
 			Identifier.fromNamespaceAndPath("twinrail", "map_action"));
@@ -92,9 +97,12 @@ public record MapActionPayload(int action, int cx, int cz) implements CustomPack
 				case CLEAR_FORBID -> result = RailActions.clearForbidden(server);
 				case CLEAR_POS -> result = RailActions.clearPos(server);
 				case UNDO -> result = RailActions.undo(server, level);
+				case UNDO_MARKS -> result = RailActions.undoMarks(server, level);
 				case REFRESH -> result = new RailActions.Result(true, "");
 				case PREV_LINE -> result = RailActions.lineStep(server, -1);
 				case NEXT_LINE -> result = RailActions.lineStep(server, 1);
+				case PREV_PLANNED -> result = RailActions.plannedStep(server, -1);
+				case NEXT_PLANNED -> result = RailActions.plannedStep(server, 1);
 				case FORBID_3X3 -> result = RailActions.forbidAround(server, level, player, 1);
 				case FORBID_5X5 -> result = RailActions.forbidAround(server, level, player, 2);
 				case TOGGLE_SWITCH -> result = RailActions.toggleSwitch(server, level, payload.cx, payload.cz);

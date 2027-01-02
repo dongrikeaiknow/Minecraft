@@ -85,6 +85,11 @@ public final class RailActions {
 			line = fresh;
 			switchedTo = "已新建「" + line.displayName() + "」并切换过去（保留已建的「" + oldName + "」）；";
 		}
+		boolean pointWillChange = start ? (!line.hasStart || line.startX != sx || line.startZ != sz)
+				: (!line.hasEnd || line.endX != sx || line.endZ != sz);
+		if (pointWillChange) {
+			pushMarks(line);
+		}
 		if (start) {
 			line.startX = sx;
 			line.startZ = sz;
@@ -114,6 +119,9 @@ public final class RailActions {
 		}
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
+		if (line.hasStart || line.hasEnd) {
+			pushMarks(line);
+		}
 		line.hasStart = false;
 		line.hasEnd = false;
 		// Keep corners/summary so the drawn line stays on the map; replanning overwrites them anyway.
@@ -226,13 +234,11 @@ public final class RailActions {
 		// also bridge two different lines). A junction (break mark) at the joint blocks the chain.
 		Point routeStart = corners.get(0);
 		Point routeEnd = corners.get(corners.size() - 1);
-		// Built lines stay exactly as built: a new line may meet their end, but is never merged into them
-		// (merging would re-plan and re-lay the built line). It stays a separate line and is lifted over them.
-		boolean selfBuilt = hasBuilt(line);
-		List<String> builtTouching = selfBuilt ? List.of()
-				: builtEndsTouching(state, line, dimension, routeStart, routeEnd);
-		RailStore.LineData linkBefore = selfBuilt ? null : findEndLink(state, line, dimension, routeStart);
-		RailStore.LineData linkAfter = selfBuilt ? null : findEndLink(state, line, dimension, routeEnd);
+		// A line whose end meets another line's end (built or not) joins it into one line. The built part of
+		// the other line stays untouched: its chunks are frozen on merge and its footprint is not an obstacle
+		// for the joined route, so the new part meets it at the shared end without being lifted.
+		RailStore.LineData linkBefore = hasBuilt(line) ? null : findEndLink(state, line, dimension, routeStart);
+		RailStore.LineData linkAfter = hasBuilt(line) ? null : findEndLink(state, line, dimension, routeEnd);
 		if (linkBefore == linkAfter) {
 			linkBefore = null; // a loop closing on itself: keep it as its own line
 			linkAfter = null;
@@ -265,7 +271,14 @@ public final class RailActions {
 		}
 		final RailStore.LineData before = linkBefore;
 		final RailStore.LineData after = linkAfter;
-		LinePlan plan = LinePlan.compute(route, terrain, builtObstacles(state, line, dimension, terrain));
+		List<RailStore.LineData> joining = new ArrayList<>();
+		if (before != null) {
+			joining.add(before);
+		}
+		if (after != null) {
+			joining.add(after);
+		}
+		LinePlan plan = LinePlan.compute(route, terrain, builtObstacles(state, line, dimension, terrain, joining));
 		if (plan == null) {
 			return Result.fail("纵断面规划失败（地形起伏过大），试试把起终点挪一挪");
 		}
@@ -324,16 +337,11 @@ public final class RailActions {
 		RailStore.save(server, state);
 		String diff = oldCorners.size() < 2 ? "" : "；" + describeDiff(oldCorners, corners);
 		String replaceNote = oldCorners.size() >= 2 && !oldCorners.equals(corners)
-				? "；本线的旧路线已被新路线替换（想另起一条线保留旧线：先在目录点“＋ 新建线路”再规划；端点接上会自动合并，已建成的线路除外、保持原样不动）"
+				? "；本线的旧路线已被新路线替换（想另起一条线保留旧线：先在目录点“＋ 新建线路”再规划；端点接上会自动合并成一条线，已建部分保持原样不动）"
 				: "";
 		String alt = alternates.isEmpty() ? "" : "；备选方案 " + alternates.size() + " 条：方案二 / 方案三（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		String linkNote = refusedLink ? "；端点虽然接着别的线，但接上会折返重叠，所以保持为两条线" : "";
-		if (!builtTouching.isEmpty()) {
-			linkNote += "；端点接着已建成的「" + String.join("」「", builtTouching)
-					+ "」：保持它原样不动（不并入、不重铺），本线单独规划"
-					+ (plan.lifted ? "；重叠处已自动抬高，从上方通过" : "");
-		}
 		return Result.ok("规划完成：" + line.summary + "（搜索了 " + explored + " 个格子；拐点 "
 				+ corners.size() + " 个）" + diff + replaceNote + alt + staleNote + linkNote + "。" + line.materials
 				+ adjacentTailHint(state, line, dimension));
@@ -360,40 +368,25 @@ public final class RailActions {
 		return line != null && line.built != null && !line.built.isEmpty();
 	}
 
-	/** Names of built lines whose head or tail sits exactly on one of the given route end points. */
-	private static List<String> builtEndsTouching(RailStore.State state, RailStore.LineData self, String dimension,
-			Point... points) {
-		List<String> names = new ArrayList<>();
-		for (RailStore.LineData other : state.lines) {
-			if (other == self || !hasBuilt(other) || other.corners == null || other.corners.size() < 2) {
-				continue;
-			}
-			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
-				continue;
-			}
-			Point head = other.corners.get(0);
-			Point tail = other.corners.get(other.corners.size() - 1);
-			for (Point p : points) {
-				if ((samePoint(head, p) || samePoint(tail, p)) && !names.contains(other.displayName())) {
-					names.add(other.displayName());
-				}
-			}
-		}
-		return names;
-	}
-
 	/**
 	 * Columns occupied by other already-built lines in this dimension: column key -> highest block of their
-	 * structure. A new plan is raised above these tops instead of changing the built line.
+	 * structure. A new plan is raised above these tops instead of changing the built line. Lines that are
+	 * joining this one (sharing an end) are excluded so the connection stays level.
 	 */
 	public static Map<Long, Integer> builtObstacles(RailStore.State state, RailStore.LineData exclude,
 			String dimension, ColumnSource terrain) {
+		return builtObstacles(state, exclude, dimension, terrain, List.of());
+	}
+
+	public static Map<Long, Integer> builtObstacles(RailStore.State state, RailStore.LineData exclude,
+			String dimension, ColumnSource terrain, List<RailStore.LineData> alsoExclude) {
 		Map<Long, Integer> tops = new HashMap<>();
 		if (state == null) {
 			return tops;
 		}
 		for (RailStore.LineData other : state.lines) {
-			if (other == exclude || !hasBuilt(other) || other.corners == null || other.corners.size() < 2) {
+			if (other == exclude || alsoExclude.contains(other) || !hasBuilt(other) || other.corners == null
+					|| other.corners.size() < 2) {
 				continue;
 			}
 			if (!other.dimension.isEmpty() && dimension != null && !dimension.isEmpty()
@@ -431,9 +424,6 @@ public final class RailActions {
 		for (RailStore.LineData other : state.lines) {
 			if (other == self || other.corners == null || other.corners.size() < 2) {
 				continue;
-			}
-			if (hasBuilt(other)) {
-				continue; // never merge into a built line: keep its laid route untouched
 			}
 			if (!other.dimension.isEmpty() && !other.dimension.equals(dimension)) {
 				continue;
@@ -474,7 +464,7 @@ public final class RailActions {
 							&& Math.abs(AStarPlanner.cell(oe.z) - AStarPlanner.cell(e.z)) <= 1) {
 						if (hasBuilt(other)) {
 							return "；提示：端点紧挨着已建成的「" + other.displayName()
-									+ "」的端点，把它标在它端点那一格再规划可接上（不会改动已建线路，重叠处会抬到上方）";
+									+ "」的端点，把它标在它端点那一格再规划会接成一条线（已建部分保持原样不动）";
 						}
 						return "；提示：端点紧挨着「" + other.displayName()
 								+ "」的端点，想接成一条线的话把端点标在它端点那一格再规划";
@@ -547,11 +537,15 @@ public final class RailActions {
 				others.add(member.displayName());
 			}
 		}
+		boolean keptBuilt = false;
+		for (RailStore.LineData member : chain) {
+			keptBuilt |= hasBuilt(member);
+		}
 		String alt = alternates.isEmpty() ? "" : "；备选方案 " + alternates.size() + " 条：方案二 / 方案三（目录里切换）";
 		String staleNote = stale > 0 ? "；有 " + stale + " 个道岔预留不在新线路上，已清除" : "";
 		return Result.ok("接上了：与「" + String.join("」「", others) + "」首尾相连，已合成一条线「"
 				+ keeper.displayName() + "」。规划完成：" + keeper.summary + "（拐点 " + route.size() + " 个）" + alt
-				+ staleNote + "。" + keeper.materials);
+				+ staleNote + (keptBuilt ? "；已建好的部分保持原样不动，只补铺新接上的一段" : "") + "。" + keeper.materials);
 	}
 
 	/**
@@ -573,6 +567,19 @@ public final class RailActions {
 		RailStore.LineData activeBefore = state.active >= 0 && state.active < state.lines.size()
 				? state.lines.get(state.active)
 				: null;
+		// Already-built chunks of every member stay untouched after the merge (frozen); only chunks of
+		// members that were never built may receive new blocks (fresh).
+		List<String> preBuilt = new ArrayList<>();
+		List<RailStore.Style> preStyles = new ArrayList<>();
+		List<String> newChunks = new ArrayList<>();
+		for (RailStore.LineData member : chain) {
+			if (hasBuilt(member)) {
+				addAllMissing(preBuilt, member.built);
+				preStyles.add(copyStyle(member.style));
+			} else {
+				addAllMissing(newChunks, routeChunks(member.corners));
+			}
+		}
 		boolean allDone = true;
 		for (RailStore.LineData member : chain) {
 			allDone &= "DONE".equals(member.status);
@@ -585,6 +592,20 @@ public final class RailActions {
 			addAllMissing(keeper.switches, member.switches);
 			addAllMissing(keeper.built, member.built);
 			addAllMissing(keeper.materialBoxes, member.materialBoxes);
+		}
+		if (keeper.frozen == null) {
+			keeper.frozen = new ArrayList<>();
+		}
+		if (keeper.frozenStyles == null) {
+			keeper.frozenStyles = new ArrayList<>();
+		}
+		addAllMissing(keeper.frozen, preBuilt);
+		if (keeper.fresh != null) {
+			addAllMissing(newChunks, keeper.fresh);
+		}
+		keeper.fresh = new ArrayList<>(newChunks);
+		for (RailStore.Style s : preStyles) {
+			addStyle(keeper.frozenStyles, s);
 		}
 		keeper.corners = new ArrayList<>(route);
 		keeper.hasStart = true;
@@ -618,6 +639,48 @@ public final class RailActions {
 				target.add(s);
 			}
 		}
+	}
+
+	/** Copy of a style record with non-null fields. */
+	private static RailStore.Style copyStyle(RailStore.Style s) {
+		RailStore.Style copy = new RailStore.Style();
+		if (s != null) {
+			copy.base = s.base == null ? "" : s.base;
+			copy.fence = s.fence == null ? "" : s.fence;
+			copy.lamp = s.lamp == null ? "" : s.lamp;
+			copy.pillar = s.pillar == null ? "" : s.pillar;
+		}
+		return copy;
+	}
+
+	private static void addStyle(List<RailStore.Style> styles, RailStore.Style s) {
+		for (RailStore.Style existing : styles) {
+			if (java.util.Objects.equals(existing.base, s.base) && java.util.Objects.equals(existing.fence, s.fence)
+					&& java.util.Objects.equals(existing.lamp, s.lamp)
+					&& java.util.Objects.equals(existing.pillar, s.pillar)) {
+				return;
+			}
+		}
+		styles.add(s);
+	}
+
+	/** Chunk cells ("cx,cz") touched by a corner polyline, or an empty list for a malformed route. */
+	private static List<String> routeChunks(List<Point> corners) {
+		List<String> out = new ArrayList<>();
+		if (corners == null || corners.size() < 2) {
+			return out;
+		}
+		try {
+			for (Point p : Geometry.blocks(corners)) {
+				String cell = RailStore.cellText(p.x >> 4, p.z >> 4);
+				if (!out.contains(cell)) {
+					out.add(cell);
+				}
+			}
+		} catch (RuntimeException e) {
+			// A malformed old route contributes no fresh chunks.
+		}
+		return out;
 	}
 
 	/**
@@ -1200,6 +1263,110 @@ public final class RailActions {
 		return Result.ok("已撤销：" + snapshot.line + "，恢复 " + restored + " 格原方块");
 	}
 
+	// ---- Marker undo (separate from undoing a built line) ----
+
+	/** How many marker states a line keeps for the "undo marks" button. */
+	private static final int MARK_HISTORY_LIMIT = 40;
+
+	/** Remembers the current markers of the line before an edit so "undo marks" can step back. */
+	private static void pushMarks(RailStore.LineData line) {
+		if (line == null) {
+			return;
+		}
+		if (line.marksHistory == null) {
+			line.marksHistory = new ArrayList<>();
+		}
+		RailStore.Marks snap = new RailStore.Marks();
+		snap.hasStart = line.hasStart;
+		snap.hasEnd = line.hasEnd;
+		snap.startX = line.startX;
+		snap.startZ = line.startZ;
+		snap.endX = line.endX;
+		snap.endZ = line.endZ;
+		snap.forbidden = new ArrayList<>(line.forbidden == null ? List.of() : line.forbidden);
+		snap.soft = new ArrayList<>(line.soft == null ? List.of() : line.soft);
+		snap.waypoints = new ArrayList<>(line.waypoints == null ? List.of() : line.waypoints);
+		snap.switches = new ArrayList<>(line.switches == null ? List.of() : line.switches);
+		snap.materialBoxes = new ArrayList<>(line.materialBoxes == null ? List.of() : line.materialBoxes);
+		line.marksHistory.add(snap);
+		while (line.marksHistory.size() > MARK_HISTORY_LIMIT) {
+			line.marksHistory.remove(0);
+		}
+	}
+
+	/** Undoes the last marker edit (start/end, forbidden, soft, waypoint, switch, material box) of the active line. */
+	public static Result undoMarks(MinecraftServer server, ServerLevel level) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工再撤销标记");
+		}
+		RailStore.State state = TwinRail.state(server);
+		RailStore.LineData line = state.activeLine();
+		if (line.marksHistory == null || line.marksHistory.isEmpty()) {
+			return Result.fail("没有可撤销的标记操作（起点终点、禁行、软避让、途经点、道岔、材料箱都算标记）");
+		}
+		RailStore.Marks old = line.marksHistory.remove(line.marksHistory.size() - 1);
+		List<String> parts = new ArrayList<>();
+		boolean routeChanged = false;
+		if (line.hasStart != old.hasStart
+				|| (line.hasStart && (line.startX != old.startX || line.startZ != old.startZ))) {
+			parts.add(old.hasStart ? "起点" : "起点（清空）");
+			routeChanged = true;
+		}
+		if (line.hasEnd != old.hasEnd || (line.hasEnd && (line.endX != old.endX || line.endZ != old.endZ))) {
+			parts.add(old.hasEnd ? "终点" : "终点（清空）");
+			routeChanged = true;
+		}
+		routeChanged |= describeMarkDiff(parts, "禁行", old.forbidden, line.forbidden);
+		routeChanged |= describeMarkDiff(parts, "软避让", old.soft, line.soft);
+		routeChanged |= describeMarkDiff(parts, "途经点", old.waypoints, line.waypoints);
+		describeMarkDiff(parts, "道岔", old.switches, line.switches);
+		describeMarkDiff(parts, "材料箱", old.materialBoxes, line.materialBoxes);
+		line.hasStart = old.hasStart;
+		line.hasEnd = old.hasEnd;
+		line.startX = old.startX;
+		line.startZ = old.startZ;
+		line.endX = old.endX;
+		line.endZ = old.endZ;
+		line.forbidden = new ArrayList<>(old.forbidden);
+		line.soft = new ArrayList<>(old.soft);
+		line.waypoints = new ArrayList<>(old.waypoints);
+		line.switches = new ArrayList<>(old.switches);
+		line.materialBoxes = new ArrayList<>(old.materialBoxes);
+		line.autoSoftCache = null;
+		if (routeChanged) {
+			afterForbiddenChange(line);
+		}
+		RailStore.save(server, state);
+		return Result.ok("已撤销标记操作：" + String.join("、", parts) + "；现有禁行 " + line.forbidden.size() + " 格、软避让 "
+				+ line.soft.size() + " 格、途经点 " + line.waypoints.size() + " 个、道岔 " + line.switches.size() + " 处"
+				+ (routeChanged ? "，重新规划后生效" : ""));
+	}
+
+	/** Appends "撤销/恢复 X N 格" when two mark lists differ; true when they differ. */
+	private static boolean describeMarkDiff(List<String> parts, String label, List<String> before, List<String> now) {
+		List<String> a = before == null ? List.of() : before;
+		List<String> b = now == null ? List.of() : now;
+		int restored = 0;
+		int removed = 0;
+		for (String s : a) {
+			if (!b.contains(s)) {
+				restored++;
+			}
+		}
+		for (String s : b) {
+			if (!a.contains(s)) {
+				removed++;
+			}
+		}
+		if (restored > 0) {
+			parts.add("恢复" + label + " " + restored + " 处");
+		}
+		if (removed > 0) {
+			parts.add("撤销" + label + " " + removed + " 处");
+		}
+		return restored > 0 || removed > 0;
+	}
+
 	// ---- Forbidden cells ----
 
 	public static Set<Long> forbiddenCells(RailStore.LineData line) {
@@ -1248,6 +1415,7 @@ public final class RailActions {
 		boolean softPresent = line.soft.contains(text);
 		String message;
 		if (forbid) {
+			pushMarks(line);
 			// 禁行/撤销 tool: clicking an empty cell forbids it, clicking a marked cell undoes that one mark.
 			if (present) {
 				line.forbidden.remove(text);
@@ -1260,9 +1428,11 @@ public final class RailActions {
 				message = "已标记禁行格子 (" + cx + ", " + cz + ")";
 			}
 		} else if (softPresent && !present) {
+			pushMarks(line);
 			line.soft.remove(text);
 			message = "已撤销软避让格子 (" + cx + ", " + cz + ")";
 		} else if (present) {
+			pushMarks(line);
 			line.forbidden.remove(text);
 			message = "已撤销禁行格子 (" + cx + ", " + cz + ")";
 		} else {
@@ -1289,6 +1459,9 @@ public final class RailActions {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		int count = line.forbidden.size();
+		if (count > 0) {
+			pushMarks(line);
+		}
 		line.forbidden.clear();
 		afterForbiddenChange(line);
 		RailStore.save(server, state);
@@ -1337,15 +1510,19 @@ public final class RailActions {
 		int ccx = AStarPlanner.cell(player.getBlockX());
 		int ccz = AStarPlanner.cell(player.getBlockZ());
 		Set<String> current = new HashSet<>(line.forbidden);
-		int added = 0;
+		List<String> additions = new ArrayList<>();
 		for (int cx = ccx - radius; cx <= ccx + radius; cx++) {
 			for (int cz = ccz - radius; cz <= ccz + radius; cz++) {
 				String text = RailStore.cellText(cx, cz);
 				if (current.add(text)) {
-					line.forbidden.add(text);
-					added++;
+					additions.add(text);
 				}
 			}
+		}
+		int added = additions.size();
+		if (added > 0) {
+			pushMarks(line);
+			line.forbidden.addAll(additions);
 		}
 		afterForbiddenChange(line);
 		RailStore.save(server, state);
@@ -1388,6 +1565,7 @@ public final class RailActions {
 			}
 		}
 		boolean erase = allPresent;
+		pushMarks(line);
 		if (erase) {
 			line.forbidden.removeAll(texts);
 		} else {
@@ -1432,6 +1610,7 @@ public final class RailActions {
 			return Result.fail("这条线在另一个维度，请到那个维度里标软避让");
 		}
 		line.dimension = dimension;
+		pushMarks(line);
 		String text = RailStore.cellText(cx, cz);
 		boolean removed = line.soft.remove(text);
 		String message;
@@ -1454,6 +1633,9 @@ public final class RailActions {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		int count = line.soft.size();
+		if (count > 0) {
+			pushMarks(line);
+		}
 		line.soft.clear();
 		afterForbiddenChange(line);
 		RailStore.save(server, state);
@@ -1469,9 +1651,10 @@ public final class RailActions {
 		}
 		Set<Long> auto = ensureAutoSoftCache(server, level, line);
 		Set<Long> hard = forbiddenCells(line);
-		int added = 0;
+		List<String> additions = new ArrayList<>();
+		int room = Math.max(0, 5000 - line.soft.size());
 		for (long key : auto) {
-			if (line.soft.size() >= 5000) {
+			if (additions.size() >= room) {
 				break;
 			}
 			int cx = (int) (key >> 32);
@@ -1480,10 +1663,14 @@ public final class RailActions {
 				continue;
 			}
 			String text = RailStore.cellText(cx, cz);
-			if (!line.soft.contains(text)) {
-				line.soft.add(text);
-				added++;
+			if (!line.soft.contains(text) && !additions.contains(text)) {
+				additions.add(text);
 			}
+		}
+		int added = additions.size();
+		if (added > 0) {
+			pushMarks(line);
+			line.soft.addAll(additions);
 		}
 		afterForbiddenChange(line);
 		RailStore.save(server, state);
@@ -1526,14 +1713,15 @@ public final class RailActions {
 		}
 		line.dimension = dimension;
 		String text = RailStore.cellText(cx, cz);
+		if (!line.waypoints.contains(text) && line.waypoints.size() >= 16) {
+			return Result.fail("途经点最多 16 个，先清掉一些");
+		}
+		pushMarks(line);
 		boolean removed = line.waypoints.remove(text);
 		String message;
 		if (removed) {
 			message = "已移除途经点 (" + cx + ", " + cz + ")";
 		} else {
-			if (line.waypoints.size() >= 16) {
-				return Result.fail("途经点最多 16 个，先清掉一些");
-			}
 			line.waypoints.add(text);
 			message = "已加入途经点第 " + line.waypoints.size() + " 个：(" + cx + ", " + cz + ")";
 		}
@@ -1549,6 +1737,9 @@ public final class RailActions {
 		RailStore.State state = TwinRail.state(server);
 		RailStore.LineData line = state.activeLine();
 		int count = line.waypoints.size();
+		if (count > 0) {
+			pushMarks(line);
+		}
 		line.waypoints.clear();
 		afterForbiddenChange(line);
 		RailStore.save(server, state);
@@ -1605,6 +1796,7 @@ public final class RailActions {
 				break;
 			}
 		}
+		pushMarks(line);
 		String message;
 		if (found >= 0) {
 			int[] parts = parseSwitch(line.switches.get(found));
@@ -1671,6 +1863,7 @@ public final class RailActions {
 			line.materialBoxes = new ArrayList<>();
 		}
 		String text = MaterialAudit.posText(pos);
+		pushMarks(line);
 		boolean removed = line.materialBoxes.remove(text);
 		if (!removed) {
 			line.materialBoxes.add(text);
@@ -1702,6 +1895,7 @@ public final class RailActions {
 		int minCz = (centreZ - radius) >> 4;
 		int maxCz = (centreZ + radius) >> 4;
 		int added = 0;
+		List<String> additions = new ArrayList<>();
 		for (int cx = minCx; cx <= maxCx; cx++) {
 			for (int cz = minCz; cz <= maxCz; cz++) {
 				if (!level.hasChunk(cx, cz)) {
@@ -1718,12 +1912,16 @@ public final class RailActions {
 						continue;
 					}
 					String text = MaterialAudit.posText(pos);
-					if (!line.materialBoxes.contains(text)) {
-						line.materialBoxes.add(text);
+					if (!line.materialBoxes.contains(text) && !additions.contains(text)) {
+						additions.add(text);
 						added++;
 					}
 				}
 			}
+		}
+		if (added > 0) {
+			pushMarks(line);
+			line.materialBoxes.addAll(additions);
 		}
 		if (added > 0 && line.dimension.isEmpty()) {
 			line.dimension = dimension;
@@ -1744,6 +1942,9 @@ public final class RailActions {
 		int count = line.materialBoxes == null ? 0 : line.materialBoxes.size();
 		if (line.materialBoxes == null) {
 			line.materialBoxes = new ArrayList<>();
+		}
+		if (count > 0) {
+			pushMarks(line);
 		}
 		line.materialBoxes.clear();
 		RailStore.save(server, state);
@@ -2077,6 +2278,43 @@ public final class RailActions {
 		RailStore.save(server, state);
 		return Result.ok("已切换到线路：" + state.activeLine().displayName() + "（第 " + (state.active + 1) + "/" + count
 				+ " 条）");
+	}
+
+	/** Switches to the previous (-1) or next (+1) line that has a planned route, wrapping around. */
+	public static Result plannedStep(MinecraftServer server, int delta) {
+		if (BuildService.isRunning()) {
+			return Result.fail("正在施工中，先停止施工");
+		}
+		RailStore.State state = TwinRail.state(server);
+		List<Integer> planned = new ArrayList<>();
+		for (int i = 0; i < state.lines.size(); i++) {
+			RailStore.LineData line = state.lines.get(i);
+			if (line.corners != null && line.corners.size() >= 2) {
+				planned.add(i);
+			}
+		}
+		if (planned.isEmpty()) {
+			return Result.ok("还没有规划好的线路，先标起终点并点“重新规划”");
+		}
+		if (planned.size() == 1) {
+			int only = planned.get(0);
+			if (state.active != only) {
+				state.active = only;
+				RailStore.save(server, state);
+			}
+			return Result.ok("只有一条规划好的线路：" + state.lines.get(only).displayName());
+		}
+		int pos = planned.indexOf(state.active);
+		int next;
+		if (pos < 0) {
+			next = delta > 0 ? planned.get(0) : planned.get(planned.size() - 1);
+		} else {
+			next = planned.get(Math.floorMod(pos + delta, planned.size()));
+		}
+		state.active = next;
+		RailStore.save(server, state);
+		return Result.ok("已切换到规划好的线路：" + state.activeLine().displayName() + "（第 "
+				+ (planned.indexOf(next) + 1) + "/" + planned.size() + " 条已规划）");
 	}
 
 	/** Sets or clears the formal name/code of the active line (blank input clears it). */

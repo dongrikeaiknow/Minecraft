@@ -60,6 +60,10 @@ public final class BuildService {
 		final Set<Long> owned = new HashSet<>();
 		/** Chunks built by other lines: their structure blocks are never modified by this job. */
 		final Set<Long> foreignChunks = new HashSet<>();
+		/** Chunks this line built before a merge with another line: their blocks stay untouched. */
+		final Set<Long> frozenChunks = new HashSet<>();
+		/** Chunks of the newly appended part after a merge: the only frozen chunks that may still be built on. */
+		final Set<Long> freshChunks = new HashSet<>();
 		final List<BuildStyle> foreignStyles = new ArrayList<>();
 		/** How many writes were skipped to keep other lines' built blocks untouched. */
 		int protectedSkipped;
@@ -81,6 +85,16 @@ public final class BuildService {
 			this.railKeys = plan.railKeys();
 			this.style = BuildStyle.from(line.style);
 			addChunkCells(owned, line.built);
+			addChunkCells(frozenChunks, line.frozen);
+			addChunkCells(freshChunks, line.fresh);
+			if (line.frozenStyles != null) {
+				for (RailStore.Style s : line.frozenStyles) {
+					foreignStyles.add(BuildStyle.from(s));
+				}
+			}
+			if (!frozenChunks.isEmpty()) {
+				foreignStyles.add(this.style);
+			}
 			String dimension = level.dimension().identifier().toString();
 			for (RailStore.LineData other : state.lines) {
 				if (other == line || other.built == null || other.built.isEmpty()) {
@@ -102,7 +116,8 @@ public final class BuildService {
 
 		/** True when the old block belongs to another line's built structure and must not be changed. */
 		boolean foreign(int x, int y, int z, BlockState old) {
-			if (foreignChunks.isEmpty() || !foreignChunks.contains(RailStore.cellKey(x >> 4, z >> 4))) {
+			long cell = RailStore.cellKey(x >> 4, z >> 4);
+			if (!foreignChunks.contains(cell) && !frozenChunks.contains(cell)) {
 				return false;
 			}
 			Block block = old.getBlock();
@@ -305,6 +320,10 @@ public final class BuildService {
 			for (LinePlan.TrackBlock b : track) {
 				int cx = b.x >> 4;
 				int cz = b.z >> 4;
+				long cell = RailStore.cellKey(cx, cz);
+				if (j.frozenChunks.contains(cell) && !j.freshChunks.contains(cell)) {
+					continue; // built before the merge, no new blocks belong here
+				}
 				long key = BlockPos.asLong(cx, 0, cz);
 				if (seen.add(key)) {
 					j.chunks.add(new int[] { cx, cz });

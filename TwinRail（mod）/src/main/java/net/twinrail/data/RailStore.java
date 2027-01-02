@@ -32,6 +32,21 @@ public final class RailStore {
 		public String pillar = "";
 	}
 
+	/** One marker state (start/end + all mark lists) saved before a mark edit, so the marks can be undone. */
+	public static final class Marks {
+		public boolean hasStart;
+		public boolean hasEnd;
+		public int startX;
+		public int startZ;
+		public int endX;
+		public int endZ;
+		public List<String> forbidden = new ArrayList<>();
+		public List<String> soft = new ArrayList<>();
+		public List<String> waypoints = new ArrayList<>();
+		public List<String> switches = new ArrayList<>();
+		public List<String> materialBoxes = new ArrayList<>();
+	}
+
 	public static final class LineData {
 		/** Auto number assigned by the mod, plain digits only (e.g. "1", "2"); reassigned when pieces split. */
 		public String code = "";
@@ -71,6 +86,14 @@ public final class RailStore {
 		public Style style = new Style();
 		/** Chunk cells ("cx,cz") already constructed, shown on the map as the built line. */
 		public List<String> built = new ArrayList<>();
+		/** Chunks already built before a merge with another line: their blocks stay untouched by later builds. */
+		public List<String> frozen = new ArrayList<>();
+		/** Chunks of the newly appended part after a merge: they may still be built inside frozen chunks. */
+		public List<String> fresh = new ArrayList<>();
+		/** Styles used when the frozen chunks were built (so their component blocks are recognized and kept). */
+		public List<Style> frozenStyles = new ArrayList<>();
+		/** Previous marker states (oldest first) for the "undo marks" button; capped when pushed. */
+		public List<Marks> marksHistory = new ArrayList<>();
 
 		public String displayName() {
 			String f = formalName == null ? "" : formalName.trim();
@@ -236,6 +259,18 @@ public final class RailStore {
 				if (line.materialBoxes == null) {
 					line.materialBoxes = new ArrayList<>();
 				}
+				if (line.frozen == null) {
+					line.frozen = new ArrayList<>();
+				}
+				if (line.fresh == null) {
+					line.fresh = new ArrayList<>();
+				}
+				if (line.frozenStyles == null) {
+					line.frozenStyles = new ArrayList<>();
+				}
+				if (line.marksHistory == null) {
+					line.marksHistory = new ArrayList<>();
+				}
 				if (line.style == null) {
 					line.style = new Style();
 				}
@@ -284,6 +319,7 @@ public final class RailStore {
 				dedupe(line.waypoints);
 				dedupe(line.switches);
 				dedupe(line.built);
+				dedupe(line.frozen);
 				dedupe(line.materialBoxes);
 			}
 			return state;

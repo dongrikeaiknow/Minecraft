@@ -23,7 +23,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
-import net.twinrail.network.LineRenamePayload;
 import net.twinrail.network.MapActionPayload;
 import net.twinrail.network.MapRectPayload;
 import net.twinrail.network.MapStatePayload;
@@ -47,17 +46,15 @@ public final class RailMapScreen extends Screen {
 	private static final int MODE_SWITCH = 4;
 	private static final int MODE_WAYPOINT = 5;
 	private static final int MODE_SOFT = 6;
-	private static final int MODE_SPLIT = 7;
-	private static final int MODE_RECT = 8;
-	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行/撤销", "道岔", "途经", "软避", "断线",
-			"框禁" };
+	private static final int MODE_RECT = 7;
+	private static final String[] MODE_LABELS = { "平移", "起点", "终点", "禁行/撤销", "道岔", "途经", "软避", "框禁" };
 	private static final int ROW1_Y = 6;
 	private static final int ROW2_Y = 28;
 	private static final int ROW3_Y = 50;
 	private static final int TOP = 76;
 	/** Actual top of the map area; moves down when the second button row wraps. */
 	private int mapTop = TOP;
-	/** Bottom edge of the last extra button row; the rename input goes below it. */
+	/** Bottom edge of the last extra button row; the coordinate input / panels open below it. */
 	private int extraBottomY = ROW3_Y + 20;
 	private static final int BOTTOM_MARGIN = 34;
 	private static final double MIN_ZOOM = 1;
@@ -90,8 +87,6 @@ public final class RailMapScreen extends Screen {
 	private final List<List<Point>> otherRev = new ArrayList<>();
 	/** Corner polylines of the other lines, parallel to {@link #otherIdxList}. */
 	private final List<List<Point>> otherCorners = new ArrayList<>();
-	/** Line clicked on the map: set before SELECT_LINE, opens rename once the switch is confirmed. */
-	private int pendingRenameLine = -1;
 	private double camX;
 	private double camZ;
 	private double zoom = 8;
@@ -117,7 +112,6 @@ public final class RailMapScreen extends Screen {
 	/** Directory button waiting for a second click (clearing forbidden / start-end / material boxes). */
 	private Button armedDirButton;
 	private String armedDirLabel;
-	private boolean renameOpen;
 	private boolean directoryOpen;
 	private final List<Button> directoryButtons = new ArrayList<>();
 	/** Section captions inside the directory panel with their y positions. */
@@ -126,9 +120,6 @@ public final class RailMapScreen extends Screen {
 	private int panelY;
 	private int panelW;
 	private int panelH;
-	private EditBox renameBox;
-	private Button renameConfirm;
-	private Button renameCancel;
 	private boolean coordOpen;
 	private EditBox coordBox;
 	private Button coordStart;
@@ -203,15 +194,11 @@ public final class RailMapScreen extends Screen {
 	protected void init() {
 		current = this;
 		clearWidgets();
-		renameOpen = false;
-		renameBox = null;
 		directoryOpen = false;
 		directoryButtons.clear();
 		sectionTitles.clear();
 		armedDirButton = null;
 		armedDirLabel = null;
-		renameConfirm = null;
-		renameCancel = null;
 		coordOpen = false;
 		coordBox = null;
 		coordStart = null;
@@ -229,8 +216,7 @@ public final class RailMapScreen extends Screen {
 		modeButtons[4] = addButton("道岔", MODE_SWITCH);
 		modeButtons[5] = addButton("途经", MODE_WAYPOINT);
 		modeButtons[6] = addButton("软避", MODE_SOFT);
-		modeButtons[7] = addButton("断线", MODE_SPLIT);
-		modeButtons[8] = addButton("框禁", MODE_RECT);
+		modeButtons[7] = addButton("框禁", MODE_RECT);
 		layoutModeButtons();
 		layoutActionButtons();
 		layoutExtraButtons();
@@ -287,11 +273,11 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
-	/** Second button row: plan, build, pause, undo, recenter, refresh and the projection toggle. */
+	/** Second button row: plan, build, pause, undo build, undo marks, recenter, refresh and projection. */
 	private void layoutActionButtons() {
-		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销", "回到我", "刷新", "投影" };
-		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO, -2,
-				MapActionPayload.REFRESH, -5 };
+		String[] labels = { "重新规划", "开始施工", "暂停/继续", "撤销施工", "撤销标记", "回到我", "刷新", "投影" };
+		int[] actions = { MapActionPayload.PLAN, MapActionPayload.BUILD, -1, MapActionPayload.UNDO,
+				MapActionPayload.UNDO_MARKS, -2, MapActionPayload.REFRESH, -5 };
 		int gap = 3;
 		int count = labels.length;
 		int bw = Math.min(90, (width - 16 - gap * (count - 1)) / count);
@@ -311,11 +297,11 @@ public final class RailMapScreen extends Screen {
 		}
 	}
 
-	/** Third button row: switch lines, open the directory or the style picker, open the overview map. */
+	/** Third button row: step through planned lines, open the directory or style picker, open the overview map. */
 	private void layoutExtraButtons() {
-		String[] labels = { "◀ 上一条线", "下一条线 ▶", "目录", "构件方块", "总览图" };
-		int[] actions = { MapActionPayload.PREV_LINE, MapActionPayload.NEXT_LINE, -4, -7, -6 };
-		int[] widths = { 92, 92, 56, 76, 60 };
+		String[] labels = { "◀ 上一个", "下一个 ▶", "目录", "构件方块", "总览图" };
+		int[] actions = { MapActionPayload.PREV_PLANNED, MapActionPayload.NEXT_PLANNED, -4, -7, -6 };
+		int[] widths = { 80, 80, 56, 76, 60 };
 		int gap = 4;
 		int maxX = width - 8;
 		int rowStart = 0;
@@ -351,10 +337,6 @@ public final class RailMapScreen extends Screen {
 	private void onAction(int action) {
 		if (action == -2) {
 			recenterOnPlayer();
-			return;
-		}
-		if (action == -3) {
-			openRename();
 			return;
 		}
 		if (action == -6) {
@@ -405,9 +387,6 @@ public final class RailMapScreen extends Screen {
 
 	/** Opens the compact directory panel centred under the tool rows: lines, marking tools, candidates, materials. */
 	private void openDirectory() {
-		if (renameOpen) {
-			closeRename(false);
-		}
 		if (coordOpen) {
 			closeCoord(false);
 		}
@@ -424,9 +403,9 @@ public final class RailMapScreen extends Screen {
 		int innerW = panelW - 16;
 		int colW = (innerW - gap) / 2;
 		int col3W = (innerW - gap * 2) / 3;
-		// Height: header 24 + lines (title 14 + rows*20) + marks (2 + 14 + 5 rows) + candidates (2 + 14 + 20)
+		// Height: header 24 + lines (title 14 + rows*20) + marks (2 + 14 + 4 rows) + candidates (2 + 14 + 20)
 		// + materials (2 + 14 + 20) + bottom padding 6.
-		panelH = 24 + 14 + lineRows * 20 + 2 + 14 + 5 * 20 + 2 + 14 + 20 + 2 + 14 + 20 + 6;
+		panelH = 24 + 14 + lineRows * 20 + 2 + 14 + 4 * 20 + 2 + 14 + 20 + 2 + 14 + 20 + 6;
 		int top = extraBottomY + 6;
 		int space = Math.max(0, (height - 4) - top - panelH);
 		panelY = top + space / 2;
@@ -468,8 +447,6 @@ public final class RailMapScreen extends Screen {
 		y += 20;
 		addDirButton("清空所有禁行", innerX, y, colW, 18, 14, 0, true);
 		addDirButton("清空所有起终点", innerX + colW + gap, y, colW, 18, 15, 0, true);
-		y += 20;
-		addDirButton("改名当前线路", innerX, y, colW, 18, 0, 0, false);
 		y += 20 + 2;
 		sectionTitles.add(new Object[] { "方案（整条走线）", y });
 		y += 14;
@@ -514,10 +491,6 @@ public final class RailMapScreen extends Screen {
 
 	private void onDirectoryAction(int type, int arg) {
 		switch (type) {
-			case 0 -> {
-				closeDirectory();
-				openRename();
-			}
 			case 1 -> {
 				closeDirectory();
 				openCoordInput();
@@ -554,7 +527,6 @@ public final class RailMapScreen extends Screen {
 	private void openStylePanel(int tab, int page) {
 		closeStylePanel();
 		closeDirectory();
-		closeRename(false);
 		closeCoord(false);
 		styleOpen = true;
 		styleTab = Math.max(0, Math.min(3, tab));
@@ -749,31 +721,6 @@ public final class RailMapScreen extends Screen {
 		sectionTitles.clear();
 	}
 
-	/** Opens the rename input row: an edit box plus confirm and cancel buttons. */
-	private void openRename() {
-		closeRename(false);
-		closeDirectory();
-		closeCoord(false);
-		renameOpen = true;
-		int boxW = 200;
-		int btnW = 46;
-		int total = boxW + 4 + btnW + 4 + btnW;
-		int x = (width - total) / 2;
-		int y = extraBottomY + 22;
-		renameBox = new EditBox(font, x, y, boxW, 18, Component.literal("正式编号"));
-		renameBox.setMaxLength(24);
-		renameBox.setValue(state != null ? state.formal() : "");
-		addRenderableWidget(renameBox);
-		renameConfirm = Button.builder(Component.literal("确认"), b -> closeRename(true))
-				.bounds(x + boxW + 4, y, btnW, 18).build();
-		addRenderableWidget(renameConfirm);
-		renameCancel = Button.builder(Component.literal("取消"), b -> closeRename(false))
-				.bounds(x + boxW + 8 + btnW, y, btnW, 18).build();
-		addRenderableWidget(renameCancel);
-		setFocused(renameBox);
-		renameBox.setFocused(true);
-	}
-
 	/** Opens the coordinate input row: type "x z" in block coordinates, Enter sets the start. */
 	private void openCoordInput() {
 		closeCoord(false);
@@ -833,23 +780,6 @@ public final class RailMapScreen extends Screen {
 		coordStart = null;
 		coordEnd = null;
 		coordCancel = null;
-		setFocused(null);
-	}
-
-	private void closeRename(boolean save) {
-		renameOpen = false;
-		if (save && renameBox != null) {
-			// Blank clears the formal name (the line then shows only its default code).
-			ClientPacketDistributor.sendToServer(new LineRenamePayload(renameBox.getValue().trim()));
-		}
-		for (GuiEventListener w : new GuiEventListener[] { renameBox, renameConfirm, renameCancel }) {
-			if (w != null) {
-				removeWidget(w);
-			}
-		}
-		renameBox = null;
-		renameConfirm = null;
-		renameCancel = null;
 		setFocused(null);
 	}
 
@@ -962,15 +892,6 @@ public final class RailMapScreen extends Screen {
 				recenterOnPlayer();
 			} else {
 				frameRoute();
-			}
-		}
-		// A line was clicked on the map: once the server confirms the switch, open its rename box.
-		if (pendingRenameLine >= 0) {
-			if (payload.lineIndex() == pendingRenameLine) {
-				pendingRenameLine = -1;
-				openRename();
-			} else if (!payload.message().isEmpty() && !payload.messageOk()) {
-				pendingRenameLine = -1; // switch rejected (e.g. building in progress), drop the rename request
 			}
 		}
 		// While the style picker is open, rebuild it when the saved component blocks changed (check marks).
@@ -1704,12 +1625,9 @@ public final class RailMapScreen extends Screen {
 		return hit;
 	}
 
-	/** Clicking a line selects it; if it is another line, wait for the switch, then open rename. */
+	/** Clicking a line with the pan tool switches the active line (renaming lives in the overview map). */
 	private void clickLine(int globalIdx) {
-		if (globalIdx == state.lineIndex()) {
-			openRename();
-		} else {
-			pendingRenameLine = globalIdx;
+		if (globalIdx >= 0 && globalIdx != state.lineIndex()) {
 			send(MapActionPayload.SELECT_LINE, globalIdx, 0);
 		}
 	}
@@ -1739,16 +1657,11 @@ public final class RailMapScreen extends Screen {
 			g.text(font, "当前" + STYLE_LABELS[styleTab] + "：" + cur, styleX + 10, styleY + styleH - 13,
 					0xFFB8C4D0);
 		}
-		if (renameOpen) {
-			g.text(font, "输入正式名（例：1 号线；留空=只显示自动编号）：回车确认，Esc 取消", (width - 350) / 2,
-					extraBottomY + 8, 0xFFFFE066);
-		}
 		if (coordOpen) {
 			g.text(font, "输入方块坐标 x z：回车或“设起点”，Esc 取消", (width - 300) / 2, extraBottomY + 8, 0xFFFFE066);
 		}
 		if (state == null) {
-			g.text(font, "正在读取线路数据…" + (renameOpen ? "（输入正式名：回车确认，Esc 取消）" : ""), 8, line1,
-					0xFFB8C4D0);
+			g.text(font, "正在读取线路数据…", 8, line1, 0xFFB8C4D0);
 			return;
 		}
 		int mx = g.mouseX();
@@ -1786,7 +1699,7 @@ public final class RailMapScreen extends Screen {
 					+ (junctionCells.contains(key) ? " [联络线/断开点]" : "");
 			int hit = hitTestLine(mx, my);
 			if (hit >= 0 && state.lineNames().length > hit) {
-				hover += " [线路:" + state.lineNames()[hit] + (mode == MODE_PAN ? " — 点击可选中并改名]" : "]");
+				hover += " [线路:" + state.lineNames()[hit] + (mode == MODE_PAN ? " — 点击切到这条线]" : "]");
 			}
 		}
 		String head = "线路 " + (state.lineIndex() + 1) + "/" + state.lineCount() + " " + state.name()
@@ -1804,9 +1717,9 @@ public final class RailMapScreen extends Screen {
 			second = state.summary();
 			color = 0xFFB8C4D0;
 		} else {
-			second = "左键按模式点格（禁行/撤销：点空格标记、点已标记格撤销；框禁：拖一个矩形一次圈一片；平移点线路=选中并改名；"
-					+ "断线点线路=断开并标联络线）；P 或“投影”按钮开关施工投影；“构件方块”换地基/护栏/灯/柱子；"
-					+ "“目录”里有清空禁行/起终点、方案与材料清单；"
+			second = "左键按模式点格（禁行/撤销：点空格标记、点已标记格撤销；框禁：拖一个矩形一次圈一片；平移点线路=切换线路，改名/断线在“总览图”）；"
+					+ "P 或“投影”按钮开关施工投影；“撤销施工”撤已铺的线路段、“撤销标记”撤最近一次起终点/禁行/软避/途经/道岔改动；"
+					+ "“构件方块”换地基/护栏/灯/柱子；“目录”里有清空禁行/起终点、方案与材料清单；"
 					+ "绿线=已建 黄=软避让 淡黄=水面建议 橙框=途经 琥珀=道岔 亮绿=可接岔 灰/紫=方案二/三 粉菱=联络线";
 			color = 0xFF8A9BAC;
 		}
@@ -1820,7 +1733,7 @@ public final class RailMapScreen extends Screen {
 		if (super.mouseClicked(event, doubleClick)) {
 			return true;
 		}
-		if (renameOpen || directoryOpen || coordOpen || styleOpen) {
+		if (directoryOpen || coordOpen || styleOpen) {
 			return true;
 		}
 		double mx = event.x();
@@ -1854,11 +1767,6 @@ public final class RailMapScreen extends Screen {
 				} else {
 					beginPan(mx, my);
 				}
-				return true;
-			}
-			if (mode == MODE_SPLIT) {
-				// Split the line under the click and mark a junction there.
-				send(MapActionPayload.SPLIT_LINE, cx, cz);
 				return true;
 			}
 			if (mode == MODE_RECT) {
@@ -2002,21 +1910,6 @@ public final class RailMapScreen extends Screen {
 			}
 			return true;
 		}
-		if (renameOpen) {
-			int key = event.key();
-			if (key == 256) { // Esc: cancel, do not close the whole screen
-				closeRename(false);
-				return true;
-			}
-			if (key == 257) { // Enter: confirm
-				closeRename(true);
-				return true;
-			}
-			if (super.keyPressed(event)) {
-				return true;
-			}
-			return true;
-		}
 		if (super.keyPressed(event)) {
 			return true;
 		}
@@ -2025,7 +1918,7 @@ public final class RailMapScreen extends Screen {
 			recenterOnPlayer();
 			return true;
 		}
-		if (key >= 49 && key <= 57) { // 1..9: switch mode
+		if (key >= 49 && key < 49 + MODE_LABELS.length) { // 1..8: switch mode
 			setMode(key - 49);
 			return true;
 		}
@@ -2035,12 +1928,12 @@ public final class RailMapScreen extends Screen {
 			this.messageOk = true;
 			return true;
 		}
-		if (key == 91) { // [ : previous line
-			send(MapActionPayload.PREV_LINE, 0, 0);
+		if (key == 91) { // [ : previous planned line
+			send(MapActionPayload.PREV_PLANNED, 0, 0);
 			return true;
 		}
-		if (key == 93) { // ] : next line
-			send(MapActionPayload.NEXT_LINE, 0, 0);
+		if (key == 93) { // ] : next planned line
+			send(MapActionPayload.NEXT_PLANNED, 0, 0);
 			return true;
 		}
 		return false;
