@@ -247,23 +247,23 @@ footer code{font-family:var(--font-mono);font-size:12px}
         </div>
         <div class="status">
           <span class="dot" aria-hidden="true"></span>
-          <div><b>v0.4.0 已构建并部署</b><span>jar <code>mintbound-0.4.0-neoforge-26.4.jar</code> 已放进测试实例 mods，0.3.4 已移除。</span></div>
+          <div><b>v0.4.0 已部署并完成首轮实测</b><span>分类浏览进游戏验证可用；随后修掉两处问题——锚定全表核对修正 9 处、服务端推导改多轮扫描（458 → 1148 件）。</span></div>
         </div>
         <div class="status warn">
           <span class="dot" aria-hidden="true"></span>
-          <div><b>待游戏内实测 v0.4.0</b><span>旧存档 config 自动重写、钱庄 6 方向兑换、重构台分类 / chips 布局、右键收藏与同步、按铢扣款。</span></div>
+          <div><b>待复测</b><span>重启后确认日志「定价完成：1148 种商品（X 轮扫描）」；钱庄 6 方向兑换、右键收藏与同步、按铢扣款与零头显示还没验过。</span></div>
         </div>
         <div class="status">
           <span class="dot" aria-hidden="true"></span>
-          <div><b>分类浏览与收藏：已实施</b><span><code>taxonomy.json</code> 10 组 70 类 1085 件随价目表下发；收藏为角色附件。</span></div>
+          <div><b>分类浏览与收藏：已实施</b><span><code>taxonomy.json</code> 10 组 70 类 1148 件随价目表下发；收藏为角色附件。</span></div>
         </div>
       </div>
 
       <div class="metrics" role="list" aria-label="关键数字">
         <div class="metric" role="listitem"><b>11</b><small>已交付版本<br>v0.1.0 → v0.4.0</small></div>
-        <div class="metric" role="listitem"><b>1085</b><small>可买物品<br>10 组 · 70 个二级分类</small></div>
-        <div class="metric" role="listitem"><b>160</b><small>种基础材料锚定价<br>全部为 1 铢整数倍</small></div>
-        <div class="metric" role="listitem"><b>0</b><small>条套利路径<br>复核 1733 条配方</small></div>
+        <div class="metric" role="listitem"><b>1148</b><small>可买物品<br>10 组 · 70 个二级分类</small></div>
+        <div class="metric" role="listitem"><b>178</b><small>项锚定价<br>全表核对后修正 9 处</small></div>
+        <div class="metric" role="listitem"><b>0</b><small>条套利路径<br>复核 1765 条配方</small></div>
         <div class="metric" role="listitem"><b>5</b><small>级货币单位<br>钻 · 铁 · 铜 · 锱 · 铢</small></div>
       </div>
     </div>
@@ -274,7 +274,7 @@ footer code{font-family:var(--font-mono);font-size:12px}
     <div class="sec-head">
       <span class="sec-num">01</span>
       <h2 id="h-timeline">版本时间线</h2>
-      <p>新到旧 · 只记真实改动 · 2027-01-01 连发十版，01-02 追加 v0.4.0 大改</p>
+      <p>新到旧 · 只记真实改动 · 2027-01-01 连发十版，01-02 v0.4.0 大改并完成首轮实测修复</p>
     </div>
 
     <div class="timeline">
@@ -288,10 +288,15 @@ footer code{font-family:var(--font-mono);font-size:12px}
         <ul>
           <li><b>五级货币</b>：1 钻 = 8 铁 = 64 铜，1 铜 = 8 锱 = 64 铢（1 铢 = 1/64 铜，最低价）；货币只留铜锭 / 铁锭 / 钻石 / 钻石块，粒与铜块铁块按配方当普通材料。</li>
           <li><b>差价 1/8</b>：买 = 价值 × 9/8，卖 = 价值 × 7/8；货币互换不走差价。三位有效位量化（显示价 = 实价），四舍六入（八进制满 4 进 1），下限 1 铢。</li>
-          <li><b>只买不卖 + 钱庄</b>：重构台 1085 种全可买；溶解器改钱庄（id 仍 <code>dissolver</code>），6 个方向货币互换，物品回收整套删除。</li>
-          <li><b>分类浏览</b>：<code>taxonomy.json</code> 10 组 / 70 类 / 1085 件随价目表下发；重构台左栏一级类 + 收藏，右区二级 chips、8×4 网格、跨库搜索、买 1/8/64。</li>
+          <li><b>只买不卖 + 钱庄</b>：重构台 1148 种全可买；溶解器改钱庄（id 仍 <code>dissolver</code>），6 个方向货币互换，物品回收整套删除。</li>
+          <li><b>分类浏览</b>：<code>taxonomy.json</code> 10 组 / 70 类 / 1148 件随价目表下发；重构台左栏一级类 + 收藏，右区二级 chips、8×4 网格、跨库搜索、买 1/8/64。</li>
           <li><b>收藏跟随存档</b>：附件 <code>favorites</code>，键 <code>item:</code> / <code>cat:</code>，上限 256，右键物品或分类 chip 切换；分类收藏在收藏页是快捷入口卡片。</li>
           <li>零头改 <code>fraction_zhu</code>（0..63 铢）；160 项锚定与配方推导整体改铢重算，1733 条配方 0 套利；两枚方块贴图重画。</li>
+        </ul>
+        <ul>
+          <li><b>当晚实测 · 锚定全表核对</b>（fa2a71b）：160 项逐项对推导值与相对关系复核，修正 9 处——煤炭 64→32、末影珍珠 256→384、沉重核心 2048→4096、皮革 32→24、混凝土 16 色 13→2、南瓜/海泡菜 13→6、铃兰 5→3、去皮竹块 4→27（倒挂）。</li>
+          <li><b>当晚实测 · 价目表补全</b>（4b9bd47）：离线接入 <code>crafting_transmute</code>（染色潜影盒/束口袋 32 件）、游戏内识别 smithing 结果 + display 兜底，新增 18 项战利品类锚定（三叉戟、鞘翅、图腾、锁链甲、马铠、鹦鹉螺铠、龙息等），1085 → 1148 件；收包即时刷新已打开的界面。</li>
+          <li><b>当晚实测 · 多轮扫描修复</b>（851ae23）：游戏内日志只有 458 件——单轮扫描时木棍/箱子等派生原料尚未定价，依赖它们的配方全被跳过。改为多轮「扫描 + 不动点」直到不再新增（<code>851ae23</code>），与离线两轮收敛对齐。</li>
         </ul>
       </article>
 
@@ -438,9 +443,9 @@ footer code{font-family:var(--font-mono);font-size:12px}
       </div>
       <div class="note">
         <h3>定价规则 <i>PRICING</i></h3>
-        <p>160 种基础材料锚定（整铢）+ 服务端配方推导；买价 = 价值 × 9/8、卖价 = 价值 × 7/8，差价 1/8。</p>
+        <p>178 项锚定（整铢，全表核对后修正 9 处）+ 服务端配方推导（多轮扫描至收敛）；买价 = 价值 × 9/8、卖价 = 价值 × 7/8，差价 1/8。</p>
         <p>三位有效位量化，显示价 = 实价：≥64 铢取整到 1 铜、8–64 铢到 1 锱、&lt;8 铢到 1 铢，四舍六入（八进制满 4 进 1），下限 1 铢。</p>
-        <p>离线复核 1733 条配方 <b>0 条套利路径</b>；配置版本 <code>unitVersion = 5</code>，旧 config 自动重写。</p>
+        <p>离线复核 1765 条配方 <b>0 条套利路径</b>；配置版本 <code>unitVersion = 5</code>，旧 config 自动重写。</p>
       </div>
       <div class="note">
         <h3>只买不卖 <i>ANTI-FARM</i></h3>
@@ -464,7 +469,7 @@ footer code{font-family:var(--font-mono);font-size:12px}
       </div>
       <div class="note">
         <h3>分类浏览与收藏 <i>BROWSE</i></h3>
-        <p>10 个一级组 + 70 个二级分类 + 1085 件，<code>taxonomy.json</code> 单一真源随价目表下发。</p>
+        <p>10 个一级组 + 70 个二级分类 + 1148 件，<code>taxonomy.json</code> 单一真源随价目表下发；价目表收包后即时刷新已打开的界面。</p>
         <p>收藏跟随角色存档（附件 <code>favorites</code>，键 <code>item:</code> / <code>cat:</code>，上限 256），右键物品格或分类 chip 切换；分类收藏在收藏页作为快捷入口卡片。</p>
       </div>
       <div class="note">
@@ -515,6 +520,17 @@ footer code{font-family:var(--font-mono);font-size:12px}
           <li>待验证：288×190 面板 chips 换行后 <code>infoY / btnY</code> 是否溢出；钱庄与收藏同步要进游戏看。</li>
         </ul>
       </article>
+      <article class="mem-card">
+        <span class="mem-date">2027-01-02 晚</span>
+        <h3>首轮实测：全表核对与三轮修复</h3>
+        <ul>
+          <li>实测先看锚定价：160 项逐项对比推导值与相对关系，整体结构自洽，修正 9 处（煤炭、末影珍珠、沉重核心、皮革、混凝土 16 色、南瓜、海泡菜、铃兰、去皮竹块倒挂）。</li>
+          <li>进游戏发现大半分类空格子：日志 <code>定价完成：458 种</code>（离线 1148）。诊断出两套数据源对 26.4 新配方类型支持不一致 + 单轮扫描，分两次修复（4b9bd47 补全 63 件、851ae23 多轮扫描）。</li>
+          <li>26.4 新知识：<code>assemble(CraftingInput)</code> 只返回 result 模板（反汇编确认）；<code>crafting_transmute</code> JSON 有具体 result id，display 兜底可解析；推导必须多轮——派生原料（木棍/箱子）要等上一轮定价后才能解锁上层配方。</li>
+          <li>给 Economy 注入锚定块时踩坑：文件里 <code>map = new LinkedHashMap&lt;&gt;()</code> 出现两次，必须先定位 <code>defaultValues() {</code> 再找 marker，插错位置会毁掉 COINS 构造器（git checkout 恢复重注）。</li>
+          <li>教训固化：价目表和分类树是两套数据，游戏内集合必须与离线一致，否则物品"无家可归"不进分类；以后先看 <code>[mintbound]</code> 日志行再猜。</li>
+        </ul>
+      </article>
     </div>
   </section>
 
@@ -527,8 +543,8 @@ footer code{font-family:var(--font-mono);font-size:12px}
     </div>
     <div class="todo-box">
       <ul class="todo">
-        <li class="warn"><span class="box" aria-hidden="true"></span><div><b>游戏内实测 v0.4.0</b><small>旧存档 config 自动重写；重构台 288×190 面板 chips 换行 / 信息区 / 购买按钮是否溢出、搜索跨库、右键收藏、买 1/8/64；钱庄 6 个方向兑换；<code>/mint</code> 命令。</small></div></li>
-        <li class="warn"><span class="box" aria-hidden="true"></span><div><b>名称与观感</b><small>「钱庄」正式名称、两枚新贴图是否满意、160 项锚定价是否微调。</small></div></li>
+        <li class="warn"><span class="box" aria-hidden="true"></span><div><b>重启复测 v0.4.0 修复版</b><small>确认日志「定价完成：1148 种商品（X 轮扫描）」且各分类满格；钱庄 6 方向兑换、右键收藏与同步、按铢扣款与零头显示、<code>/mint</code> 命令还没验过。</small></div></li>
+        <li class="warn"><span class="box" aria-hidden="true"></span><div><b>名称与观感</b><small>「钱庄」正式名称、两枚新贴图是否满意；锚定价已全表核对修正 9 处，看新价手感。</small></div></li>
         <li><span class="box" aria-hidden="true"></span><div><b>收藏交互细节</b><small>排序方式、切换手势、上限 256 是否合适。</small></div></li>
         <li><span class="box" aria-hidden="true"></span><div><b>待决定是否补范围</b><small>药水低价档、音乐唱片、盔甲纹饰模板、陶片等剩余缺口（染色潜影盒、下界合金装备、三叉戟、鞘翅、锁链甲、马铠等已在 1148 件版补齐）。</small></div></li>
       </ul>
@@ -541,7 +557,7 @@ footer code{font-family:var(--font-mono);font-size:12px}
 <footer>
   <div class="wrap foot">
     <span>铸币炼金 · Mintbound Alchemy · 开发日志</span>
-    <span>页面 ID <code>mintbound:devlog</code> · 版本 <code>1.1.0</code> · 更新 <code>2027-01-02</code></span>
+    <span>页面 ID <code>mintbound:devlog</code> · 版本 <code>1.2.0</code> · 更新 <code>2027-01-02</code></span>
   </div>
 </footer>
 
@@ -555,7 +571,7 @@ footer code{font-family:var(--font-mono);font-size:12px}
   "pageId": "mintbound:devlog",
   "kind": "page",
   "title": "铸币炼金开发日志 · Mintbound Alchemy Devlog",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "updated": "2027-01-02",
   "stem": "B",
   "stemName": "手账贴纸",
@@ -569,6 +585,15 @@ footer code{font-family:var(--font-mono);font-size:12px}
   ],
   "summary": "铸币炼金（Mintbound Alchemy）开发日志：v0.1.0 到 v0.4.0 十一个版本的变更、设计拍板与工作记忆。",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "date": "2027-01-02",
+      "title": "同步首轮实测：全表核对与两轮修复",
+      "items": [
+        "时间线 v0.4.0 追加三条当晚实测记录：锚定全表核对修正 9 处（fa2a71b）、价目表补全到 1148 件（4b9bd47）、服务端推导改多轮扫描修复 458 件缺货（851ae23）。",
+        "概览指标更新（1148 件 / 178 项锚定 / 1765 条配方 0 套利），工作记忆新增首轮实测卡，待办收敛为重启复测与观感确认。"
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2027-01-02",
@@ -594,10 +619,10 @@ footer code{font-family:var(--font-mono);font-size:12px}
     "repo": "dongrikeaiknow/Minecraft",
     "path": "Mintbound Alchemy（mod）/devlog.html",
     "commit": null,
-    "sha256": "a994194b223941340ed487b7b3c8fac8f0770816232e182542d72dfe845196d1"
+    "sha256": "14213d12e4fce12a6ef205aa5e7ac26e2c884ec680735229f0156eda900840b5"
   },
   "page": {
-    "sha256": "28fda14fb72b340638ebb3a1f98f61b923570db0cc3b3ebb026dbbacf83fd5cc"
+    "sha256": "d7b2de59d9957c423725c3249f5d5f0769957c19c49cf0426128637d48cc0be9"
   },
   "feedback": {
     "repo": "dongrikeaiknow/Minecraft",
